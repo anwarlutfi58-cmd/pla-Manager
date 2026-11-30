@@ -12,8 +12,8 @@ android {
         applicationId = "com.pla.manajer"
         minSdk = 24
         targetSdk = 34
-        versionCode = 6
-        versionName = "1.2.3"
+        versionCode = 7
+        versionName = "1.2.4"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
@@ -51,12 +51,13 @@ android {
     buildFeatures { viewBinding = true }
 
     packaging {
-        // PERBAIKAN UTAMA: kemas native libs cara lama (dikompres + diekstrak saat instal)
-        // Ini kompatibel dengan SEMUA installer termasuk Realme UI Go Edition
         jniLibs {
             useLegacyPackaging = true
         }
         resources {
+            // PERBAIKAN UTAMA: resources.arsc WAJIB tidak dikompres & aligned 4-byte
+            // untuk targetSdk >= 30 di Android 11. Tanpa ini, instal gagal diam-diam!
+            merges += setOf("resources.arsc")
             excludes += setOf(
                 "META-INF/NOTICE.md",
                 "META-INF/LICENSE.md",
@@ -66,6 +67,12 @@ android {
                 "META-INF/DEPENDENCIES"
             )
         }
+    }
+
+    // PASTIKAN resources.arsc disimpan UNCOMPRESSED (STORED) di dalam APK
+    // Ini wajib untuk targetSdk >= 30 di Android 11+
+    aaptOptions {
+        additionalParameters("--no-compress", "arsc")
     }
 }
 
