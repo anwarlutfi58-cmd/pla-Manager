@@ -35,9 +35,7 @@ class AudioPlayerActivity : AppCompatActivity() {
     private var repeatMode = 0
     private var equalizer: Equalizer? = null
     private val savedBandLevels = mutableMapOf<Short, Short>()
-
     private lateinit var notif: NotificationHelper
-    private var serviceStarted = false
 
     private val stateReceiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context?, intent: Intent?) {
@@ -66,7 +64,6 @@ class AudioPlayerActivity : AppCompatActivity() {
         super.onCreate(s)
         b = ActivityAudioPlayerBinding.inflate(layoutInflater)
         setContentView(b.root)
-
         notif = NotificationHelper(this)
         PlaMediaPlayer.init(this)
 
@@ -74,12 +71,9 @@ class AudioPlayerActivity : AppCompatActivity() {
         var pathsList = intent.getStringArrayListExtra("file_paths")
 
         if (pathsList.isNullOrEmpty() && intent?.action == Intent.ACTION_SEND) {
-            val uri = if (Build.VERSION.SDK_INT >= 33) {
+            val uri = if (Build.VERSION.SDK_INT >= 33)
                 intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
-            } else {
-                @Suppress("DEPRECATION")
-                intent.getParcelableExtra(Intent.EXTRA_STREAM)
-            }
+            else @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_STREAM)
             if (uri != null) {
                 val tempFile = File(cacheDir, "shared_music_player.mp3")
                 contentResolver.openInputStream(uri)?.use { input ->
@@ -97,8 +91,7 @@ class AudioPlayerActivity : AppCompatActivity() {
         }
         currentIndex = 0
 
-        // PERBAIKAN: minta SEMUA izin sekaligus dalam SATU dialog
-        requestAllPermissionsAtOnce()
+        requestPermissionsOnce()
         registerStateReceiver()
 
         b.btnBack.setOnClickListener { finish() }
@@ -108,20 +101,14 @@ class AudioPlayerActivity : AppCompatActivity() {
 
         b.btnShuffle.setOnClickListener {
             isShuffle = !isShuffle
-            b.btnShuffle.setColorFilter(
-                if (isShuffle) android.graphics.Color.parseColor("#00BFA5")
-                else android.graphics.Color.parseColor("#555555")
-            )
+            b.btnShuffle.setColorFilter(if (isShuffle) 0xFF00BFA5.toInt() else 0xFF555555.toInt())
             Toast.makeText(this, if (isShuffle) "Acak Aktif" else "Acak Mati", Toast.LENGTH_SHORT).show()
         }
 
         b.btnRepeat.setOnClickListener {
             repeatMode = (repeatMode + 1) % 3
             updateRepeatIcon()
-            val txt = when (repeatMode) {
-                0 -> "Ulangi: Mati"; 1 -> "Ulangi: Semua Lagu"; else -> "Ulangi: Lagu Ini"
-            }
-            Toast.makeText(this, txt, Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, when (repeatMode) { 0 -> "Ulangi: Mati"; 1 -> "Ulangi: Semua"; else -> "Ulangi: Lagu Ini" }, Toast.LENGTH_SHORT).show()
         }
 
         b.btnShare.setOnClickListener { shareCurrentSong() }
@@ -130,113 +117,84 @@ class AudioPlayerActivity : AppCompatActivity() {
         startPlaybackService()
 
         b.seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                if (fromUser) PlaMediaPlayer.seekTo(progress)
-            }
-            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) { if (fromUser) PlaMediaPlayer.seekTo(p) }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
         })
     }
 
-    /** PERBAIKAN: semua izin diminta SEKALIGUS, tidak satu-satu */
-    private fun requestAllPermissionsAtOnce() {
+    /** FIX: Izin hanya diminta SEKALI, tidak berulang setiap buka pemutar */
+    private fun requestPermissionsOnce() {
+        val prefs = getSharedPreferences("PlaPrefs", MODE_PRIVATE)
+        if (prefs.getBoolean("permissions_requested", false)) return
+        prefs.edit().putBoolean("permissions_requested", true).apply()
+
         val needed = mutableListOf<String>()
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) needed.add(Manifest.permission.POST_NOTIFICATIONS)
-        if (Build.VERSION.SDK_INT >= 31 &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
-        ) needed.add(Manifest.permission.BLUETOOTH_CONNECT)
-        if (needed.isNotEmpty()) {
-            ActivityCompat.requestPermissions(this, needed.toTypedArray(), 100)
-        }
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+            needed.add(Manifest.permission.POST_NOTIFICATIONS)
+        if (Build.VERSION.SDK_INT >= 31 && ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED)
+            needed.add(Manifest.permission.BLUETOOTH_CONNECT)
+        if (needed.isNotEmpty()) ActivityCompat.requestPermissions(this, needed.toTypedArray(), 100)
     }
 
     private fun startPlaybackService() {
-        val intent = Intent(this, MusicPlaybackService::class.java).apply {
+        val i = Intent(this, MusicPlaybackService::class.java).apply {
             action = MusicPlaybackService.CMD_PLAY_LIST
             putStringArrayListExtra(MusicPlaybackService.EXTRA_PATHS, ArrayList(filePaths))
             putExtra(MusicPlaybackService.EXTRA_START_INDEX, currentIndex)
             putExtra(MusicPlaybackService.EXTRA_SHUFFLE, isShuffle)
             putExtra(MusicPlaybackService.EXTRA_REPEAT, repeatMode)
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
-        serviceStarted = true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(i) else startService(i)
     }
 
     private fun sendCommand(action: String) {
-        val intent = Intent(this, MusicPlaybackService::class.java).apply { this.action = action }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+        val i = Intent(this, MusicPlaybackService::class.java).apply { this.action = action }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(i) else startService(i)
     }
 
-    /** PERBAIKAN UTAMA: resume TIDAK lagi memanggil play() yang mengulang dari awal */
+    /** FIX: Saat paused, RESUME (bukan play ulang dari awal) */
     private fun togglePlayPause() {
         if (PlaMediaPlayer.isPlaying) {
             sendCommand(NotificationHelper.ACTION_PLAY_PAUSE)
         } else {
-            if (serviceStarted) {
-                // Service sudah jalan → cukup RESUME, jangan play ulang!
-                sendCommand(MusicPlaybackService.CMD_RESUME)
-            } else {
-                startPlaybackService()
-            }
+            sendCommand(MusicPlaybackService.CMD_RESUME)
         }
     }
 
     private fun registerStateReceiver() {
-        val f = IntentFilter().apply {
-            addAction(ACTION_STATE_CHANGED)
-            addAction(ACTION_FINISHED)
-        }
+        val f = IntentFilter().apply { addAction(ACTION_STATE_CHANGED); addAction(ACTION_FINISHED) }
         ContextCompat.registerReceiver(this, stateReceiver, f, ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
     private fun refreshNowPlaying() {
         if (currentIndex in filePaths.indices) {
-            val file = File(filePaths[currentIndex])
-            b.tvTitle.text = file.name
+            b.tvTitle.text = File(filePaths[currentIndex]).name
             b.tvCounter.text = "${currentIndex + 1} dari ${filePaths.size}"
         }
         updateSeekBar()
     }
 
     private fun attachEqualizer() {
-        val sessionId = PlaMediaPlayer.audioSessionId
-        if (sessionId <= 0) return
+        val sid = PlaMediaPlayer.audioSessionId
+        if (sid <= 0) return
         equalizer?.release()
-        equalizer = Equalizer(0, sessionId).apply {
+        equalizer = Equalizer(0, sid).apply {
             enabled = true
             savedBandLevels.forEach { (band, level) -> setBandLevel(band, level) }
         }
     }
 
     private fun updateTombolPutar(isPlaying: Boolean) {
-        if (isPlaying) {
-            b.btnPlayPause.setImageResource(R.drawable.ic_pause)
-            b.btnPlayPause.contentDescription = "Jeda"
-        } else {
-            b.btnPlayPause.setImageResource(R.drawable.ic_play)
-            b.btnPlayPause.contentDescription = "Putar"
-        }
+        b.btnPlayPause.setImageResource(if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play)
+        b.btnPlayPause.contentDescription = if (isPlaying) "Jeda" else "Putar"
     }
 
     private fun updateRepeatIcon() {
         when (repeatMode) {
-            0 -> {
-                b.btnRepeat.setImageResource(R.drawable.ic_repeat)
-                b.btnRepeat.setColorFilter(android.graphics.Color.parseColor("#555555"))
-                b.btnRepeat.contentDescription = "Ulangi Mati"
-            }
-            1 -> {
-                b.btnRepeat.setImageResource(R.drawable.ic_repeat)
-                b.btnRepeat.setColorFilter(android.graphics.Color.parseColor("#00BFA5"))
-                b.btnRepeat.contentDescription = "Ulangi Semua Lagu"
-            }
-            2 -> {
-                b.btnRepeat.setImageResource(R.drawable.ic_repeat_one)
-                b.btnRepeat.setColorFilter(android.graphics.Color.parseColor("#00BFA5"))
-                b.btnRepeat.contentDescription = "Ulangi Lagu Ini"
-            }
+            0 -> { b.btnRepeat.setImageResource(R.drawable.ic_repeat); b.btnRepeat.setColorFilter(0xFF555555.toInt()); b.btnRepeat.contentDescription = "Ulangi Mati" }
+            1 -> { b.btnRepeat.setImageResource(R.drawable.ic_repeat); b.btnRepeat.setColorFilter(0xFF00BFA5.toInt()); b.btnRepeat.contentDescription = "Ulangi Semua" }
+            2 -> { b.btnRepeat.setImageResource(R.drawable.ic_repeat_one); b.btnRepeat.setColorFilter(0xFF00BFA5.toInt()); b.btnRepeat.contentDescription = "Ulangi Lagu Ini" }
         }
     }
 
@@ -244,97 +202,50 @@ class AudioPlayerActivity : AppCompatActivity() {
         val file = PlaMediaPlayer.currentFile ?: return
         try {
             val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.provider", file)
-            val intent = Intent(Intent.ACTION_SEND).apply {
-                type = "audio/*"
-                putExtra(Intent.EXTRA_STREAM, uri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            startActivity(Intent.createChooser(intent, "Bagikan Lagu via"))
-        } catch (e: Exception) {
-            Toast.makeText(this, "Gagal membagikan: ${e.message}", Toast.LENGTH_SHORT).show()
-        }
+            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                type = "audio/*"; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }, "Bagikan Lagu via"))
+        } catch (e: Exception) { Toast.makeText(this, "Gagal: ${e.message}", Toast.LENGTH_SHORT).show() }
     }
 
     private fun showEqualizerDialog() {
-        if (equalizer == null) {
-            Toast.makeText(this, "Tidak ada audio yang diputar", Toast.LENGTH_SHORT).show(); return
-        }
-        val builder = AlertDialog.Builder(this)
-        builder.setTitle("Efek Suara (Equalizer)")
-        val scrollView = android.widget.ScrollView(this)
-        val layout = android.widget.LinearLayout(this).apply {
-            orientation = android.widget.LinearLayout.VERTICAL
-            setPadding(50, 20, 50, 20)
-        }
-        scrollView.addView(layout)
-
-        val numBands = equalizer!!.numberOfBands
+        if (equalizer == null) { Toast.makeText(this, "Tidak ada audio diputar", Toast.LENGTH_SHORT).show(); return }
+        val scroll = android.widget.ScrollView(this)
+        val layout = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.VERTICAL; setPadding(50, 20, 50, 20) }
+        scroll.addView(layout)
         val range = equalizer!!.bandLevelRange
-
-        for (i in 0 until numBands) {
-            val bandIndex = i.toShort()
-            val freq = equalizer!!.getCenterFreq(bandIndex) / 1000
-            val freqText = if (freq >= 1000) "${freq / 1000} kHz" else "$freq Hz"
-
-            val label = android.widget.TextView(this).apply {
-                text = freqText
-                setTextColor(android.graphics.Color.WHITE)
-                setPadding(0, 20, 0, 0)
-            }
-            val seekBar = SeekBar(this).apply {
+        for (i in 0 until equalizer!!.numberOfBands) {
+            val band = i.toShort()
+            val freq = equalizer!!.getCenterFreq(band) / 1000
+            layout.addView(android.widget.TextView(this).apply { text = if (freq >= 1000) "${freq/1000} kHz" else "$freq Hz"; setTextColor(0xFFFFFFFF.toInt()); setPadding(0, 20, 0, 0) })
+            layout.addView(SeekBar(this).apply {
                 max = (range[1] - range[0]).toInt()
-                val currentLevel = savedBandLevels[bandIndex] ?: equalizer!!.getBandLevel(bandIndex)
-                progress = (currentLevel - range[0]).toInt()
+                progress = ((savedBandLevels[band] ?: equalizer!!.getBandLevel(band)) - range[0]).toInt()
                 setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                    override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
-                        if (fromUser) {
-                            val newLevel = (progress + range[0]).toShort()
-                            equalizer!!.setBandLevel(bandIndex, newLevel)
-                            savedBandLevels[bandIndex] = newLevel
-                        }
-                    }
+                    override fun onProgressChanged(sb: SeekBar?, p: Int, u: Boolean) { if (u) { val lv = (p + range[0]).toShort(); equalizer!!.setBandLevel(band, lv); savedBandLevels[band] = lv } }
                     override fun onStartTrackingTouch(sb: SeekBar?) {}
                     override fun onStopTrackingTouch(sb: SeekBar?) {}
                 })
-            }
-            layout.addView(label)
-            layout.addView(seekBar)
+            })
         }
-        builder.setView(scrollView)
-        builder.setPositiveButton("Tutup", null)
-        builder.show()
-    }
-
-    private fun updateSeekBar() {
-        handler.removeCallbacks(seekRunnable)
-        handler.postDelayed(seekRunnable, 500)
+        AlertDialog.Builder(this).setTitle("Efek Suara (Equalizer)").setView(scroll).setPositiveButton("Tutup", null).show()
     }
 
     private val seekRunnable = object : Runnable {
         override fun run() {
             if (PlaMediaPlayer.isPlaying) {
-                val current = PlaMediaPlayer.getCurrentPosition()
-                val total = PlaMediaPlayer.getDuration()
-                b.seekBar.max = total
-                b.seekBar.progress = current
-                b.tvCurrent.text = formatTime(current)
-                b.tvTotal.text = formatTime(total)
+                val cur = PlaMediaPlayer.getCurrentPosition(); val tot = PlaMediaPlayer.getDuration()
+                b.seekBar.max = tot; b.seekBar.progress = cur
+                b.tvCurrent.text = formatTime(cur); b.tvTotal.text = formatTime(tot)
             }
             handler.postDelayed(this, 1000)
         }
     }
 
-    private fun formatTime(ms: Int): String {
-        val sec = ms / 1000
-        return String.format("%02d:%02d", sec / 60, sec % 60)
-    }
+    private fun updateSeekBar() { handler.removeCallbacks(seekRunnable); handler.postDelayed(seekRunnable, 500) }
+    private fun formatTime(ms: Int): String { val s = ms / 1000; return String.format("%02d:%02d", s / 60, s % 60) }
 
-    override fun onResume() {
-        super.onResume()
-        updateTombolPutar(PlaMediaPlayer.isPlaying)
-        refreshNowPlaying()
-        attachEqualizer()
-    }
+    override fun onResume() { super.onResume(); updateTombolPutar(PlaMediaPlayer.isPlaying); refreshNowPlaying(); attachEqualizer() }
 
     override fun onDestroy() {
         super.onDestroy()
