@@ -37,8 +37,8 @@ class AudioPlayerActivity : AppCompatActivity() {
     private val savedBandLevels = mutableMapOf<Short, Short>()
 
     private lateinit var notif: NotificationHelper
+    private var serviceStarted = false
 
-    // Pantau perubahan dari Service (lagu berganti / dijeda dari notifikasi)
     private val stateReceiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context?, intent: Intent?) {
             when (intent?.action) {
@@ -50,9 +50,7 @@ class AudioPlayerActivity : AppCompatActivity() {
                     refreshNowPlaying()
                     attachEqualizer()
                 }
-                ACTION_FINISHED -> {
-                    updateTombolPutar(false)
-                }
+                ACTION_FINISHED -> updateTombolPutar(false)
             }
         }
     }
@@ -99,7 +97,8 @@ class AudioPlayerActivity : AppCompatActivity() {
         }
         currentIndex = 0
 
-        requestNotifPermissionIfNeeded()
+        // PERBAIKAN: minta SEMUA izin sekaligus dalam SATU dialog
+        requestAllPermissionsAtOnce()
         registerStateReceiver()
 
         b.btnBack.setOnClickListener { finish() }
@@ -128,7 +127,6 @@ class AudioPlayerActivity : AppCompatActivity() {
         b.btnShare.setOnClickListener { shareCurrentSong() }
         b.btnEqualizer.setOnClickListener { showEqualizerDialog() }
 
-        // Mulai pemutaran via Service (notifikasi ala YouTube)
         startPlaybackService()
 
         b.seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -140,6 +138,20 @@ class AudioPlayerActivity : AppCompatActivity() {
         })
     }
 
+    /** PERBAIKAN: semua izin diminta SEKALIGUS, tidak satu-satu */
+    private fun requestAllPermissionsAtOnce() {
+        val needed = mutableListOf<String>()
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) needed.add(Manifest.permission.POST_NOTIFICATIONS)
+        if (Build.VERSION.SDK_INT >= 31 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+        ) needed.add(Manifest.permission.BLUETOOTH_CONNECT)
+        if (needed.isNotEmpty()) {
+            ActivityCompat.requestPermissions(this, needed.toTypedArray(), 100)
+        }
+    }
+
     private fun startPlaybackService() {
         val intent = Intent(this, MusicPlaybackService::class.java).apply {
             action = MusicPlaybackService.CMD_PLAY_LIST
@@ -149,27 +161,25 @@ class AudioPlayerActivity : AppCompatActivity() {
             putExtra(MusicPlaybackService.EXTRA_REPEAT, repeatMode)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+        serviceStarted = true
     }
 
     private fun sendCommand(action: String) {
-        val intent = Intent(this, MusicPlaybackService::class.java).apply {
-            this.action = action
-            // ikutkan ulang playlist agar service tahu konteksnya
-            putStringArrayListExtra(MusicPlaybackService.EXTRA_PATHS, ArrayList(filePaths))
-            putExtra(MusicPlaybackService.EXTRA_START_INDEX, currentIndex)
-            putExtra(MusicPlaybackService.EXTRA_SHUFFLE, isShuffle)
-            putExtra(MusicPlaybackService.EXTRA_REPEAT, repeatMode)
-        }
+        val intent = Intent(this, MusicPlaybackService::class.java).apply { this.action = action }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
     }
 
+    /** PERBAIKAN UTAMA: resume TIDAK lagi memanggil play() yang mengulang dari awal */
     private fun togglePlayPause() {
         if (PlaMediaPlayer.isPlaying) {
             sendCommand(NotificationHelper.ACTION_PLAY_PAUSE)
         } else {
-            // Kalau service belum jalan (misal baru buka lagi), mulai ulang
-            if (filePaths.isNotEmpty()) startPlaybackService()
-            else sendCommand(MusicPlaybackService.CMD_RESUME)
+            if (serviceStarted) {
+                // Service sudah jalan → cukup RESUME, jangan play ulang!
+                sendCommand(MusicPlaybackService.CMD_RESUME)
+            } else {
+                startPlaybackService()
+            }
         }
     }
 
@@ -199,18 +209,6 @@ class AudioPlayerActivity : AppCompatActivity() {
             savedBandLevels.forEach { (band, level) -> setBandLevel(band, level) }
         }
     }
-
-    private fun requestNotifPermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 100)
-
-        if (Build.VERSION.SDK_INT >= 31 &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
-        ) ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.BLUETOOTH_CONNECT), 101)
-    }
-
-    private fun currentTitle(): String = PlaMediaPlayer.currentFile?.name ?: "Musik"
 
     private fun updateTombolPutar(isPlaying: Boolean) {
         if (isPlaying) {
@@ -245,9 +243,7 @@ class AudioPlayerActivity : AppCompatActivity() {
     private fun shareCurrentSong() {
         val file = PlaMediaPlayer.currentFile ?: return
         try {
-            val uri = com.pla.manajer.util.ShareHelper.let {
-                androidx.core.content.FileProvider.getUriForFile(this, "$packageName.provider", file)
-            }
+            val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.provider", file)
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "audio/*"
                 putExtra(Intent.EXTRA_STREAM, uri)
@@ -345,6 +341,5 @@ class AudioPlayerActivity : AppCompatActivity() {
         handler.removeCallbacksAndMessages(null)
         try { unregisterReceiver(stateReceiver) } catch (_: Exception) {}
         equalizer?.release()
-        // JANGAN stop musik di sini — biar terus main di background seperti YouTube
     }
 }
