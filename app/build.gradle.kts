@@ -12,16 +12,14 @@ android {
         applicationId = "com.pla.manajer"
         minSdk = 24
         targetSdk = 34
-        versionCode = 5
-        versionName = "1.2.2"
+        versionCode = 6
+        versionName = "1.2.3"
 
-        // Hanya ARM (semua HP pakai ARM). Buang x86 → APK lebih kecil.
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
     }
 
-    // PERBAIKAN UTAMA: semua skema tanda tangan aktif agar diterima semua HP
     signingConfigs {
         getByName("debug") {
             enableV1Signing = true
@@ -53,6 +51,11 @@ android {
     buildFeatures { viewBinding = true }
 
     packaging {
+        // PERBAIKAN UTAMA: kemas native libs cara lama (dikompres + diekstrak saat instal)
+        // Ini kompatibel dengan SEMUA installer termasuk Realme UI Go Edition
+        jniLibs {
+            useLegacyPackaging = true
+        }
         resources {
             excludes += setOf(
                 "META-INF/NOTICE.md",
