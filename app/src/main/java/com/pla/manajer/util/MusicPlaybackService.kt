@@ -8,10 +8,6 @@ import android.os.IBinder
 import com.pla.manajer.AudioPlayerActivity
 import java.io.File
 
-/**
- * Service musik latar belakang. Menjalankan player + MediaSession + notifikasi MediaStyle.
- * Cara kerja seperti YouTube: notifikasi muncul saat main, hilang otomatis saat dijeda.
- */
 class MusicPlaybackService : Service() {
 
     private lateinit var notif: NotificationHelper
@@ -20,13 +16,13 @@ class MusicPlaybackService : Service() {
     private var currentIndex = 0
     private var isShuffle = false
     private var repeatMode = 0
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
 
     companion object {
         const val EXTRA_PATHS = "extra_paths"
         const val EXTRA_START_INDEX = "extra_start_index"
         const val EXTRA_SHUFFLE = "extra_shuffle"
         const val EXTRA_REPEAT = "extra_repeat"
-
         const val CMD_PLAY_LIST = "cmd_play_list"
         const val CMD_RESUME = "cmd_resume"
     }
@@ -47,11 +43,13 @@ class MusicPlaybackService : Service() {
                 repeatMode = intent.getIntExtra(EXTRA_REPEAT, 0)
                 playCurrent()
             }
-            CMD_RESUME -> if (!PlaMediaPlayer.isPlaying) {
-                PlaMediaPlayer.resume()
-                refreshNotif()
-                promoteForeground()
-                notifyStateChanged(true)
+            CMD_RESUME -> {
+                if (!PlaMediaPlayer.isPlaying) {
+                    PlaMediaPlayer.resume()
+                    updateSessionState(true)
+                    promoteForeground()
+                    notifyStateChanged(true)
+                }
             }
             NotificationHelper.ACTION_PLAY_PAUSE -> togglePlayPause()
             NotificationHelper.ACTION_NEXT -> next()
@@ -67,7 +65,7 @@ class MusicPlaybackService : Service() {
                 override fun onPlay() {
                     if (!PlaMediaPlayer.isPlaying) {
                         PlaMediaPlayer.resume()
-                        refreshNotif()
+                        updateSessionState(true)
                         promoteForeground()
                         notifyStateChanged(true)
                     }
@@ -87,7 +85,7 @@ class MusicPlaybackService : Service() {
         if (!file.exists()) { next(); return }
 
         PlaMediaPlayer.play(file) {
-            runOnMain {
+            handler.post {
                 updateSessionState(false)
                 notifyStateChanged(false)
                 when (repeatMode) {
@@ -98,9 +96,8 @@ class MusicPlaybackService : Service() {
             }
         }
         updateSessionState(true)
-        notif.showPlayer(file.name, true, mediaSession)
+        promoteForeground()
         notifyStateChanged(true)
-        try { startForeground(NotificationHelper.ID_PLAYER, buildForegroundNotif(file.name)) } catch (_: Exception) {}
     }
 
     private fun notifyStateChanged(isPlaying: Boolean) {
@@ -111,12 +108,14 @@ class MusicPlaybackService : Service() {
         })
     }
 
-    private fun buildForegroundNotif(title: String): android.app.Notification {
+    /** PERBAIKAN: SELALU pakai notifikasi MediaStyle lengkap, tidak pernah yang polos */
+    private fun promoteForeground() {
+        val title = PlaMediaPlayer.currentFile?.name ?: "Musik"
+        // Buat notifikasi MediaStyle LENGKAP dulu
         notif.showPlayer(title, true, mediaSession)
-        return android.app.Notification.Builder(this, NotificationHelper.CHANNEL_PLAYER)
-            .setSmallIcon(com.pla.manajer.R.drawable.ic_music_note)
-            .setContentTitle(title).setContentText("Sedang diputar")
-            .setOngoing(true).build()
+        // Lalu jadikan foreground dengan notifikasi YANG SAMA (bukan yang polos!)
+        val fullNotif = notif.buildPlayerNotification(title, true, mediaSession)
+        try { startForeground(NotificationHelper.ID_PLAYER, fullNotif) } catch (_: Exception) {}
     }
 
     private fun togglePlayPause() {
@@ -124,7 +123,6 @@ class MusicPlaybackService : Service() {
         else {
             PlaMediaPlayer.resume()
             updateSessionState(true)
-            refreshNotif()
             promoteForeground()
             notifyStateChanged(true)
         }
@@ -133,7 +131,7 @@ class MusicPlaybackService : Service() {
     private fun pauseWithAutoHide() {
         PlaMediaPlayer.pause()
         updateSessionState(false)
-        refreshNotif()
+        notif.showPlayer(PlaMediaPlayer.currentFile?.name ?: "Musik", false, mediaSession)
         notifyStateChanged(false)
         try { stopForeground(STOP_FOREGROUND_DETACH) } catch (_: Exception) {}
         handler.removeCallbacks(autoHideRunnable)
@@ -146,21 +144,6 @@ class MusicPlaybackService : Service() {
             sendBroadcast(Intent(AudioPlayerActivity.ACTION_FINISHED).apply { setPackage(packageName) })
             stopSelf()
         }
-    }
-
-    private fun refreshNotif() {
-        notif.showPlayer(PlaMediaPlayer.currentFile?.name ?: "Musik", PlaMediaPlayer.isPlaying, mediaSession)
-    }
-
-    private fun promoteForeground() {
-        try {
-            notif.showPlayer(PlaMediaPlayer.currentFile?.name ?: "Musik", true, mediaSession)
-            startForeground(NotificationHelper.ID_PLAYER,
-                android.app.Notification.Builder(this, NotificationHelper.CHANNEL_PLAYER)
-                    .setSmallIcon(com.pla.manajer.R.drawable.ic_music_note)
-                    .setContentTitle(PlaMediaPlayer.currentFile?.name ?: "Musik")
-                    .setContentText("Sedang diputar").setOngoing(true).build())
-        } catch (_: Exception) {}
     }
 
     private fun next() {
@@ -200,9 +183,6 @@ class MusicPlaybackService : Service() {
         try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
         stopSelf()
     }
-
-    private fun runOnMain(block: () -> Unit) = handler.post(block)
-    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
 
     override fun onDestroy() {
         super.onDestroy()
