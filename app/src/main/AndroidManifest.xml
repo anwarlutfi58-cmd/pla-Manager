@@ -27,6 +27,7 @@
     <application
         android:name=".PlaApp"
         android:allowBackup="true"
+        android:extractNativeLibs="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@drawable/ic_launcher"
@@ -78,7 +79,6 @@
             </intent-filter>
         </activity>
 
-        <!-- SERVICE PEMUTAR MUSIK LATAR BELAKANG (notifikasi ala YouTube) -->
         <service
             android:name=".util.MusicPlaybackService"
             android:foregroundServiceType="mediaPlayback"
