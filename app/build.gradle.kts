@@ -12,15 +12,14 @@ android {
         applicationId = "com.pla.manajer"
         minSdk = 24
         targetSdk = 34
-        versionCode = 8
-        versionName = "1.2.5"
+        versionCode = 9
+        versionName = "1.2.6"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
     }
 
-    // Signing eksplisit seperti pla-voice-keyboard (yang terbukti bisa di C30)
     signingConfigs {
         create("release") {
             storeFile = file("${rootDir}/debug.keystore")
@@ -36,8 +35,6 @@ android {
 
     buildTypes {
         release {
-            // PERBAIKAN UTAMA: matikan minify & shrink (sama seperti pla-voice-keyboard)
-            // R8/ProGuard mengacaukan alignment resources.arsc → gagal instal di Android 11
             isMinifyEnabled = false
             isShrinkResources = false
             signingConfig = signingConfigs.getByName("release")
@@ -71,10 +68,6 @@ android {
                 "META-INF/DEPENDENCIES"
             )
         }
-    }
-
-    aaptOptions {
-        additionalParameters("--no-compress", "arsc")
     }
 }
 
