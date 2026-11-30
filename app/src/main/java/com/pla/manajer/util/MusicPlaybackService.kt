@@ -5,7 +5,9 @@ import android.content.Intent
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.IBinder
+import androidx.core.app.NotificationCompat
 import com.pla.manajer.AudioPlayerActivity
+import com.pla.manajer.R
 import java.io.File
 
 class MusicPlaybackService : Service() {
@@ -86,7 +88,6 @@ class MusicPlaybackService : Service() {
         notifyStateChanged(true)
     }
 
-    /** FIX: Resume dari posisi terakhir, BUKAN play dari awal */
     private fun resumeFromPause() {
         if (PlaMediaPlayer.isPlaying) return
         handler.removeCallbacks(autoHideRunnable)
@@ -111,21 +112,48 @@ class MusicPlaybackService : Service() {
         handler.postDelayed(autoHideRunnable, 8_000L)
     }
 
-    /** FIX: SELALU pakai MediaStyle notification, tidak pernah notif polos */
+    /** FIX UTAMA: SELALU pakai MediaStyle via NotificationHelper.
+     *  startForeground juga pakai notifikasi MediaStyle yang SAMA, bukan notif polos. */
     private fun showMediaNotification(isPlaying: Boolean) {
         val title = PlaMediaPlayer.currentFile?.name ?: "Musik"
+        // Tampilkan notifikasi MediaStyle lengkap (dengan tombol prev/play/next)
         notif.showPlayer(title, isPlaying, mediaSession)
+        // Untuk foreground service, buat notifikasi dengan style yang SAMA
         if (isPlaying) {
             try {
-                val n = androidx.core.app.NotificationCompat.Builder(this, NotificationHelper.CHANNEL_PLAYER)
-                    .setSmallIcon(com.pla.manajer.R.drawable.ic_music_note)
+                val n = NotificationCompat.Builder(this, NotificationHelper.CHANNEL_PLAYER)
+                    .setSmallIcon(R.drawable.ic_music_note)
                     .setContentTitle(title)
                     .setContentText("Sedang diputar")
                     .setOngoing(true)
+                    .setOnlyAlertOnce(true)
+                    .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                    .setPriority(NotificationCompat.PRIORITY_LOW)
+                    .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
+                    .addAction(android.R.drawable.ic_media_previous, "Sebelumnya",
+                        actionPi(NotificationHelper.ACTION_PREV, 10))
+                    .addAction(android.R.drawable.ic_media_pause, "Jeda",
+                        actionPi(NotificationHelper.ACTION_PLAY_PAUSE, 11))
+                    .addAction(android.R.drawable.ic_media_next, "Berikutnya",
+                        actionPi(NotificationHelper.ACTION_NEXT, 12))
+                    .setStyle(androidx.media.app.NotificationCompat.MediaStyle()
+                        .setShowActionsInCompactView(0, 1, 2)
+                        .setMediaSession(
+                            android.support.v4.media.session.MediaSessionCompat.Token.fromToken(mediaSession!!.sessionToken)
+                        ))
                     .build()
                 startForeground(NotificationHelper.ID_PLAYER, n)
             } catch (_: Exception) {}
         }
+    }
+
+    private fun actionPi(action: String, reqCode: Int): android.app.PendingIntent {
+        val i = Intent(this, MusicPlaybackService::class.java).apply {
+            this.action = action
+            setPackage(packageName)
+        }
+        return android.app.PendingIntent.getService(this, reqCode, i,
+            android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
     private val autoHideRunnable = Runnable {
