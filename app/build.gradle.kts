@@ -12,8 +12,23 @@ android {
         applicationId = "com.pla.manajer"
         minSdk = 24
         targetSdk = 34
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 5
+        versionName = "1.2.2"
+
+        // Hanya ARM (semua HP pakai ARM). Buang x86 → APK lebih kecil.
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
+    }
+
+    // PERBAIKAN UTAMA: semua skema tanda tangan aktif agar diterima semua HP
+    signingConfigs {
+        getByName("debug") {
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
+            enableV4Signing = true
+        }
     }
 
     buildTypes {
@@ -21,6 +36,9 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.getByName("debug")
+        }
+        debug {
             signingConfig = signingConfigs.getByName("debug")
         }
     }
@@ -61,7 +79,6 @@ dependencies {
     implementation("androidx.room:room-ktx:2.6.1")
     ksp("androidx.room:room-compiler:2.6.1")
 
-    // BARU: wajib untuk MediaStyle notification (notifikasi ala YouTube)
     implementation("androidx.media:media:1.7.0")
 
     implementation("dev.ffmpegkit-maintained:ffmpeg-kit-full-gpl:8.1.9")
