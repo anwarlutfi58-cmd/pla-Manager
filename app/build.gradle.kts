@@ -12,20 +12,18 @@ android {
         applicationId = "com.pla.manajer"
         minSdk = 24
         targetSdk = 34
-        versionCode = 9
-        versionName = "1.2.6"
+        versionCode = 10
+        versionName = "1.2.7"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
     }
 
+    // Pakai debug signing bawaan Gradle (tidak perlu file keystore manual)
+    // Tapi aktifkan semua skema tanda tangan agar diterima semua HP
     signingConfigs {
-        create("release") {
-            storeFile = file("${rootDir}/debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+        getByName("debug") {
             enableV1Signing = true
             enableV2Signing = true
             enableV3Signing = true
@@ -37,7 +35,7 @@ android {
         release {
             isMinifyEnabled = false
             isShrinkResources = false
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
