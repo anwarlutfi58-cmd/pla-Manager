@@ -12,18 +12,22 @@ android {
         applicationId = "com.pla.manajer"
         minSdk = 24
         targetSdk = 34
-        versionCode = 10
-        versionName = "1.2.7"
+        versionCode = 11
+        versionName = "1.2.8"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
     }
 
-    // Pakai debug signing bawaan Gradle (tidak perlu file keystore manual)
-    // Tapi aktifkan semua skema tanda tangan agar diterima semua HP
+    // Signing eksplisit ke file debug.keystore yang di-generate workflow
+    // Sama persis seperti pla-voice-keyboard yang terbukti bisa di C30
     signingConfigs {
-        getByName("debug") {
+        create("release") {
+            storeFile = file("${rootDir}/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
             enableV1Signing = true
             enableV2Signing = true
             enableV3Signing = true
@@ -35,7 +39,7 @@ android {
         release {
             isMinifyEnabled = false
             isShrinkResources = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
