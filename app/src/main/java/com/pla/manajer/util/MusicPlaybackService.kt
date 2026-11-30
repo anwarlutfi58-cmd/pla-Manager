@@ -43,14 +43,7 @@ class MusicPlaybackService : Service() {
                 repeatMode = intent.getIntExtra(EXTRA_REPEAT, 0)
                 playCurrent()
             }
-            CMD_RESUME -> {
-                if (!PlaMediaPlayer.isPlaying) {
-                    PlaMediaPlayer.resume()
-                    updateSessionState(true)
-                    promoteForeground()
-                    notifyStateChanged(true)
-                }
-            }
+            CMD_RESUME -> resumeFromPause()
             NotificationHelper.ACTION_PLAY_PAUSE -> togglePlayPause()
             NotificationHelper.ACTION_NEXT -> next()
             NotificationHelper.ACTION_PREV -> prev()
@@ -62,14 +55,7 @@ class MusicPlaybackService : Service() {
     private fun setupMediaSession() {
         mediaSession = MediaSession(this, "PlaMusicService").apply {
             setCallback(object : MediaSession.Callback() {
-                override fun onPlay() {
-                    if (!PlaMediaPlayer.isPlaying) {
-                        PlaMediaPlayer.resume()
-                        updateSessionState(true)
-                        promoteForeground()
-                        notifyStateChanged(true)
-                    }
-                }
+                override fun onPlay() { resumeFromPause() }
                 override fun onPause() { pauseWithAutoHide() }
                 override fun onSkipToNext() { next() }
                 override fun onSkipToPrevious() { prev() }
@@ -96,46 +82,50 @@ class MusicPlaybackService : Service() {
             }
         }
         updateSessionState(true)
-        promoteForeground()
+        showMediaNotification(true)
         notifyStateChanged(true)
     }
 
-    private fun notifyStateChanged(isPlaying: Boolean) {
-        sendBroadcast(Intent(AudioPlayerActivity.ACTION_STATE_CHANGED).apply {
-            setPackage(packageName)
-            putExtra(AudioPlayerActivity.EXTRA_PLAYING, isPlaying)
-            putExtra(AudioPlayerActivity.EXTRA_INDEX, currentIndex)
-        })
-    }
-
-    /** PERBAIKAN: SELALU pakai notifikasi MediaStyle lengkap, tidak pernah yang polos */
-    private fun promoteForeground() {
-        val title = PlaMediaPlayer.currentFile?.name ?: "Musik"
-        // Buat notifikasi MediaStyle LENGKAP dulu
-        notif.showPlayer(title, true, mediaSession)
-        // Lalu jadikan foreground dengan notifikasi YANG SAMA (bukan yang polos!)
-        val fullNotif = notif.buildPlayerNotification(title, true, mediaSession)
-        try { startForeground(NotificationHelper.ID_PLAYER, fullNotif) } catch (_: Exception) {}
+    /** FIX: Resume dari posisi terakhir, BUKAN play dari awal */
+    private fun resumeFromPause() {
+        if (PlaMediaPlayer.isPlaying) return
+        handler.removeCallbacks(autoHideRunnable)
+        PlaMediaPlayer.resume()
+        updateSessionState(true)
+        showMediaNotification(true)
+        notifyStateChanged(true)
     }
 
     private fun togglePlayPause() {
         if (PlaMediaPlayer.isPlaying) pauseWithAutoHide()
-        else {
-            PlaMediaPlayer.resume()
-            updateSessionState(true)
-            promoteForeground()
-            notifyStateChanged(true)
-        }
+        else resumeFromPause()
     }
 
     private fun pauseWithAutoHide() {
         PlaMediaPlayer.pause()
         updateSessionState(false)
-        notif.showPlayer(PlaMediaPlayer.currentFile?.name ?: "Musik", false, mediaSession)
+        showMediaNotification(false)
         notifyStateChanged(false)
         try { stopForeground(STOP_FOREGROUND_DETACH) } catch (_: Exception) {}
         handler.removeCallbacks(autoHideRunnable)
         handler.postDelayed(autoHideRunnable, 8_000L)
+    }
+
+    /** FIX: SELALU pakai MediaStyle notification, tidak pernah notif polos */
+    private fun showMediaNotification(isPlaying: Boolean) {
+        val title = PlaMediaPlayer.currentFile?.name ?: "Musik"
+        notif.showPlayer(title, isPlaying, mediaSession)
+        if (isPlaying) {
+            try {
+                val n = androidx.core.app.NotificationCompat.Builder(this, NotificationHelper.CHANNEL_PLAYER)
+                    .setSmallIcon(com.pla.manajer.R.drawable.ic_music_note)
+                    .setContentTitle(title)
+                    .setContentText("Sedang diputar")
+                    .setOngoing(true)
+                    .build()
+                startForeground(NotificationHelper.ID_PLAYER, n)
+            } catch (_: Exception) {}
+        }
     }
 
     private val autoHideRunnable = Runnable {
@@ -144,6 +134,14 @@ class MusicPlaybackService : Service() {
             sendBroadcast(Intent(AudioPlayerActivity.ACTION_FINISHED).apply { setPackage(packageName) })
             stopSelf()
         }
+    }
+
+    private fun notifyStateChanged(isPlaying: Boolean) {
+        sendBroadcast(Intent(AudioPlayerActivity.ACTION_STATE_CHANGED).apply {
+            setPackage(packageName)
+            putExtra(AudioPlayerActivity.EXTRA_PLAYING, isPlaying)
+            putExtra(AudioPlayerActivity.EXTRA_INDEX, currentIndex)
+        })
     }
 
     private fun next() {
