@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:paddingHorizontal="16dp" android:paddingTop="16dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+        <CheckBox android:id="@+id/cbTabDinamika" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Aktifkan Tab Dinamika" android:textColor="#FFFFFF" android:checked="true"/>
+        <CheckBox android:id="@+id/cbCompressor" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Compressor (kontrol dinamika)" android:textColor="#FFFFFF" android:textStyle="bold"/>
+        <TextView android:id="@+id/tvCompThresholdLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Threshold: -30 dB" android:textColor="#FFFFFF"/>
+        <SeekBar android:id="@+id/seekCompThreshold" android:layout_width="match_parent" android:layout_height="48dp" android:max="100" android:progress="50" android:splitTrack="false" android:paddingHorizontal="16dp"/>
+        <TextView android:id="@+id/tvCompRatioLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Ratio: 5.5:1" android:textColor="#FFFFFF"/>
+        <SeekBar android:id="@+id/seekCompRatio" android:layout_width="match_parent" android:layout_height="48dp" android:max="100" android:progress="50" android:splitTrack="false" android:paddingHorizontal="16dp"/>
+        <TextView android:id="@+id/tvCompAttackLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Attack: 100 ms" android:textColor="#FFFFFF"/>
+        <SeekBar android:id="@+id/seekCompAttack" android:layout_width="match_parent" android:layout_height="48dp" android:max="100" android:progress="50" android:splitTrack="false" android:paddingHorizontal="16dp"/>
+        <TextView android:id="@+id/tvCompReleaseLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Release: 500 ms" android:textColor="#FFFFFF"/>
+        <SeekBar android:id="@+id/seekCompRelease" android:layout_width="match_parent" android:layout_height="48dp" android:max="100" android:progress="50" android:splitTrack="false" android:paddingHorizontal="16dp"/>
+        <CheckBox android:id="@+id/cbMultiband" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Multiband Compressor (3-band)" android:textColor="#FFFFFF" android:textStyle="bold" android:layout_marginTop="16dp"/>
+        <TextView android:id="@+id/tvMbIntensityLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Intensitas: 50%" android:textColor="#FFFFFF"/>
+        <SeekBar android:id="@+id/seekMbIntensity" android:layout_width="match_parent" android:layout_height="48dp" android:max="100" android:progress="50" android:splitTrack="false" android:paddingHorizontal="16dp"/>
+    </LinearLayout>
+</ScrollView>
