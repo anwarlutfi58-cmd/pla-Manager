@@ -68,22 +68,24 @@ class AudioEditorActivity : AppCompatActivity() {
         setupSpinners()
         setupTabs()
         setupSliders()
-        
+
+        // FIX UTAMA: Paksa SEMUA checkbox jadi TIDAK DICENTANG saat pertama buka
+        resetAllCheckboxes()
+
         b.btnPickStartTime.setOnClickListener { AudioUiHelper.showTimePicker(this, "Waktu Mulai", startTime) { startTime = it; b.btnPickStartTime.text = it; dirtyPreview() } }
         b.btnPickEndTime.setOnClickListener { AudioUiHelper.showTimePicker(this, "Waktu Selesai", endTime) { endTime = it; b.btnPickEndTime.text = it; dirtyPreview() } }
 
         val btnMoreTools = Button(this).apply {
             text = "Buka Menu Alat Lanjutan (Efek, Master, 3D)"
-            setOnClickListener { 
-                AudioUiHelper.showAdvancedToolsMenu(this@AudioEditorActivity, 
+            setOnClickListener {
+                AudioUiHelper.showAdvancedToolsMenu(this@AudioEditorActivity,
                     onFilterSelected = { filter -> customEffectFilter = filter },
                     onVisualizer = { generateVisualizer() }
-                ) 
+                )
             }
         }
         (b.layoutTabStereoPro as? LinearLayout)?.addView(btnMoreTools)
 
-        // Tombol Baru untuk Audio Split & Spectral Delay
         val btnAudioPro = Button(this).apply {
             text = "Alat Audio Lanjutan (Split, Spectral)"
             setOnClickListener { showAudioProMenu() }
@@ -93,6 +95,52 @@ class AudioEditorActivity : AppCompatActivity() {
         b.btnPreviewAudio.setOnClickListener { onPreviewClick() }
         b.btnProcess.setOnClickListener { processAudio() }
         b.btnMeasureLoudness.setOnClickListener { measureLoudness() }
+    }
+
+    /** FIX: Semua checkbox MULAI KOSONG. Pengguna pilih sendiri mau centang yang mana. */
+    private fun resetAllCheckboxes() {
+        // Tab utama
+        b.cbTabTrim.isChecked = false
+        b.cbTabFormat.isChecked = false
+        b.cbTabSpeed.isChecked = false
+        b.cbTabEq.isChecked = false
+        b.cbTabStereo.isChecked = false
+        b.cbTabLoudness.isChecked = false
+        b.cbTabDinamika.isChecked = false
+        b.cbTabResample.isChecked = false
+        b.cbTabStereoPro.isChecked = false
+        b.cbTabVokal.isChecked = false
+        b.cbTabEfekSpesial.isChecked = false
+        b.cbTabEchoReverb.isChecked = false
+        b.cbTabFade.isChecked = false
+        // Sub-checkbox
+        b.cbRemoveWatermark.isChecked = false
+        b.cbRemoveMetadata.isChecked = false
+        b.cbNormalizeLufs.isChecked = false
+        b.cbNormalizePeak.isChecked = false
+        b.cbAgc.isChecked = false
+        b.cbCompressor.isChecked = false
+        b.cbMultiband.isChecked = false
+        b.cbSoxResample.isChecked = false
+        b.cbStereoEnhancer.isChecked = false
+        b.cbStereoWidener.isChecked = false
+        b.cbVocalDoubler.isChecked = false
+        b.cbWhisper.isChecked = false
+        b.cbBreathControl.isChecked = false
+        b.cbDeEsser.isChecked = false
+        b.cbChorus.isChecked = false
+        b.cbRobotVoice.isChecked = false
+        b.cbChipmunk.isChecked = false
+        b.cbDeepVoice.isChecked = false
+        b.cbTelephone.isChecked = false
+        b.cbRadio.isChecked = false
+        b.cb8DAudio.isChecked = false
+        b.cbTapeStop.isChecked = false
+        b.cbVinylCrackle.isChecked = false
+        b.cbNoiseReduction.isChecked = false
+        b.cbHighPass.isChecked = false
+        b.cbDeClick.isChecked = false
+        b.cbSilenceRemove.isChecked = false
     }
 
     private fun showAudioProMenu() {
@@ -112,7 +160,6 @@ class AudioEditorActivity : AppCompatActivity() {
         val outL = File(outDir, "LEFT_${System.currentTimeMillis()}.m4a")
         val outR = File(outDir, "RIGHT_${System.currentTimeMillis()}.m4a")
         val cmd = AudioProHelper.getSplitChannelCommand(inputFile.absolutePath, outL.absolutePath, outR.absolutePath)
-        
         notif.showEdit("Memisahkan Kanal", "Mohon tunggu...")
         FFmpegKit.executeAsync(cmd) { session ->
             runOnUiThread {
@@ -121,9 +168,7 @@ class AudioEditorActivity : AppCompatActivity() {
                     AudioSystemHelper.registerToMediaStore(this, outL, "m4a")
                     AudioSystemHelper.registerToMediaStore(this, outR, "m4a")
                     Toast.makeText(this, "Berhasil dipisah (L & R)", Toast.LENGTH_LONG).show()
-                } else {
-                    Toast.makeText(this, "Gagal memisahkan kanal", Toast.LENGTH_SHORT).show()
-                }
+                } else Toast.makeText(this, "Gagal memisahkan kanal", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -134,16 +179,13 @@ class AudioEditorActivity : AppCompatActivity() {
         val outFile = File(outDir, "visualizer_${System.currentTimeMillis()}.mp4")
         val cmd = AudioAnalysisHelper.getWaveformVideoCommand(inputFile.absolutePath, outFile.absolutePath)
         notif.showEdit("Membuat Visualizer", "Mohon tunggu...")
-        
         FFmpegKit.executeAsync(cmd) { session ->
             runOnUiThread {
                 notif.hideEdit()
                 if (ReturnCode.isSuccess(session.returnCode)) {
                     AudioSystemHelper.registerToMediaStore(this, outFile, "mp4")
                     Toast.makeText(this, "Visualizer disimpan di Edit_Audio", Toast.LENGTH_LONG).show()
-                } else {
-                    Toast.makeText(this, "Gagal membuat visualizer.", Toast.LENGTH_SHORT).show()
-                }
+                } else Toast.makeText(this, "Gagal membuat visualizer.", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -172,11 +214,7 @@ class AudioEditorActivity : AppCompatActivity() {
     private fun setupTabs() {
         b.tabLayoutAudio.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: TabLayout.Tab?) {
-                val layouts = listOf(
-                    b.layoutTabTrim, b.layoutTabFormat, b.layoutTabSpeed, b.layoutTabEq, b.layoutTabStereo, 
-                    b.layoutTabLoudness, b.layoutTabDinamika, b.layoutTabResample, b.layoutTabStereoPro,
-                    b.layoutTabVokal, b.layoutTabEfekSpesial, b.layoutTabEchoReverb, b.layoutTabFade
-                )
+                val layouts = listOf(b.layoutTabTrim, b.layoutTabFormat, b.layoutTabSpeed, b.layoutTabEq, b.layoutTabStereo, b.layoutTabLoudness, b.layoutTabDinamika, b.layoutTabResample, b.layoutTabStereoPro, b.layoutTabVokal, b.layoutTabEfekSpesial, b.layoutTabEchoReverb, b.layoutTabFade)
                 layouts.forEach { it.visibility = View.GONE }
                 val i = tab?.position ?: 0
                 if (i in layouts.indices) layouts[i].visibility = View.VISIBLE
@@ -188,43 +226,31 @@ class AudioEditorActivity : AppCompatActivity() {
 
     private fun setupSliders() {
         b.seekTempo.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
-                b.tvTempoLabel.text = "Kecepatan: ${String.format("%.2f", (progress + 50) / 100f)}x"; dirtyPreview()
-            }
-            override fun onStartTrackingTouch(sb: SeekBar?) {}
-            override fun onStopTrackingTouch(sb: SeekBar?) {}
+            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) { b.tvTempoLabel.text = "Kecepatan: ${String.format("%.2f", (progress + 50) / 100f)}x"; dirtyPreview() }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}; override fun onStopTrackingTouch(sb: SeekBar?) {}
         })
         b.seekPitch.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
-                val semis = (progress - 50) / 10f
-                b.tvPitchLabel.text = "Nada: ${if (semis > 0) "+" else ""}${String.format("%.1f", semis)} ${if (semis > 0) "(naik)" else if (semis < 0) "(turun)" else "(tetap)"}"; dirtyPreview()
-            }
-            override fun onStartTrackingTouch(sb: SeekBar?) {}
-            override fun onStopTrackingTouch(sb: SeekBar?) {}
+            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) { val semis = (progress - 50) / 10f; b.tvPitchLabel.text = "Nada: ${if (semis > 0) "+" else ""}${String.format("%.1f", semis)} ${if (semis > 0) "(naik)" else if (semis < 0) "(turun)" else "(tetap)"}"; dirtyPreview() }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}; override fun onStopTrackingTouch(sb: SeekBar?) {}
         })
 
         eqFreqs = intArrayOf(31, 44, 60, 80, 150, 250, 360, 460, 700, 900, 1500, 2500, 4000, 6000, 8000, 12000)
         eqBars = arrayOf(b.eq31, b.eq44, b.eq60, b.eq80, b.eq150, b.eq250, b.eq360, b.eq460, b.eq700, b.eq900, b.eq1500, b.eq2500, b.eq4000, b.eq6000, b.eq8000, b.eq12000)
         val eqL = object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) { dirtyPreview() }
-            override fun onStartTrackingTouch(sb: SeekBar?) {}
-            override fun onStopTrackingTouch(sb: SeekBar?) {}
+            override fun onStartTrackingTouch(sb: SeekBar?) {}; override fun onStopTrackingTouch(sb: SeekBar?) {}
         }
         for (bar in eqBars) bar.setOnSeekBarChangeListener(eqL)
 
         AudioUiHelper.setupSeekBar(b.seekVolume, b.tvVolumeLabel, "Volume: ", "%") { dirtyPreview() }
         AudioUiHelper.setupSeekBar(b.seekMaster, b.tvMasterLabel, "Mastering: ", "%") { dirtyPreview() }
         AudioUiHelper.setupSeekBar(b.seekLimiter, b.tvLimiterLabel, "Limiter: ", "%") { dirtyPreview() }
-        
+
         b.seekPanning.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
-                val pan = progress - 100
-                b.tvPanningLabel.text = "Panning: ${if (pan == 0) "Tengah" else if (pan < 0) "Kiri ($pan)" else "Kanan ($pan)"}"; dirtyPreview()
-            }
-            override fun onStartTrackingTouch(sb: SeekBar?) {}
-            override fun onStopTrackingTouch(sb: SeekBar?) {}
+            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) { val pan = progress - 100; b.tvPanningLabel.text = "Panning: ${if (pan == 0) "Tengah" else if (pan < 0) "Kiri ($pan)" else "Kanan ($pan)"}"; dirtyPreview() }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}; override fun onStopTrackingTouch(sb: SeekBar?) {}
         })
-        
+
         AudioUiHelper.setupSeekBar(b.seekStereo, b.tvStereoLabel, "Stereo Width: ", "%") { dirtyPreview() }
         AudioUiHelper.setupSeekBar(b.seekMbIntensity, b.tvMbIntensityLabel, "Intensitas: ", "%") { dirtyPreview() }
         AudioUiHelper.setupSeekBar(b.seekEnhancerIntensity, b.tvEnhancerIntensityLabel, "Intensitas Enhancer: ", "%") { dirtyPreview() }
@@ -232,16 +258,12 @@ class AudioEditorActivity : AppCompatActivity() {
         AudioUiHelper.setupSeekBar(b.seekWidenerSide, b.tvWidenerSideLabel, "Side Level: ", "%") { dirtyPreview() }
 
         b.seekEchoDelay.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
-                b.tvEchoDelayLabel.text = "Delay (Jeda): $progress ms"; dirtyPreview()
-            }
-            override fun onStartTrackingTouch(sb: SeekBar?) {}
-            override fun onStopTrackingTouch(sb: SeekBar?) {}
+            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) { b.tvEchoDelayLabel.text = "Delay (Jeda): $progress ms"; dirtyPreview() }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}; override fun onStopTrackingTouch(sb: SeekBar?) {}
         })
         AudioUiHelper.setupSeekBar(b.seekEchoFeedback, b.tvEchoFeedbackLabel, "Feedback (Ulangan): ", "%") { dirtyPreview() }
         AudioUiHelper.setupSeekBar(b.seekReverbRoom, b.tvReverbRoomLabel, "Ukuran Ruangan: ", "%") { dirtyPreview() }
         AudioUiHelper.setupSeekBar(b.seekReverbDamping, b.tvReverbDampingLabel, "Kelembutan Gema: ", "%") { dirtyPreview() }
-
         AudioUiHelper.setupSeekBar(b.seekFadeIn, b.tvFadeInLabel, "Fade In: ", " Detik") { dirtyPreview() }
         AudioUiHelper.setupSeekBar(b.seekFadeOut, b.tvFadeOutLabel, "Fade Out: ", " Detik") { dirtyPreview() }
         AudioUiHelper.setupSeekBar(b.seekAutoTune, b.tvAutoTuneLabel, "Auto-Tune Ringan: ", "%") { dirtyPreview() }
@@ -254,7 +276,6 @@ class AudioEditorActivity : AppCompatActivity() {
         b.cbNormalizeLufs.setOnClickListener(cbL); b.cbNormalizePeak.setOnClickListener(cbL); b.cbAgc.setOnClickListener(cbL)
         b.cbCompressor.setOnClickListener(cbL); b.cbMultiband.setOnClickListener(cbL); b.cbSoxResample.setOnClickListener(cbL)
         b.cbStereoEnhancer.setOnClickListener(cbL); b.cbStereoWidener.setOnClickListener(cbL)
-        
         b.cbTabVokal.setOnClickListener(cbL); b.cbTabEfekSpesial.setOnClickListener(cbL); b.cbTabEchoReverb.setOnClickListener(cbL); b.cbTabFade.setOnClickListener(cbL)
         b.cbVocalDoubler.setOnClickListener(cbL); b.cbWhisper.setOnClickListener(cbL); b.cbBreathControl.setOnClickListener(cbL)
         b.cbDeEsser.setOnClickListener(cbL); b.cbChorus.setOnClickListener(cbL)
@@ -280,7 +301,6 @@ class AudioEditorActivity : AppCompatActivity() {
             b.cbTabEchoReverb.isChecked, b.seekEchoDelay.progress, b.seekEchoFeedback.progress, b.seekReverbRoom.progress, b.seekReverbDamping.progress,
             b.seekFadeIn.progress, b.seekFadeOut.progress, b.cbNoiseReduction.isChecked, b.cbHighPass.isChecked, b.cbDeClick.isChecked, b.cbSilenceRemove.isChecked
         ).toMutableList()
-
         if (customEffectFilter.isNotEmpty()) filters.add(customEffectFilter)
         return filters
     }
@@ -304,25 +324,19 @@ class AudioEditorActivity : AppCompatActivity() {
     }
 
     private fun buildPreview() {
-        isPreparingPreview = true
-        b.btnPreviewAudio.text = "Menyiapkan..."
-        b.btnPreviewAudio.isEnabled = false
+        isPreparingPreview = true; b.btnPreviewAudio.text = "Menyiapkan..."; b.btnPreviewAudio.isEnabled = false
         notif.showEdit("Menyiapkan Preview", inputFile.name)
-
         val outFile = File(cacheDir, "preview_${System.currentTimeMillis()}.m4a")
         val simple = getFilters(); val hasMb = needMultiband()
-        
         val cmd = StringBuilder("-y ")
         if (b.cbTabTrim.isChecked && endTime != "00:00:00") cmd.append("-ss $startTime -to $endTime ")
         cmd.append("-i \"${inputFile.absolutePath}\" ")
         if (hasMb) cmd.append("-filter_complex \"${AudioEngineHelper.buildMultibandFilterGraph(simple, b.seekMbIntensity.progress)}\" -map \"[mb_out]\" ")
         else if (simple.isNotEmpty()) cmd.append("-filter_complex \"[0:a]${simple.joinToString(",")}[out]\" -map \"[out]\" ")
         cmd.append("-b:a 192k \"${outFile.absolutePath}\"")
-
         FFmpegKit.executeAsync(cmd.toString(), { session ->
             runOnUiThread {
-                isPreparingPreview = false
-                notif.hideEdit()
+                isPreparingPreview = false; notif.hideEdit()
                 if (ReturnCode.isSuccess(session.returnCode)) { previewFile = outFile; playFile(outFile) }
                 else { setPlayBtn(false); Toast.makeText(this, "Gagal menyiapkan preview", Toast.LENGTH_SHORT).show() }
             }
@@ -332,16 +346,9 @@ class AudioEditorActivity : AppCompatActivity() {
     private fun playFile(f: File) {
         try {
             previewPlayer?.release()
-            previewPlayer = MediaPlayer().apply {
-                setDataSource(f.absolutePath); prepare()
-                setOnCompletionListener { isPlayingPreview = false; setPlayBtn(false) }
-                start()
-            }
+            previewPlayer = MediaPlayer().apply { setDataSource(f.absolutePath); prepare(); setOnCompletionListener { isPlayingPreview = false; setPlayBtn(false) }; start() }
             isPlayingPreview = true; setPlayBtn(true)
-        } catch (e: Exception) {
-            isPlayingPreview = false; setPlayBtn(false)
-            Toast.makeText(this, "Gagal memutar: ${e.message}", Toast.LENGTH_SHORT).show()
-        }
+        } catch (e: Exception) { isPlayingPreview = false; setPlayBtn(false); Toast.makeText(this, "Gagal memutar: ${e.message}", Toast.LENGTH_SHORT).show() }
     }
 
     private fun measureLoudness() {
@@ -354,25 +361,19 @@ class AudioEditorActivity : AppCompatActivity() {
                 val lra = Regex("LRA:\\s*(-?[\\d.]+)\\s*LU").findAll(logs).lastOrNull()?.groupValues?.get(1) ?: "?"
                 val peak = Regex("Peak:\\s*(-?[\\d.]+)\\s*dBFS").findAll(logs).lastOrNull()?.groupValues?.get(1) ?: "?"
                 withContext(Dispatchers.Main) { b.tvLoudnessResult.text = "Loudness: $i LUFS\nLRA: $lra LU\nTrue Peak: $peak dBFS" }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) { b.tvLoudnessResult.text = "Gagal mengukur: ${e.message}" }
-            }
+            } catch (e: Exception) { withContext(Dispatchers.Main) { b.tvLoudnessResult.text = "Gagal mengukur: ${e.message}" } }
         }
     }
 
     private fun processAudio() {
         previewPlayer?.release(); previewPlayer = null; isPlayingPreview = false
         previewFile?.delete(); previewFile = null
-
         val idx = b.spinnerFormat.selectedItemPosition
         val fmt = formatIds[idx.coerceIn(0, formatIds.size - 1)]
         val ext = when (fmt) { "wav24" -> "wav"; "mp3vbr" -> "mp3"; "flac12" -> "flac"; else -> fmt }
         val outFile = AudioSystemHelper.getOutputFile(ext)
-
-        b.btnProcess.isEnabled = false
-        b.tvProgress.text = "Sedang memproses... Mohon tunggu."
+        b.btnProcess.isEnabled = false; b.tvProgress.text = "Sedang memproses... Mohon tunggu."
         notif.showEdit("Memproses Audio", inputFile.name)
-
         AudioProcessHelper.renderAudio(
             context = this, inputFile = inputFile, outputFile = outFile,
             simpleFilters = getFilters(), hasMb = needMultiband(), mbIntensity = b.seekMbIntensity.progress,
@@ -380,28 +381,10 @@ class AudioEditorActivity : AppCompatActivity() {
             format = fmt, bitDepth = b.spinnerBitDepth.selectedItem.toString(),
             bitrate = b.spinnerBitrate.selectedItem.toString(), sampleRate = b.spinnerSampleRate.selectedItem.toString(),
             removeMeta = b.cbRemoveMetadata.isChecked,
-            onSuccess = { file ->
-                runOnUiThread {
-                    b.btnProcess.isEnabled = true; notif.hideEdit()
-                    AudioSystemHelper.registerToMediaStore(this, file, ext)
-                    b.tvProgress.text = "Berhasil disimpan di:\nPlaProjects/Edit_Audio/${file.name}"
-                    Toast.makeText(this, "Audio berhasil diproses!", Toast.LENGTH_LONG).show()
-                }
-            },
-            onError = { err ->
-                runOnUiThread {
-                    b.btnProcess.isEnabled = true; notif.hideEdit()
-                    b.tvProgress.text = "Gagal memproses audio."
-                    Toast.makeText(this, "Gagal: $err", Toast.LENGTH_LONG).show()
-                }
-            }
+            onSuccess = { file -> runOnUiThread { b.btnProcess.isEnabled = true; notif.hideEdit(); AudioSystemHelper.registerToMediaStore(this, file, ext); b.tvProgress.text = "Berhasil disimpan di:\nPlaProjects/Edit_Audio/${file.name}"; Toast.makeText(this, "Audio berhasil diproses!", Toast.LENGTH_LONG).show() } },
+            onError = { err -> runOnUiThread { b.btnProcess.isEnabled = true; notif.hideEdit(); b.tvProgress.text = "Gagal memproses audio."; Toast.makeText(this, "Gagal: $err", Toast.LENGTH_LONG).show() } }
         )
     }
 
-    override fun onDestroy() {
-        super.onDestroy()
-        previewPlayer?.release()
-        previewFile?.delete()
-        notif.hideEdit()
-    }
+    override fun onDestroy() { super.onDestroy(); previewPlayer?.release(); previewFile?.delete(); notif.hideEdit() }
 }
