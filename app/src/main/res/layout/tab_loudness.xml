@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:paddingHorizontal="16dp" android:paddingTop="16dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+        <CheckBox android:id="@+id/cbTabLoudness" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Aktifkan Tab Loudness" android:textColor="#FFFFFF" android:checked="true"/>
+        <CheckBox android:id="@+id/cbNormalizeLufs" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Normalisasi Loudness -14 LUFS (standar Spotify/YouTube)" android:textColor="#FFFFFF"/>
+        <CheckBox android:id="@+id/cbNormalizePeak" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Peak Normalize -1 dBTP (volume maksimal tanpa pecah)" android:textColor="#FFFFFF"/>
+        <CheckBox android:id="@+id/cbAgc" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="AGC (Auto Gain Control — ratakan volume)" android:textColor="#FFFFFF"/>
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Ukur Loudness Audio Asli:" android:textColor="#FFFFFF" android:textStyle="bold" android:layout_marginTop="16dp"/>
+        <com.google.android.material.button.MaterialButton android:id="@+id/btnMeasureLoudness" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Ukur Loudness"/>
+        <TextView android:id="@+id/tvLoudnessResult" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Belum diukur" android:textColor="#FFFFFF" android:layout_marginTop="8dp" android:gravity="center"/>
+    </LinearLayout>
+</ScrollView>
