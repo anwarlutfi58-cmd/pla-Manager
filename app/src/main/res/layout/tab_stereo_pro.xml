@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:paddingHorizontal="16dp" android:paddingTop="16dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+        <CheckBox android:id="@+id/cbTabStereoPro" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Aktifkan Tab Stereo Pro" android:textColor="#FFFFFF" android:checked="true"/>
+        <CheckBox android:id="@+id/cbStereoEnhancer" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Stereo Enhancer (pertegas stereo)" android:textColor="#FFFFFF" android:textStyle="bold"/>
+        <TextView android:id="@+id/tvEnhancerIntensityLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Intensitas Enhancer: 50%" android:textColor="#FFFFFF"/>
+        <SeekBar android:id="@+id/seekEnhancerIntensity" android:layout_width="match_parent" android:layout_height="48dp" android:max="100" android:progress="50" android:splitTrack="false" android:paddingHorizontal="16dp"/>
+        <CheckBox android:id="@+id/cbStereoWidener" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Stereo Widener (Mid/Side)" android:textColor="#FFFFFF" android:textStyle="bold" android:layout_marginTop="16dp"/>
+        <TextView android:id="@+id/tvWidenerMidLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Mid Level: 100%" android:textColor="#FFFFFF"/>
+        <SeekBar android:id="@+id/seekWidenerMid" android:layout_width="match_parent" android:layout_height="48dp" android:max="100" android:progress="50" android:splitTrack="false" android:paddingHorizontal="16dp"/>
+        <TextView android:id="@+id/tvWidenerSideLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Side Level: 100%" android:textColor="#FFFFFF"/>
+        <SeekBar android:id="@+id/seekWidenerSide" android:layout_width="match_parent" android:layout_height="48dp" android:max="100" android:progress="50" android:splitTrack="false" android:paddingHorizontal="16dp"/>
+    </LinearLayout>
+</ScrollView>
