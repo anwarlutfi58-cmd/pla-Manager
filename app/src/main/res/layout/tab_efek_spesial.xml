@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:paddingHorizontal="16dp" android:paddingTop="16dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+        <CheckBox android:id="@+id/cbTabEfekSpesial" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Aktifkan Tab Efek Spesial" android:textColor="#FFFFFF" android:checked="true"/>
+        <CheckBox android:id="@+id/cbRobotVoice" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Robot Voice (Suara Robot)" android:textColor="#FFFFFF" android:textStyle="bold"/>
+        <CheckBox android:id="@+id/cbChipmunk" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Chipmunk (Suara Melengking)" android:textColor="#FFFFFF"/>
+        <CheckBox android:id="@+id/cbDeepVoice" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Deep Voice (Suara Berat/Raksasa)" android:textColor="#FFFFFF"/>
+        <CheckBox android:id="@+id/cbTelephone" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Telephone Effect (Suara Telepon)" android:textColor="#FFFFFF"/>
+        <CheckBox android:id="@+id/cbRadio" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Radio Effect (Suara Siaran Radio)" android:textColor="#FFFFFF"/>
+        <CheckBox android:id="@+id/cb8DAudio" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="8D Audio (Suara Berputar 360°)" android:textColor="#FFFFFF"/>
+        <CheckBox android:id="@+id/cbTapeStop" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Tape Stop (Efek Kaset Berhenti)" android:textColor="#FFFFFF"/>
+        <CheckBox android:id="@+id/cbVinylCrackle" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Vinyl Crackle (Suara Piringan Hitam)" android:textColor="#FFFFFF"/>
+    </LinearLayout>
+</ScrollView>
