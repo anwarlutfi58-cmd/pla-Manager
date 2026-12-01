@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:paddingHorizontal="16dp"
+    android:paddingTop="16dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Kontrol 3D / 8D Audio" android:textColor="#4CAF50" android:textStyle="bold" android:textSize="16sp"/>
+        
+        <TextView android:id="@+id/tvSpatialRotationLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Kecepatan Rotasi: 0.12 Hz" android:textColor="#FFFFFF" android:textStyle="bold" android:layout_marginTop="16dp"/>
+        <SeekBar android:id="@+id/seekSpatialRotation" android:layout_width="match_parent" android:layout_height="48dp" android:max="190" android:progress="2" android:splitTrack="false" android:paddingHorizontal="16dp"/>
+        
+        <TextView android:id="@+id/tvSpatialIntensityLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Intensitas Gerakan: 50%" android:textColor="#FFFFFF" android:textStyle="bold" android:layout_marginTop="16dp"/>
+        <SeekBar android:id="@+id/seekSpatialIntensity" android:layout_width="match_parent" android:layout_height="48dp" android:max="100" android:progress="50" android:splitTrack="false" android:paddingHorizontal="16dp"/>
+        
+        <com.google.android.material.button.MaterialButton 
+            android:id="@+id/btnSpatialDirection" 
+            android:layout_width="match_parent" 
+            android:layout_height="50dp" 
+            android:text="Arah: Left-Right" 
+            android:layout_marginTop="16dp"
+            app:backgroundTint="#2196F3"/>
+    </LinearLayout>
+</ScrollView>
