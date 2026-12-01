@@ -28,9 +28,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import com.pla.manajer.adapter.FileAdapter
 import com.pla.manajer.data.TrashItem
 import com.pla.manajer.databinding.ActivityFileManagerBinding
-import com.pla.manajer.util.FileUtils
-import com.pla.manajer.util.NotificationHelper
-import com.pla.manajer.util.Prefs
+import com.pla.manajer.util.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -42,9 +40,9 @@ class FileManagerActivity : AppCompatActivity() {
     private lateinit var currentDir: File
     private lateinit var prefs: Prefs
     private lateinit var notif: NotificationHelper
+    private lateinit var miniPlayer: MiniPlayerHelper
     private var allFiles: List<File> = emptyList()
     private var currentSortedFiles: List<File> = emptyList()
-    private var showDateTime = false
     private var clipboard: File? = null
     private var isCut = false
 
@@ -63,17 +61,20 @@ class FileManagerActivity : AppCompatActivity() {
         setContentView(b.root)
         prefs = Prefs(this); notif = NotificationHelper(this)
         currentDir = File(intent.getStringExtra("initial_path") ?: prefs.lastPath)
-        showDateTime = prefs.showDateTime
 
         adapter = FileAdapter(
             onOpen = { f -> if (!adapter.isSelectionMode) open(f) },
             onLong = { f -> enableSelectionMode(f) },
             onSelectToggle = { f -> toggleSelection(f) },
             onMoreOptions = { f -> showContextMenu(f) }
-        ).apply { setDateTimeMode(showDateTime) }
+        ).apply { setDateTimeMode(prefs.showDateTime) }
 
         b.recycler.layoutManager = LinearLayoutManager(this)
         b.recycler.adapter = adapter
+
+        // Setup mini-player (ketuk lagu → main di bawah, bukan buka pemutar penuh)
+        miniPlayer = MiniPlayerHelper(this, b.miniPlayerLayout, b.tvMiniPlayerTitle, b.btnMiniPlay, b.btnMiniStop)
+        miniPlayer.setup { getAudioList() }
 
         b.btnSelectAllTop.visibility = View.GONE
         b.btnSelectAllTop.setOnClickListener { selectAll() }
@@ -92,22 +93,24 @@ class FileManagerActivity : AppCompatActivity() {
         ensurePermission()
     }
 
-    override fun onResume() { super.onResume(); if (clipboard != null) b.fabPaste.show() else b.fabPaste.hide() }
-
-    // ===== SELEKSI & UI =====
-    private fun selectAll() {
-        adapter.isSelectionMode = true; adapter.selectedFiles.clear(); adapter.selectedFiles.addAll(currentSortedFiles)
-        adapter.notifyDataSetChanged(); updateSelectionUi()
+    override fun onResume() {
+        super.onResume()
+        if (clipboard != null) b.fabPaste.show() else b.fabPaste.hide()
+        miniPlayer.update()
     }
 
+    /** Daftar audio sesuai urutan sort pengguna saat ini */
+    private fun getAudioList(): List<String> =
+        currentSortedFiles.filter { it.isFile && it.extension.lowercase() in FileMenuHelper.audioExts }.map { it.absolutePath }
+
+    // ===== SELEKSI =====
+    private fun selectAll() { adapter.isSelectionMode = true; adapter.selectedFiles.clear(); adapter.selectedFiles.addAll(currentSortedFiles); adapter.notifyDataSetChanged(); updateSelectionUi() }
     private fun enableSelectionMode(f: File) { adapter.isSelectionMode = true; adapter.selectedFiles.add(f); adapter.notifyDataSetChanged(); updateSelectionUi() }
     private fun toggleSelection(f: File) { if (adapter.selectedFiles.contains(f)) adapter.selectedFiles.remove(f) else adapter.selectedFiles.add(f); adapter.isSelectionMode = adapter.selectedFiles.isNotEmpty(); adapter.notifyDataSetChanged(); updateSelectionUi() }
     private fun closeSelectionMode() { adapter.isSelectionMode = false; adapter.selectedFiles.clear(); adapter.notifyDataSetChanged(); updateSelectionUi() }
 
-    /** FIX: Saat menandai → sembunyikan cari+sort+new, tampilkan "Tandai Semua (n)" */
     private fun updateSelectionUi() {
-        val active = adapter.selectedFiles.isNotEmpty()
-        val n = adapter.selectedFiles.size
+        val active = adapter.selectedFiles.isNotEmpty(); val n = adapter.selectedFiles.size
         b.selectionToolbar.visibility = if (active) View.VISIBLE else View.GONE
         b.btnSelectAllTop.visibility = if (active) View.VISIBLE else View.GONE
         b.btnSelectAllTop.text = if (active) "Tandai Semua ($n)" else ""
@@ -115,6 +118,38 @@ class FileManagerActivity : AppCompatActivity() {
         b.btnSort.visibility = if (!active) View.VISIBLE else View.GONE
         b.etSearch.visibility = if (!active) View.VISIBLE else View.GONE
         b.tvStorageInfo.visibility = if (!active) View.VISIBLE else View.GONE
+    }
+
+    // ===== MENU KONTEKS (pakai helper bersama, audio tanpa duplikat Buka) =====
+    private fun showContextMenu(f: File) {
+        FileMenuHelper.showMenu(this, f,
+            onPlayAudio = { file -> miniPlayer.playViaService(file.absolutePath, getAudioList()) },
+            onRename = { renameDialog(it) },
+            onCopy = { clipboard = it; isCut = false; b.fabPaste.show(); toast("Disalin: ${it.name}") },
+            onMove = { clipboard = it; isCut = true; b.fabPaste.show(); toast("Siap pindah: ${it.name}") },
+            onDelete = { showDeleteDialog(listOf(it)) },
+            onZip = { zipFile(it) },
+            onUnzip = { unzipFile(it) },
+            onViewZip = { showZipContents(it) },
+            onShortcut = { createShortcut(it) },
+            onCloseSelection = { closeSelectionMode() }
+        )
+    }
+
+    // ===== BUKA FILE (audio → service + mini-player, BUKAN pemutar penuh) =====
+    private fun open(f: File) {
+        if (f.isDirectory) { closeSelectionMode(); load(f); return }
+        val ext = f.extension.lowercase()
+        when {
+            ext in FileMenuHelper.codeExts -> startActivity(Intent(this, CodeEditorActivity::class.java).putExtra("path", f.absolutePath))
+            ext in FileMenuHelper.audioExts -> miniPlayer.playViaService(f.absolutePath, getAudioList())
+            else -> openWith(f)
+        }
+    }
+
+    private fun openWith(f: File) {
+        try { val uri = FileProvider.getUriForFile(this, "$packageName.provider", f); var mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(f.extension.lowercase()) ?: "*/*"; if (mime == "*/*" && f.extension.lowercase() == "apk") mime = "application/vnd.android.package-archive"; startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW).apply { setDataAndType(uri, mime); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }, "Buka dengan")) }
+        catch (_: Exception) { toast("Tidak ada aplikasi untuk membuka file ini") }
     }
 
     // ===== HAPUS =====
@@ -127,12 +162,8 @@ class FileManagerActivity : AppCompatActivity() {
 
     private fun deleteToTrash(files: List<File>) {
         lifecycleScope.launch {
-            notif.showFile("Menghapus", "Memindah ke Sampah...")
-            val dao = (application as PlaApp).database.trashDao()
-            withContext(Dispatchers.IO) {
-                val trashDir = File(prefs.trashFolder).apply { mkdirs() }
-                files.forEach { f -> val target = File(trashDir, "${System.currentTimeMillis()}_${f.name}"); FileUtils.move(f, target); dao.add(TrashItem(originalPath = f.absolutePath, trashPath = target.absolutePath, name = f.name, isDir = f.isDirectory)) }
-            }
+            notif.showFile("Menghapus", "Memindah ke Sampah..."); val dao = (application as PlaApp).database.trashDao()
+            withContext(Dispatchers.IO) { val trashDir = File(prefs.trashFolder).apply { mkdirs() }; files.forEach { f -> val target = File(trashDir, "${System.currentTimeMillis()}_${f.name}"); FileUtils.move(f, target); dao.add(TrashItem(originalPath = f.absolutePath, trashPath = target.absolutePath, name = f.name, isDir = f.isDirectory)) } }
             load(currentDir); notif.showFile("Selesai", "Dipindah ke Sampah")
         }
     }
@@ -145,135 +176,37 @@ class FileManagerActivity : AppCompatActivity() {
     private fun showCopyMoveDialog(files: List<File>, isMove: Boolean) {
         val options = arrayOf("Memori Internal", "Kartu SD", "Folder Saat Ini")
         AlertDialog.Builder(this).setTitle(if (isMove) "Pindah ${files.size} item ke..." else "Salin ${files.size} item ke...")
-            .setItems(options) { _, which ->
-                val destRoot = when (which) { 0 -> Environment.getExternalStorageDirectory(); 1 -> getSdCard(); else -> currentDir }
-                if (destRoot != null) performCopyMove(files, destRoot, isMove) else toast("Kartu SD tidak ditemukan")
-            }.show()
+            .setItems(options) { _, which -> val destRoot = when (which) { 0 -> Environment.getExternalStorageDirectory(); 1 -> getSdCard(); else -> currentDir }; if (destRoot != null) performCopyMove(files, destRoot, isMove) else toast("Kartu SD tidak ditemukan") }.show()
     }
 
     private fun performCopyMove(files: List<File>, destDir: File, isMove: Boolean) {
-        lifecycleScope.launch {
-            notif.showFile(if (isMove) "Memindah" else "Menyalin", "${files.size} item → ${destDir.name}")
-            try { withContext(Dispatchers.IO) { files.forEach { src -> val dst = File(destDir, src.name); if (isMove) FileUtils.move(src, dst) else FileUtils.copy(src, dst) } }; load(currentDir); notif.showFile("Selesai", "Berhasil") }
-            catch (e: Exception) { toast("Gagal: ${e.message}") }
-        }
+        lifecycleScope.launch { notif.showFile(if (isMove) "Memindah" else "Menyalin", "${files.size} item → ${destDir.name}"); try { withContext(Dispatchers.IO) { files.forEach { src -> val dst = File(destDir, src.name); if (isMove) FileUtils.move(src, dst) else FileUtils.copy(src, dst) } }; load(currentDir); notif.showFile("Selesai", "Berhasil") } catch (e: Exception) { toast("Gagal: ${e.message}") } }
     }
 
-    // ===== UTILITAS PATH =====
-    private fun getSdCard(): File? { val dirs = getExternalFilesDirs(null); if (dirs.size > 1 && dirs[1] != null) { var sd = dirs[1]!!.absolutePath; val idx = sd.indexOf("/Android"); if (idx != -1) sd = sd.substring(0, idx); return File(sd) }; return null }
-
-    private fun getSimplePath(path: String): String {
-        val internal = Environment.getExternalStorageDirectory().absolutePath; val sd = getSdCard()?.absolutePath
-        return when { path == internal -> "Memori Internal"; sd != null && path == sd -> "Kartu SD"; path.startsWith(internal) -> "Memori Internal" + path.replaceFirst(internal, ""); sd != null && path.startsWith(sd) -> "Kartu SD" + path.replaceFirst(sd, ""); else -> path }
-    }
-
-    // ===== MENU MULTI-SELECT =====
+    // ===== MULTI-SELECT =====
     private fun showMultiSelectMenu(files: List<File>) {
         val options = arrayOf("Bagikan Semua", "Jadikan ZIP Bersama", "Batalkan Tanda")
-        AlertDialog.Builder(this).setTitle("Opsi Lainnya (${files.size} item)").setItems(options) { _, which ->
-            when (options[which]) { "Bagikan Semua" -> shareMultiple(files); "Jadikan ZIP Bersama" -> zipMultiple(files); "Batalkan Tanda" -> closeSelectionMode() }
-        }.show()
+        AlertDialog.Builder(this).setTitle("Opsi Lainnya (${files.size} item)").setItems(options) { _, which -> when (options[which]) { "Bagikan Semua" -> shareMultiple(files); "Jadikan ZIP Bersama" -> zipMultiple(files); "Batalkan Tanda" -> closeSelectionMode() } }.show()
     }
 
     private fun shareMultiple(files: List<File>) {
-        try { val uris = ArrayList<Uri>(); files.filter { it.isFile }.forEach { uris.add(FileProvider.getUriForFile(this, "$packageName.provider", it)) }; if (uris.isEmpty()) { toast("Tidak ada file untuk dibagikan"); return }; startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND_MULTIPLE).apply { type = "*/*"; putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }, "Bagikan via")) }
+        try { val uris = ArrayList<Uri>(); files.filter { it.isFile }.forEach { uris.add(FileProvider.getUriForFile(this, "$packageName.provider", it)) }; if (uris.isEmpty()) { toast("Tidak ada file"); return }; startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND_MULTIPLE).apply { type = "*/*"; putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }, "Bagikan via")) }
         catch (e: Exception) { toast("Gagal: ${e.message}") }
     }
 
     private fun zipMultiple(files: List<File>) {
-        lifecycleScope.launch {
-            notif.showFile("Kompres ZIP", "Mengompres ${files.size} item..."); val out = File(currentDir, "PLA_${System.currentTimeMillis()}.zip")
-            withContext(Dispatchers.IO) { java.util.zip.ZipOutputStream(out.outputStream().buffered()).use { zos -> files.forEach { f -> fun add(file: File, base: String) { val name = if (base.isEmpty()) file.name else "$base/${file.name}"; if (file.isDirectory) file.listFiles()?.forEach { add(it, name) } else { zos.putNextEntry(java.util.zip.ZipEntry(name)); file.inputStream().copyTo(zos); zos.closeEntry() } }; add(f, "") } } }
-            load(currentDir); notif.showFile("ZIP selesai", out.name); closeSelectionMode()
-        }
+        lifecycleScope.launch { notif.showFile("Kompres ZIP", "${files.size} item..."); val out = File(currentDir, "PLA_${System.currentTimeMillis()}.zip"); withContext(Dispatchers.IO) { java.util.zip.ZipOutputStream(out.outputStream().buffered()).use { zos -> files.forEach { f -> fun add(file: File, base: String) { val name = if (base.isEmpty()) file.name else "$base/${file.name}"; if (file.isDirectory) file.listFiles()?.forEach { add(it, name) } else { zos.putNextEntry(java.util.zip.ZipEntry(name)); file.inputStream().copyTo(zos); zos.closeEntry() } }; add(f, "") } } }; load(currentDir); notif.showFile("ZIP selesai", out.name); closeSelectionMode() }
     }
 
-    // ===== MENU KONTEKS CERDAS (FIX: audio tidak ada "Buka", hanya "Putar Musik") =====
-    private fun showContextMenu(f: File) {
-        val ext = f.extension.lowercase()
-        val audioExts = listOf("mp3", "wav", "aac", "m4a", "ogg", "flac", "opus")
-        val options = mutableListOf<String>()
+    // ===== UTILITAS =====
+    private fun getSdCard(): File? { val dirs = getExternalFilesDirs(null); if (dirs.size > 1 && dirs[1] != null) { var sd = dirs[1]!!.absolutePath; val idx = sd.indexOf("/Android"); if (idx != -1) sd = sd.substring(0, idx); return File(sd) }; return null }
+    private fun getSimplePath(path: String): String { val internal = Environment.getExternalStorageDirectory().absolutePath; val sd = getSdCard()?.absolutePath; return when { path == internal -> "Memori Internal"; sd != null && path == sd -> "Kartu SD"; path.startsWith(internal) -> "Memori Internal" + path.replaceFirst(internal, ""); sd != null && path.startsWith(sd) -> "Kartu SD" + path.replaceFirst(sd, ""); else -> path } }
 
-        if (f.isDirectory) {
-            options.addAll(listOf("Buka", "Ganti Nama", "Salin", "Pindah", "Hapus", "Jadikan ZIP", "Buat Pintasan Layar Beranda"))
-        } else {
-            // FIX: Untuk audio, TIDAK ada "Buka" (duplikat dengan Putar Musik)
-            if (ext in audioExts) {
-                options.addAll(listOf("Putar Musik", "Bagikan", "Ganti Nama", "Salin", "Pindah", "Hapus", "Edit Audio", "Jadikan ZIP"))
-            } else {
-                options.addAll(listOf("Buka", "Bagikan", "Ganti Nama", "Salin", "Pindah", "Hapus"))
-                when {
-                    ext == "zip" -> { options.add("Ekstrak ZIP"); options.add("Lihat Isi ZIP") }
-                    ext in listOf("rar", "7z", "tar", "gz") -> options.add("Ekstrak Arsip")
-                    ext in listOf("jpg", "jpeg", "png", "webp", "bmp") -> options.add("Edit Gambar")
-                    ext in listOf("mp4", "mkv", "avi", "mov", "webm") -> options.add("Edit Video")
-                    ext == "apk" -> options.add("Instal APK")
-                    ext in listOf("kt", "java", "xml", "json", "txt", "md", "gradle", "kts", "py", "js", "html", "css", "yml", "yaml", "properties") -> options.add("Edit Kode/Teks")
-                }
-                options.add("Jadikan ZIP")
-            }
-        }
+    private fun showZipContents(f: File) { lifecycleScope.launch { val entries = withContext(Dispatchers.IO) { try { val list = mutableListOf<String>(); java.util.zip.ZipInputStream(f.inputStream().buffered()).use { zis -> var e = zis.nextEntry; while (e != null && list.size < 100) { list.add(e.name); e = zis.nextEntry } }; list } catch (_: Exception) { listOf("Gagal membaca ZIP") } }; AlertDialog.Builder(this@FileManagerActivity).setTitle("Isi ${f.name} (${entries.size})").setItems(entries.toTypedArray(), null).setPositiveButton("Tutup", null).show() } }
 
-        AlertDialog.Builder(this).setTitle(f.name).setItems(options.toTypedArray()) { _, which ->
-            when (options[which]) {
-                "Buka" -> open(f)
-                "Putar Musik" -> playAudio(f)
-                "Bagikan" -> com.pla.manajer.util.ShareHelper.shareFile(this, f)
-                "Ganti Nama" -> renameDialog(f)
-                "Salin" -> { clipboard = f; isCut = false; b.fabPaste.show(); toast("Disalin: ${f.name}") }
-                "Pindah" -> { clipboard = f; isCut = true; b.fabPaste.show(); toast("Siap pindah: ${f.name}") }
-                "Hapus" -> showDeleteDialog(listOf(f))
-                "Jadikan ZIP" -> zipFile(f)
-                "Ekstrak ZIP", "Ekstrak Arsip" -> unzipFile(f)
-                "Lihat Isi ZIP" -> showZipContents(f)
-                "Buat Pintasan Layar Beranda" -> createShortcut(f)
-                "Edit Audio" -> startActivity(Intent(this, AudioEditorActivity::class.java).putExtra("file_path", f.absolutePath))
-                "Edit Gambar" -> startActivity(Intent(this, ImageEditorActivity::class.java).putExtra("file_path", f.absolutePath))
-                "Edit Video" -> startActivity(Intent(this, VideoEditorActivity::class.java).putExtra("file_path", f.absolutePath))
-                "Edit Kode/Teks" -> startActivity(Intent(this, CodeEditorActivity::class.java).putExtra("path", f.absolutePath))
-                "Instal APK" -> installApk(f)
-            }
-            closeSelectionMode()
-        }.setNegativeButton("Tutup", null).show()
-    }
+    private fun createShortcut(folder: File) { try { val intent = Intent(this, FileManagerActivity::class.java).apply { action = Intent.ACTION_MAIN; putExtra("initial_path", folder.absolutePath) }; val shortcut = ShortcutInfoCompat.Builder(this, "shortcut_${folder.name}_${System.currentTimeMillis()}").setShortLabel(folder.name).setLongLabel("Buka folder ${folder.name}").setIcon(IconCompat.createWithResource(this, android.R.drawable.ic_menu_myplaces)).setIntent(intent).build(); ShortcutManagerCompat.requestPinShortcut(this, shortcut, null); toast("Pintasan '${folder.name}' ditambahkan") } catch (e: Exception) { toast("Gagal: ${e.message}") } }
 
-    private fun playAudio(f: File) {
-        val audioExts = listOf("mp3", "wav", "aac", "m4a", "ogg", "flac", "opus")
-        val audioList = currentSortedFiles.filter { it.isFile && it.extension.lowercase() in audioExts }.map { it.absolutePath }
-        startActivity(Intent(this, AudioPlayerActivity::class.java).apply { putStringArrayListExtra("file_paths", ArrayList(audioList)); putExtra("start_path", f.absolutePath) })
-    }
-
-    // ===== ZIP / APK / SHORTCUT =====
-    private fun showZipContents(f: File) {
-        lifecycleScope.launch {
-            val entries = withContext(Dispatchers.IO) { try { val list = mutableListOf<String>(); java.util.zip.ZipInputStream(f.inputStream().buffered()).use { zis -> var e = zis.nextEntry; while (e != null && list.size < 100) { list.add(e.name); e = zis.nextEntry } }; list } catch (ex: Exception) { listOf("Gagal membaca ZIP") } }
-            AlertDialog.Builder(this@FileManagerActivity).setTitle("Isi ${f.name} (${entries.size})").setItems(entries.toTypedArray(), null).setPositiveButton("Tutup", null).show()
-        }
-    }
-
-    private fun installApk(f: File) { try { val uri = FileProvider.getUriForFile(this, "$packageName.provider", f); startActivity(Intent(Intent.ACTION_VIEW).apply { setDataAndType(uri, "application/vnd.android.package-archive"); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK) }) } catch (e: Exception) { toast("Izinkan instal dari sumber tidak dikenal") } }
-
-    private fun createShortcut(folder: File) {
-        try { val intent = Intent(this, FileManagerActivity::class.java).apply { action = Intent.ACTION_MAIN; putExtra("initial_path", folder.absolutePath) }; val shortcut = ShortcutInfoCompat.Builder(this, "shortcut_${folder.name}_${System.currentTimeMillis()}").setShortLabel(folder.name).setLongLabel("Buka folder ${folder.name}").setIcon(IconCompat.createWithResource(this, android.R.drawable.ic_menu_myplaces)).setIntent(intent).build(); ShortcutManagerCompat.requestPinShortcut(this, shortcut, null); toast("Pintasan '${folder.name}' ditambahkan") }
-        catch (e: Exception) { toast("Gagal: ${e.message}") }
-    }
-
-    // ===== BUKA FILE =====
-    private fun open(f: File) {
-        if (f.isDirectory) { closeSelectionMode(); load(f); return }
-        val ext = f.extension.lowercase()
-        val codeExts = listOf("kt", "java", "py", "js", "html", "css", "json", "md", "xml", "gradle", "kts", "txt", "properties", "yml", "yaml", "cpp", "c", "h")
-        val audioExts = listOf("mp3", "wav", "aac", "m4a", "ogg", "flac", "opus")
-        when {
-            codeExts.contains(ext) -> startActivity(Intent(this, CodeEditorActivity::class.java).putExtra("path", f.absolutePath))
-            audioExts.contains(ext) -> playAudio(f)
-            else -> openWith(f)
-        }
-    }
-
-    private fun openWith(f: File) { try { val uri = FileProvider.getUriForFile(this, "$packageName.provider", f); var mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(f.extension.lowercase()) ?: "*/*"; if (mime == "*/*" && f.extension.lowercase() == "apk") mime = "application/vnd.android.package-archive"; startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW).apply { setDataAndType(uri, mime); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }, "Buka dengan")) } catch (e: Exception) { toast("Tidak ada aplikasi untuk membuka file ini") } }
-
-    // ===== SORT / LOAD / CREATE / RENAME / PASTE =====
+    // ===== SORT / LOAD / CREATE / RENAME / ZIP / PASTE =====
     private fun showSortDialog() { val options = arrayOf("Nama (A-Z)", "Nama (Z-A)", "Tanggal (Terlama)", "Tanggal (Terbaru)", "Ukuran (Terkecil)", "Ukuran (Terbesar)"); AlertDialog.Builder(this).setTitle("Sortir Berdasarkan").setSingleChoiceItems(options, prefs.sortMode) { dialog, which -> prefs.sortMode = which; refreshList(); dialog.dismiss() }.setNegativeButton("Batal", null).show() }
 
     private fun refreshList() {
@@ -295,8 +228,8 @@ class FileManagerActivity : AppCompatActivity() {
 
     private fun showCreateDialog() { val input = EditText(this).apply { hint = "Nama folder / file.kt"; setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14f) }; AlertDialog.Builder(this).setTitle("Buat Baru").setView(input).setPositiveButton("Buat") { _, _ -> val path = input.text.toString().trim(); if (path.isNotEmpty()) { lifecycleScope.launch { withContext(Dispatchers.IO) { FileUtils.createSmartPath(currentDir, path) }; load(currentDir); toast("Dibuat: $path") } } }.setNegativeButton("Batal", null).show() }
     private fun renameDialog(f: File) { val input = EditText(this).apply { setText(f.name) }; AlertDialog.Builder(this).setTitle("Ganti Nama").setView(input).setPositiveButton("OK") { _, _ -> if (f.renameTo(File(f.parentFile, input.text.toString()))) load(currentDir) else toast("Gagal rename") }.setNegativeButton("Batal", null).show() }
-    private fun zipFile(f: File) { lifecycleScope.launch { notif.showFile("Kompres ZIP", "Mengompres ${f.name}..."); val out = File(f.parentFile, f.name + ".zip"); withContext(Dispatchers.IO) { FileUtils.zip(f, out) }; load(currentDir); notif.showFile("Kompres selesai", "Berhasil") } }
-    private fun unzipFile(f: File) { lifecycleScope.launch { notif.showFile("Ekstrak", "Mengekstrak ${f.name}..."); val out = File(f.parentFile, f.nameWithoutExtension); withContext(Dispatchers.IO) { FileUtils.unzip(f, out) }; load(currentDir); notif.showFile("Ekstrak selesai", "Berhasil") } }
+    private fun zipFile(f: File) { lifecycleScope.launch { notif.showFile("Kompres ZIP", f.name); val out = File(f.parentFile, f.name + ".zip"); withContext(Dispatchers.IO) { FileUtils.zip(f, out) }; load(currentDir); notif.showFile("Kompres selesai", "Berhasil") } }
+    private fun unzipFile(f: File) { lifecycleScope.launch { notif.showFile("Ekstrak", f.name); val out = File(f.parentFile, f.nameWithoutExtension); withContext(Dispatchers.IO) { FileUtils.unzip(f, out) }; load(currentDir); notif.showFile("Ekstrak selesai", "Berhasil") } }
     private fun pasteHere() { val src = clipboard ?: return; if (!src.exists()) { clipboard = null; b.fabPaste.hide(); return }; lifecycleScope.launch { val dst = File(currentDir, src.name); withContext(Dispatchers.IO) { if (isCut) FileUtils.move(src, dst) else FileUtils.copy(src, dst) }; if (isCut) { clipboard = null; b.fabPaste.hide() }; load(currentDir); toast("Selesai") } }
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 }
