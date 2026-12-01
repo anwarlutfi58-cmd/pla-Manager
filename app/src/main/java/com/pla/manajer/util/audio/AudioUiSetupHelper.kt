@@ -1,0 +1,93 @@
+package com.pla.manajer.util.audio
+
+import android.widget.ArrayAdapter
+import androidx.appcompat.app.AppCompatActivity
+import com.pla.manajer.data.audio.AudioFormatConfig
+import com.pla.manajer.databinding.ActivityAudioEditorBinding
+
+object AudioUiSetupHelper {
+    
+    fun setupSmartSpinners(activity: AppCompatActivity, b: ActivityAudioEditorBinding) {
+        // Adapter Format
+        b.spinnerFormat.adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, AudioFormatConfig.FORMAT_LABELS)
+        
+        // Listener Cerdas: Saat Format Berubah
+        b.spinnerFormat.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, pos: Int, id: Long) {
+                val fmtId = AudioFormatConfig.FORMAT_IDS[pos.coerceIn(0, AudioFormatConfig.FORMAT_IDS.size - 1)]
+                val rules = AudioFormatConfig.FORMAT_RULES[fmtId] ?: return
+                
+                // Update Bitrate Spinner
+                val bitrates = if (rules.first == 0 && rules.second == 0) {
+                    arrayOf("Auto / Lossless") // Untuk WAV/FLAC
+                } else {
+                    val available = arrayOf("64k", "128k", "192k", "320k").filter { br ->
+                        val kbps = br.replace("k", "").toInt()
+                        kbps >= rules.first && kbps <= rules.second
+                    }.toTypedArray()
+                    if (available.isEmpty()) arrayOf("Auto") else available
+                }
+                b.spinnerBitrate.adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, bitrates)
+                
+                // Update Sample Rate Spinner
+                b.spinnerSampleRate.adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, rules.third)
+                
+                // Auto-select default yang aman
+                b.spinnerBitrate.setSelection(0)
+                b.spinnerSampleRate.setSelection(rules.third.indexOf("44100").coerceAtLeast(0))
+            }
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+        }
+        
+        // Spinner Lain (Static)
+        b.spinnerQuality.adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, arrayOf("Kualitas Rendah", "Normal", "Tinggi"))
+        b.spinnerSaveAs.adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, arrayOf("Simpan Normal", "Nada Dering", "Alarm", "Notifikasi"))
+        b.spinnerBitDepth.adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, arrayOf("16-bit", "24-bit", "32-bit"))
+        b.spinnerBitDepth.setSelection(1)
+    }
+
+    fun resetAllCheckboxes(b: ActivityAudioEditorBinding) {
+        val allCbs = listOf(
+            b.cbTabTrim, b.cbTabFormat, b.cbTabSpeed, b.cbTabEq, b.cbTabStereo, 
+            b.cbTabLoudness, b.cbTabDinamika, b.cbTabResample, b.cbTabStereoPro, 
+            b.cbTabVokal, b.cbTabEfekSpesial, b.cbTabEchoReverb, b.cbTabFade,
+            b.cbRemoveWatermark, b.cbRemoveMetadata, b.cbNormalizeLufs, b.cbNormalizePeak, 
+            b.cbAgc, b.cbCompressor, b.cbMultiband, b.cbSoxResample, b.cbStereoEnhancer, 
+            b.cbStereoWidener, b.cbVocalDoubler, b.cbWhisper, b.cbBreathControl, b.cbDeEsser, 
+            b.cbChorus, b.cbRobotVoice, b.cbChipmunk, b.cbDeepVoice, b.cbTelephone, b.cbRadio, 
+            b.cb8DAudio, b.cbTapeStop, b.cbVinylCrackle, b.cbNoiseReduction, b.cbHighPass, 
+            b.cbDeClick, b.cbSilenceRemove
+        )
+        allCbs.forEach { it.isChecked = false }
+    }
+
+    fun bindSlidersToDirtyPreview(b: ActivityAudioEditorBinding, onDirty: () -> Unit) {
+        val listener = object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: android.widget.SeekBar?, progress: Int, fromUser: Boolean) { onDirty() }
+            override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
+            override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {}
+        }
+        val seekBars = listOf(b.seekTempo, b.seekPitch, b.seekVolume, b.seekMaster, b.seekLimiter, 
+               b.seekPanning, b.seekStereo, b.seekMbIntensity, b.seekEnhancerIntensity,
+               b.seekWidenerMid, b.seekWidenerSide, b.seekEchoDelay, b.seekEchoFeedback,
+               b.seekReverbRoom, b.seekReverbDamping, b.seekFadeIn, b.seekFadeOut, b.seekAutoTune)
+        seekBars.forEach { it.setOnSeekBarChangeListener(listener) }
+        
+        val eqBars = listOf(b.eq31, b.eq44, b.eq60, b.eq80, b.eq150, b.eq250, b.eq360, b.eq460, 
+                            b.eq700, b.eq900, b.eq1500, b.eq2500, b.eq4000, b.eq6000, b.eq8000, b.eq12000)
+        eqBars.forEach { it.setOnSeekBarChangeListener(listener) }
+        
+        val allCbs = listOf(
+            b.cbTabTrim, b.cbTabFormat, b.cbTabSpeed, b.cbTabEq, b.cbTabStereo, 
+            b.cbTabLoudness, b.cbTabDinamika, b.cbTabResample, b.cbTabStereoPro, 
+            b.cbTabVokal, b.cbTabEfekSpesial, b.cbTabEchoReverb, b.cbTabFade,
+            b.cbRemoveWatermark, b.cbRemoveMetadata, b.cbNormalizeLufs, b.cbNormalizePeak, 
+            b.cbAgc, b.cbCompressor, b.cbMultiband, b.cbSoxResample, b.cbStereoEnhancer, 
+            b.cbStereoWidener, b.cbVocalDoubler, b.cbWhisper, b.cbBreathControl, b.cbDeEsser, 
+            b.cbChorus, b.cbRobotVoice, b.cbChipmunk, b.cbDeepVoice, b.cbTelephone, b.cbRadio, 
+            b.cb8DAudio, b.cbTapeStop, b.cbVinylCrackle, b.cbNoiseReduction, b.cbHighPass, 
+            b.cbDeClick, b.cbSilenceRemove
+        )
+        allCbs.forEach { it.setOnClickListener { onDirty() } }
+    }
+}
