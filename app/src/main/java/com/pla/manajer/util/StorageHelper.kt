@@ -14,7 +14,7 @@ object StorageHelper {
         return if (gb >= 1.0) String.format("%.1f GB", gb) else String.format("%.1f MB", mb)
     }
 
-    /** Memori Internal: pakai availableBlocks (sama seperti File Manager+ & Pengaturan HP) */
+    /** FIX: pakai availableBlocksLong (sama seperti File Manager+ & Pengaturan HP) */
     fun getInternalStorageInfo(): String {
         return try {
             val stat = StatFs(Environment.getExternalStorageDirectory().absolutePath)
@@ -28,7 +28,6 @@ object StorageHelper {
         } catch (e: Exception) { "Tidak tersedia" }
     }
 
-    /** Kartu SD: sama persis caranya */
     fun getSdCardStorageInfo(context: Context): String {
         val dirs = context.getExternalFilesDirs(null)
         if (dirs.size > 1 && dirs[1] != null) {
