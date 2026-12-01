@@ -30,6 +30,27 @@ class MusicPlaybackService : Service() {
         const val CMD_RESUME = "cmd_resume"
     }
 
+    /** FIX: Timer update notifikasi + broadcast posisi SETIAP DETIK saat musik main */
+    private val notifUpdater = object : Runnable {
+        override fun run() {
+            if (PlaMediaPlayer.isPlaying) {
+                val title = PlaMediaPlayer.currentFile?.name ?: "Musik"
+                val dur = PlaMediaPlayer.getDuration()
+                val pos = PlaMediaPlayer.getCurrentPosition()
+                updateSessionState(true)
+                // Update notifikasi dengan posisi terbaru (durasi bergerak!)
+                try {
+                    val n = buildMediaStyleNotification(title, true, dur, pos)
+                    startForeground(NotificationHelper.ID_PLAYER, n)
+                } catch (_: Exception) {}
+                notif.showPlayer(title, true, mediaSession, dur, pos)
+                // Broadcast posisi ke Activity juga
+                notifyStateChanged(true)
+                handler.postDelayed(this, 1000)
+            }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         notif = NotificationHelper(this)
@@ -87,6 +108,7 @@ class MusicPlaybackService : Service() {
         updateSessionState(true)
         showMediaNotification(true)
         notifyStateChanged(true)
+        startNotifUpdater()
     }
 
     private fun resumeFromPause() {
@@ -96,6 +118,7 @@ class MusicPlaybackService : Service() {
         updateSessionState(true)
         showMediaNotification(true)
         notifyStateChanged(true)
+        startNotifUpdater()
     }
 
     private fun togglePlayPause() {
@@ -104,6 +127,7 @@ class MusicPlaybackService : Service() {
     }
 
     private fun pauseWithAutoHide() {
+        stopNotifUpdater()
         PlaMediaPlayer.pause()
         updateSessionState(false)
         showMediaNotification(false)
@@ -113,44 +137,39 @@ class MusicPlaybackService : Service() {
         handler.postDelayed(autoHideRunnable, 8_000L)
     }
 
-    /** FIX: Notifikasi SELALU MediaStyle + durasi. TIDAK ADA notifikasi polos lagi. */
+    /** Mulai timer update notifikasi tiap detik */
+    private fun startNotifUpdater() {
+        handler.removeCallbacks(notifUpdater)
+        handler.postDelayed(notifUpdater, 1000)
+    }
+
+    /** Hentikan timer (saat jeda/stop) */
+    private fun stopNotifUpdater() {
+        handler.removeCallbacks(notifUpdater)
+    }
+
     private fun showMediaNotification(isPlaying: Boolean) {
         val title = PlaMediaPlayer.currentFile?.name ?: "Musik"
         val duration = PlaMediaPlayer.getDuration()
         val position = PlaMediaPlayer.getCurrentPosition()
-
-        // Update MediaSession dengan posisi & durasi akurat
         updateSessionState(isPlaying)
-
-        // Notifikasi MediaStyle lengkap dengan tombol + info durasi
         notif.showPlayer(title, isPlaying, mediaSession, duration, position)
-
-        // Foreground juga pakai MediaStyle yang sama (BUKAN notifikasi polos!)
         if (isPlaying) {
-            try {
-                val n = buildMediaStyleNotification(title, isPlaying, duration, position)
-                startForeground(NotificationHelper.ID_PLAYER, n)
-            } catch (_: Exception) {}
+            try { startForeground(NotificationHelper.ID_PLAYER, buildMediaStyleNotification(title, true, duration, position)) } catch (_: Exception) {}
         }
     }
 
-    /** Bangun notifikasi MediaStyle untuk foreground service */
     private fun buildMediaStyleNotification(title: String, isPlaying: Boolean, duration: Int, position: Int): android.app.Notification {
         val prevPi = actionPi(NotificationHelper.ACTION_PREV, 10)
         val playPi = actionPi(NotificationHelper.ACTION_PLAY_PAUSE, 11)
         val nextPi = actionPi(NotificationHelper.ACTION_NEXT, 12)
         val closePi = actionPi(NotificationHelper.ACTION_CLOSE, 13)
-
-        val openPi = android.app.PendingIntent.getActivity(
-            this, 14,
-            Intent(this, AudioPlayerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT
-        )
+        val openPi = android.app.PendingIntent.getActivity(this, 14, Intent(this, AudioPlayerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
 
         val builder = NotificationCompat.Builder(this, NotificationHelper.CHANNEL_PLAYER)
             .setSmallIcon(R.drawable.ic_music_note)
             .setContentTitle(title)
-            .setContentText(if (isPlaying) "${formatTime(position)} / ${formatTime(duration)}" else "Dijeda")
+            .setContentText(if (isPlaying && duration > 0) "${formatTime(position)} / ${formatTime(duration)}" else if (isPlaying) "Sedang diputar" else "Dijeda")
             .setContentIntent(openPi)
             .setOngoing(isPlaying)
             .setOnlyAlertOnce(true)
@@ -158,32 +177,21 @@ class MusicPlaybackService : Service() {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
             .addAction(android.R.drawable.ic_media_previous, "Sebelumnya", prevPi)
-            .addAction(
-                if (isPlaying) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
-                if (isPlaying) "Jeda" else "Putar", playPi
-            )
+            .addAction(if (isPlaying) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play, if (isPlaying) "Jeda" else "Putar", playPi)
             .addAction(android.R.drawable.ic_media_next, "Berikutnya", nextPi)
 
-        val style = MediaStyle()
-            .setShowActionsInCompactView(0, 1, 2)
-            .setCancelButtonIntent(closePi)
-        if (mediaSession != null) {
-            style.setMediaSession(android.support.v4.media.session.MediaSessionCompat.Token.fromToken(mediaSession!!.sessionToken))
-        }
+        val style = MediaStyle().setShowActionsInCompactView(0, 1, 2).setCancelButtonIntent(closePi)
+        if (mediaSession != null) style.setMediaSession(android.support.v4.media.session.MediaSessionCompat.Token.fromToken(mediaSession!!.sessionToken))
         builder.setStyle(style)
-
         return builder.build()
     }
 
     private fun actionPi(action: String, reqCode: Int): android.app.PendingIntent {
         val i = Intent(this, MusicPlaybackService::class.java).apply { this.action = action; setPackage(packageName) }
-        return android.app.PendingIntent.getService(this, reqCode, i,
-            android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
+        return android.app.PendingIntent.getService(this, reqCode, i, android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
-    private fun formatTime(ms: Int): String {
-        val s = ms / 1000; return String.format("%02d:%02d", s / 60, s % 60)
-    }
+    private fun formatTime(ms: Int): String { val s = ms / 1000; return String.format("%02d:%02d", s / 60, s % 60) }
 
     private val autoHideRunnable = Runnable {
         if (!PlaMediaPlayer.isPlaying) {
@@ -193,32 +201,26 @@ class MusicPlaybackService : Service() {
         }
     }
 
-    /** FIX: Kirim judul + index + durasi + posisi ke Activity agar UI selalu sinkron */
     private fun notifyStateChanged(isPlaying: Boolean) {
-        val title = PlaMediaPlayer.currentFile?.name ?: ""
-        val duration = PlaMediaPlayer.getDuration()
-        val position = PlaMediaPlayer.getCurrentPosition()
         sendBroadcast(Intent(AudioPlayerActivity.ACTION_STATE_CHANGED).apply {
             setPackage(packageName)
             putExtra(AudioPlayerActivity.EXTRA_PLAYING, isPlaying)
             putExtra(AudioPlayerActivity.EXTRA_INDEX, currentIndex)
-            putExtra(AudioPlayerActivity.EXTRA_TITLE, title)
-            putExtra(AudioPlayerActivity.EXTRA_DURATION, duration)
-            putExtra(AudioPlayerActivity.EXTRA_POSITION, position)
+            putExtra(AudioPlayerActivity.EXTRA_TITLE, PlaMediaPlayer.currentFile?.name ?: "")
+            putExtra(AudioPlayerActivity.EXTRA_DURATION, PlaMediaPlayer.getDuration())
+            putExtra(AudioPlayerActivity.EXTRA_POSITION, PlaMediaPlayer.getCurrentPosition())
         })
     }
 
     private fun next() {
         if (playlist.isEmpty()) return
-        currentIndex = if (isShuffle) playlist.indices.random()
-        else if (currentIndex < playlist.size - 1) currentIndex + 1 else 0
+        currentIndex = if (isShuffle) playlist.indices.random() else if (currentIndex < playlist.size - 1) currentIndex + 1 else 0
         playCurrent()
     }
 
     private fun prev() {
         if (playlist.isEmpty()) return
-        currentIndex = if (isShuffle) playlist.indices.random()
-        else if (currentIndex > 0) currentIndex - 1 else playlist.size - 1
+        currentIndex = if (isShuffle) playlist.indices.random() else if (currentIndex > 0) currentIndex - 1 else playlist.size - 1
         playCurrent()
     }
 
@@ -226,17 +228,14 @@ class MusicPlaybackService : Service() {
         val state = if (isPlaying) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED
         mediaSession?.setPlaybackState(
             PlaybackState.Builder()
-                .setActions(
-                    PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
-                    PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_SKIP_TO_NEXT or
-                    PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_STOP
-                )
+                .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_STOP)
                 .setState(state, PlaMediaPlayer.getCurrentPosition().toLong(), 1.0f)
                 .build()
         )
     }
 
     private fun stopAndRelease() {
+        stopNotifUpdater()
         handler.removeCallbacks(autoHideRunnable)
         PlaMediaPlayer.stop()
         notif.hidePlayer()
@@ -248,6 +247,7 @@ class MusicPlaybackService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
+        stopNotifUpdater()
         handler.removeCallbacksAndMessages(null)
         mediaSession?.release()
         mediaSession = null
