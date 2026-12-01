@@ -1,0 +1,81 @@
+package com.pla.manajer.util
+
+import android.content.Intent
+import android.os.Build
+import android.view.View
+import android.widget.ImageButton
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import com.pla.manajer.AudioPlayerActivity
+import com.pla.manajer.R
+
+/**
+ * Helper mini-player bersama untuk FileManager & MediaManager.
+ * Ketuk lagu → service play + mini-player muncul.
+ * Ketuk judul mini-player → buka AudioPlayerActivity penuh.
+ */
+class MiniPlayerHelper(
+    private val activity: AppCompatActivity,
+    private val miniLayout: LinearLayout,
+    private val tvTitle: TextView,
+    private val btnPlay: ImageButton,
+    private val btnStop: ImageButton
+) {
+    /** Setup listener sekali saat onCreate */
+    fun setup(getAudioList: () -> List<String>) {
+        // Ketuk judul → buka pemutar penuh
+        tvTitle.setOnClickListener {
+            val file = PlaMediaPlayer.currentFile ?: return@setOnClickListener
+            val list = getAudioList()
+            activity.startActivity(Intent(activity, AudioPlayerActivity::class.java).apply {
+                putStringArrayListExtra("file_paths", ArrayList(list))
+                putExtra("start_path", file.absolutePath)
+            })
+        }
+
+        // Tombol putar/jeda
+        btnPlay.setOnClickListener {
+            sendCmd(NotificationHelper.ACTION_PLAY_PAUSE)
+            btnPlay.postDelayed({ update() }, 300)
+        }
+
+        // Tombol tutup
+        btnStop.setOnClickListener {
+            sendCmd(NotificationHelper.ACTION_CLOSE)
+            miniLayout.visibility = View.GONE
+        }
+
+        update()
+    }
+
+    /** Update tampilan mini-player (panggil di onResume & setelah play) */
+    fun update() {
+        val file = PlaMediaPlayer.currentFile
+        if (file != null && (PlaMediaPlayer.isPlaying || PlaMediaPlayer.getCurrentPosition() > 0)) {
+            miniLayout.visibility = View.VISIBLE
+            tvTitle.text = file.name
+            btnPlay.setImageResource(if (PlaMediaPlayer.isPlaying) R.drawable.ic_pause else R.drawable.ic_play)
+            btnPlay.contentDescription = if (PlaMediaPlayer.isPlaying) "Jeda" else "Putar"
+        } else {
+            miniLayout.visibility = View.GONE
+        }
+    }
+
+    /** Putar audio via Service + tampilkan mini-player (TIDAK buka Activity) */
+    fun playViaService(filePath: String, audioList: List<String>) {
+        val idx = audioList.indexOf(filePath).coerceAtLeast(0)
+        val i = Intent(activity, MusicPlaybackService::class.java).apply {
+            action = MusicPlaybackService.CMD_PLAY_LIST
+            putStringArrayListExtra(MusicPlaybackService.EXTRA_PATHS, ArrayList(audioList))
+            putExtra(MusicPlaybackService.EXTRA_START_INDEX, idx)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) activity.startForegroundService(i) else activity.startService(i)
+        miniLayout.postDelayed({ update() }, 500)
+    }
+
+    private fun sendCmd(action: String) {
+        val i = Intent(activity, MusicPlaybackService::class.java).apply { this.action = action }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) activity.startForegroundService(i) else activity.startService(i)
+    }
+}
