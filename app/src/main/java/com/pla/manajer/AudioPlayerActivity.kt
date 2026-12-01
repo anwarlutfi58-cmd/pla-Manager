@@ -36,13 +36,35 @@ class AudioPlayerActivity : AppCompatActivity() {
     private val savedBandLevels = mutableMapOf<Short, Short>()
     private lateinit var notif: NotificationHelper
 
+    /** FIX: Terima judul + durasi + posisi langsung dari Service (sumber kebenaran) */
     private val stateReceiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context?, intent: Intent?) {
             when (intent?.action) {
                 ACTION_STATE_CHANGED -> {
                     val playing = intent.getBooleanExtra(EXTRA_PLAYING, false)
                     currentIndex = intent.getIntExtra(EXTRA_INDEX, currentIndex)
-                    updateTombolPutar(playing); refreshNowPlaying(); attachEqualizer()
+                    // FIX: Ambil judul dari Service, bukan dari filePaths lokal
+                    val titleFromService = intent.getStringExtra(EXTRA_TITLE)
+                    val duration = intent.getIntExtra(EXTRA_DURATION, 0)
+                    val position = intent.getIntExtra(EXTRA_POSITION, 0)
+
+                    updateTombolPutar(playing)
+                    // Tampilkan judul dari Service (selalu akurat)
+                    if (!titleFromService.isNullOrEmpty()) {
+                        b.tvTitle.text = titleFromService
+                    } else if (currentIndex in filePaths.indices) {
+                        b.tvTitle.text = File(filePaths[currentIndex]).name
+                    }
+                    b.tvCounter.text = "${currentIndex + 1} dari ${filePaths.size}"
+
+                    // Update seekbar langsung dari data Service
+                    if (duration > 0) {
+                        b.seekBar.max = duration
+                        b.seekBar.progress = position
+                        b.tvCurrent.text = formatTime(position)
+                        b.tvTotal.text = formatTime(duration)
+                    }
+                    attachEqualizer()
                 }
                 ACTION_FINISHED -> updateTombolPutar(false)
             }
@@ -54,6 +76,9 @@ class AudioPlayerActivity : AppCompatActivity() {
         const val ACTION_FINISHED = "com.pla.manajer.PLAYER_FINISHED"
         const val EXTRA_PLAYING = "extra_playing"
         const val EXTRA_INDEX = "extra_index"
+        const val EXTRA_TITLE = "extra_title"
+        const val EXTRA_DURATION = "extra_duration"
+        const val EXTRA_POSITION = "extra_position"
     }
 
     override fun onCreate(s: Bundle?) {
@@ -92,10 +117,22 @@ class AudioPlayerActivity : AppCompatActivity() {
         b.btnShare.setOnClickListener { shareCurrentSong() }
         b.btnEqualizer.setOnClickListener { showEqualizerDialog() }
 
-        // FIX: Kalau musik sedang diputar (dari mini-player), JANGAN restart!
+        // FIX: Kalau musik SUDAH DIPUTAR (dari mini-player/file manager), JANGAN restart!
+        // Hanya tampilkan UI sesuai state Service saat ini.
         if (PlaMediaPlayer.isPlaying || PlaMediaPlayer.getCurrentPosition() > 0) {
-            updateTombolPutar(PlaMediaPlayer.isPlaying); refreshNowPlaying(); attachEqualizer()
+            updateTombolPutar(PlaMediaPlayer.isPlaying)
+            // Tampilkan info dari PlaMediaPlayer langsung (akan di-update via broadcast juga)
+            val file = PlaMediaPlayer.currentFile
+            if (file != null) {
+                b.tvTitle.text = file.name
+                val dur = PlaMediaPlayer.getDuration()
+                val pos = PlaMediaPlayer.getCurrentPosition()
+                if (dur > 0) { b.seekBar.max = dur; b.seekBar.progress = pos; b.tvCurrent.text = formatTime(pos); b.tvTotal.text = formatTime(dur) }
+            }
+            b.tvCounter.text = "${currentIndex + 1} dari ${filePaths.size}"
+            attachEqualizer()
         } else {
+            // Belum ada musik → mulai baru
             startPlaybackService()
         }
 
@@ -117,7 +154,13 @@ class AudioPlayerActivity : AppCompatActivity() {
     }
 
     private fun startPlaybackService() {
-        val i = Intent(this, MusicPlaybackService::class.java).apply { action = MusicPlaybackService.CMD_PLAY_LIST; putStringArrayListExtra(MusicPlaybackService.EXTRA_PATHS, ArrayList(filePaths)); putExtra(MusicPlaybackService.EXTRA_START_INDEX, currentIndex); putExtra(MusicPlaybackService.EXTRA_SHUFFLE, isShuffle); putExtra(MusicPlaybackService.EXTRA_REPEAT, repeatMode) }
+        val i = Intent(this, MusicPlaybackService::class.java).apply {
+            action = MusicPlaybackService.CMD_PLAY_LIST
+            putStringArrayListExtra(MusicPlaybackService.EXTRA_PATHS, ArrayList(filePaths))
+            putExtra(MusicPlaybackService.EXTRA_START_INDEX, currentIndex)
+            putExtra(MusicPlaybackService.EXTRA_SHUFFLE, isShuffle)
+            putExtra(MusicPlaybackService.EXTRA_REPEAT, repeatMode)
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(i) else startService(i)
     }
 
@@ -126,16 +169,35 @@ class AudioPlayerActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(i) else startService(i)
     }
 
+    /** FIX: Toggle pakai CMD_RESUME (bukan CMD_PLAY_LIST) agar tidak restart lagu */
     private fun togglePlayPause() {
         if (PlaMediaPlayer.isPlaying) sendCommand(NotificationHelper.ACTION_PLAY_PAUSE)
         else sendCommand(MusicPlaybackService.CMD_RESUME)
     }
 
-    private fun registerStateReceiver() { val f = IntentFilter().apply { addAction(ACTION_STATE_CHANGED); addAction(ACTION_FINISHED) }; ContextCompat.registerReceiver(this, stateReceiver, f, ContextCompat.RECEIVER_NOT_EXPORTED) }
-    private fun refreshNowPlaying() { if (currentIndex in filePaths.indices) { b.tvTitle.text = File(filePaths[currentIndex]).name; b.tvCounter.text = "${currentIndex + 1} dari ${filePaths.size}" }; updateSeekBar() }
-    private fun attachEqualizer() { val sid = PlaMediaPlayer.audioSessionId; if (sid <= 0) return; equalizer?.release(); equalizer = Equalizer(0, sid).apply { enabled = true; savedBandLevels.forEach { (band, level) -> setBandLevel(band, level) } } }
-    private fun updateTombolPutar(isPlaying: Boolean) { b.btnPlayPause.setImageResource(if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play); b.btnPlayPause.contentDescription = if (isPlaying) "Jeda" else "Putar" }
-    private fun updateRepeatIcon() { when (repeatMode) { 0 -> { b.btnRepeat.setImageResource(R.drawable.ic_repeat); b.btnRepeat.setColorFilter(0xFF555555.toInt()); b.btnRepeat.contentDescription = "Ulangi Mati" }; 1 -> { b.btnRepeat.setImageResource(R.drawable.ic_repeat); b.btnRepeat.setColorFilter(0xFF00BFA5.toInt()); b.btnRepeat.contentDescription = "Ulangi Semua" }; 2 -> { b.btnRepeat.setImageResource(R.drawable.ic_repeat_one); b.btnRepeat.setColorFilter(0xFF00BFA5.toInt()); b.btnRepeat.contentDescription = "Ulangi Lagu Ini" } } }
+    private fun registerStateReceiver() {
+        val f = IntentFilter().apply { addAction(ACTION_STATE_CHANGED); addAction(ACTION_FINISHED) }
+        ContextCompat.registerReceiver(this, stateReceiver, f, ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
+
+    private fun attachEqualizer() {
+        val sid = PlaMediaPlayer.audioSessionId; if (sid <= 0) return
+        equalizer?.release()
+        equalizer = Equalizer(0, sid).apply { enabled = true; savedBandLevels.forEach { (band, level) -> setBandLevel(band, level) } }
+    }
+
+    private fun updateTombolPutar(isPlaying: Boolean) {
+        b.btnPlayPause.setImageResource(if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play)
+        b.btnPlayPause.contentDescription = if (isPlaying) "Jeda" else "Putar"
+    }
+
+    private fun updateRepeatIcon() {
+        when (repeatMode) {
+            0 -> { b.btnRepeat.setImageResource(R.drawable.ic_repeat); b.btnRepeat.setColorFilter(0xFF555555.toInt()); b.btnRepeat.contentDescription = "Ulangi Mati" }
+            1 -> { b.btnRepeat.setImageResource(R.drawable.ic_repeat); b.btnRepeat.setColorFilter(0xFF00BFA5.toInt()); b.btnRepeat.contentDescription = "Ulangi Semua" }
+            2 -> { b.btnRepeat.setImageResource(R.drawable.ic_repeat_one); b.btnRepeat.setColorFilter(0xFF00BFA5.toInt()); b.btnRepeat.contentDescription = "Ulangi Lagu Ini" }
+        }
+    }
 
     private fun shareCurrentSong() {
         val file = PlaMediaPlayer.currentFile ?: return
@@ -155,9 +217,37 @@ class AudioPlayerActivity : AppCompatActivity() {
         AlertDialog.Builder(this).setTitle("Efek Suara (Equalizer)").setView(scroll).setPositiveButton("Tutup", null).show()
     }
 
-    private val seekRunnable = object : Runnable { override fun run() { if (PlaMediaPlayer.isPlaying) { val cur = PlaMediaPlayer.getCurrentPosition(); val tot = PlaMediaPlayer.getDuration(); b.seekBar.max = tot; b.seekBar.progress = cur; b.tvCurrent.text = formatTime(cur); b.tvTotal.text = formatTime(tot) }; handler.postDelayed(this, 1000) } }
-    private fun updateSeekBar() { handler.removeCallbacks(seekRunnable); handler.postDelayed(seekRunnable, 500) }
+    /** FIX: Seekbar update real-time dari PlaMediaPlayer (fallback kalau broadcast terlambat) */
+    private val seekRunnable = object : Runnable {
+        override fun run() {
+            if (PlaMediaPlayer.isPlaying) {
+                val cur = PlaMediaPlayer.getCurrentPosition(); val tot = PlaMediaPlayer.getDuration()
+                if (tot > 0) { b.seekBar.max = tot; b.seekBar.progress = cur; b.tvCurrent.text = formatTime(cur); b.tvTotal.text = formatTime(tot) }
+            }
+            handler.postDelayed(this, 1000)
+        }
+    }
+
     private fun formatTime(ms: Int): String { val s = ms / 1000; return String.format("%02d:%02d", s / 60, s % 60) }
-    override fun onResume() { super.onResume(); updateTombolPutar(PlaMediaPlayer.isPlaying); refreshNowPlaying(); attachEqualizer() }
-    override fun onDestroy() { super.onDestroy(); handler.removeCallbacksAndMessages(null); try { unregisterReceiver(stateReceiver) } catch (_: Exception) {}; equalizer?.release() }
+
+    override fun onResume() {
+        super.onResume()
+        updateTombolPutar(PlaMediaPlayer.isPlaying)
+        // Refresh dari PlaMediaPlayer langsung (sinkronisasi cepat)
+        val file = PlaMediaPlayer.currentFile
+        if (file != null) {
+            b.tvTitle.text = file.name
+            val dur = PlaMediaPlayer.getDuration(); val pos = PlaMediaPlayer.getCurrentPosition()
+            if (dur > 0) { b.seekBar.max = dur; b.seekBar.progress = pos; b.tvCurrent.text = formatTime(pos); b.tvTotal.text = formatTime(dur) }
+        }
+        attachEqualizer()
+        handler.removeCallbacks(seekRunnable); handler.postDelayed(seekRunnable, 500)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        handler.removeCallbacksAndMessages(null)
+        try { unregisterReceiver(stateReceiver) } catch (_: Exception) {}
+        equalizer?.release()
+    }
 }
