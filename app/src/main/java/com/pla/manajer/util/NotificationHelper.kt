@@ -9,9 +9,9 @@ import android.media.session.MediaSession
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.support.v4.media.session.MediaSessionCompat
 import androidx.core.app.NotificationCompat
 import androidx.media.app.NotificationCompat.MediaStyle
-import androidx.media.session.MediaSessionCompat
 import com.pla.manajer.AudioPlayerActivity
 import com.pla.manajer.R
 
@@ -37,30 +37,23 @@ class NotificationHelper(private val context: Context) {
 
     private fun createChannels() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val player = NotificationChannel(CHANNEL_PLAYER, "Pemutar Musik", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Kontrol pemutar musik"; setShowBadge(false); lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
-            }
+            val player = NotificationChannel(CHANNEL_PLAYER, "Pemutar Musik", NotificationManager.IMPORTANCE_LOW).apply { description = "Kontrol pemutar musik"; setShowBadge(false); lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC }
             val edit = NotificationChannel(CHANNEL_EDIT, "Proses Edit", NotificationManager.IMPORTANCE_LOW).apply { description = "Notifikasi saat mengedit"; setShowBadge(false) }
             val file = NotificationChannel(CHANNEL_FILE, "Operasi File", NotificationManager.IMPORTANCE_DEFAULT).apply { description = "Notifikasi operasi file"; setShowBadge(false) }
             manager.createNotificationChannels(listOf(player, edit, file))
         }
     }
 
-    /** FIX: terima durasi & posisi → tampilkan di notifikasi */
+    /** Notifikasi MediaStyle dengan durasi */
     fun showPlayer(title: String, isPlaying: Boolean, mediaSession: MediaSession?, duration: Int = 0, position: Int = 0) {
         val prevPi = actionPi(ACTION_PREV, 10)
         val playPi = actionPi(ACTION_PLAY_PAUSE, 11)
         val nextPi = actionPi(ACTION_NEXT, 12)
         val closePi = actionPi(ACTION_CLOSE, 13)
 
-        val openPi = PendingIntent.getActivity(
-            context, 14,
-            Intent(context, AudioPlayerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
+        val openPi = PendingIntent.getActivity(context, 14, Intent(context, AudioPlayerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
-        val contentText = if (isPlaying && duration > 0) "${formatTime(position)} / ${formatTime(duration)}"
-        else if (isPlaying) "Sedang diputar" else "Dijeda"
+        val contentText = if (isPlaying && duration > 0) "${formatTime(position)} / ${formatTime(duration)}" else if (isPlaying) "Sedang diputar" else "Dijeda"
 
         val notifBuilder = NotificationCompat.Builder(context, CHANNEL_PLAYER)
             .setSmallIcon(R.drawable.ic_music_note)
@@ -76,15 +69,11 @@ class NotificationHelper(private val context: Context) {
             .addAction(if (isPlaying) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play, if (isPlaying) "Jeda" else "Putar", playPi)
             .addAction(android.R.drawable.ic_media_next, "Berikutnya", nextPi)
 
-        val style = MediaStyle()
-            .setShowActionsInCompactView(0, 1, 2)
-            .setCancelButtonIntent(closePi)
+        val style = MediaStyle().setShowActionsInCompactView(0, 1, 2).setCancelButtonIntent(closePi)
         if (mediaSession != null) {
-            val compatToken = MediaSessionCompat.Token.fromToken(mediaSession.sessionToken)
-            style.setMediaSession(compatToken)
+            style.setMediaSession(MediaSessionCompat.Token.fromToken(mediaSession.sessionToken))
         }
         notifBuilder.setStyle(style)
-
         manager.notify(ID_PLAYER, notifBuilder.build())
     }
 
