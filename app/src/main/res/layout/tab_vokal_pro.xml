@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:paddingHorizontal="16dp" android:paddingTop="16dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+        <CheckBox android:id="@+id/cbTabVokal" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Aktifkan Tab Vokal Pro" android:textColor="#FFFFFF" android:checked="true"/>
+        <CheckBox android:id="@+id/cbVocalDoubler" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Vocal Doubler (Suara Berlipat Lembut)" android:textColor="#FFFFFF" android:textStyle="bold"/>
+        <CheckBox android:id="@+id/cbWhisper" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Whisper Effect (Suara Bisik)" android:textColor="#FFFFFF"/>
+        <CheckBox android:id="@+id/cbBreathControl" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Breath Control (Kurangi Suara Napas)" android:textColor="#FFFFFF"/>
+        <CheckBox android:id="@+id/cbDeEsser" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="De-esser (Hilangkan Suara 'Sss' Menusuk)" android:textColor="#FFFFFF"/>
+        <CheckBox android:id="@+id/cbChorus" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Chorus (Suara Bergema Lembut)" android:textColor="#FFFFFF"/>
+        <TextView android:id="@+id/tvAutoTuneLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Auto-Tune Ringan: 0%" android:textColor="#FFFFFF" android:textStyle="bold" android:layout_marginTop="16dp"/>
+        <SeekBar android:id="@+id/seekAutoTune" android:layout_width="match_parent" android:layout_height="48dp" android:max="100" android:progress="0" android:splitTrack="false" android:paddingHorizontal="16dp"/>
+    </LinearLayout>
+</ScrollView>
