@@ -45,13 +45,14 @@ class MediaManagerActivity : AppCompatActivity() {
     private var searchQuery: String = ""
     private lateinit var crumbBar: LinearLayout
     private lateinit var searchBar: EditText
+    private lateinit var btnSearchTop: ImageButton
+    private lateinit var tvSelectCount: TextView
 
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
         b = ActivityMediaManagerBinding.inflate(layoutInflater)
         setContentView(b.root)
-        prefs = Prefs(this)
-        notif = NotificationHelper(this)
+        prefs = Prefs(this); notif = NotificationHelper(this)
 
         mediaType = intent.getStringExtra("media_type") ?: "AUDIO"
         b.tvTitle.text = when (mediaType) { "AUDIO" -> "Audio"; "VIDEO" -> "Video"; "IMAGE" -> "Gambar"; "DOC" -> "Dokumen"; else -> "Media" }
@@ -74,10 +75,12 @@ class MediaManagerActivity : AppCompatActivity() {
         b.btnRenameSelected.setOnClickListener { adapter.selectedFiles.firstOrNull()?.let { renameFile(it) } }
         b.btnMoreSelected.setOnClickListener { val files = adapter.selectedFiles.toList(); if (files.size == 1) showSmartMenu(files[0]) else if (files.size > 1) showMultiMenu(files) }
 
+        // Breadcrumb
         crumbBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(24, 12, 24, 12) }
         val parent = b.recyclerMedia.parent as LinearLayout
         parent.addView(crumbBar, 1)
 
+        // Kolom pencarian
         searchBar = EditText(this).apply {
             hint = "Cari folder atau file..."; setSingleLine(); textSize = 14f; setPadding(32, 12, 32, 12); visibility = View.GONE
             addTextChangedListener(object : android.text.TextWatcher {
@@ -88,12 +91,21 @@ class MediaManagerActivity : AppCompatActivity() {
         }
         parent.addView(searchBar, 2)
 
-        val btnSearch = ImageButton(this).apply {
+        // Tombol cari di header
+        btnSearchTop = ImageButton(this).apply {
             setImageResource(android.R.drawable.ic_menu_search); setBackgroundColor(Color.TRANSPARENT); contentDescription = "Cari"
             layoutParams = LinearLayout.LayoutParams(100, 100)
             setOnClickListener { searchBar.visibility = if (searchBar.visibility == View.VISIBLE) View.GONE else View.VISIBLE; if (searchBar.visibility == View.VISIBLE) searchBar.requestFocus() }
         }
-        (b.btnSort.parent as LinearLayout).addView(btnSearch, 2)
+        (b.btnSort.parent as LinearLayout).addView(btnSearchTop, 2)
+
+        // BARU: Tombol "Tandai Semua" + jumlah ditandai di header (muncul saat menandai)
+        tvSelectCount = TextView(this).apply {
+            text = ""; textSize = 13f; setTextColor(Color.parseColor("#00BFA5")); setPadding(16, 0, 16, 0)
+            gravity = Gravity.CENTER; visibility = View.GONE
+            setOnClickListener { selectAll() }
+        }
+        (b.btnSort.parent as LinearLayout).addView(tvSelectCount, 2)
 
         b.btnTopBack.setOnClickListener { handleBack() }
         b.btnSort.setOnClickListener { showSortDialog() }
@@ -130,7 +142,6 @@ class MediaManagerActivity : AppCompatActivity() {
         if (file != null && (PlaMediaPlayer.isPlaying || PlaMediaPlayer.getCurrentPosition() > 0)) {
             b.miniPlayerLayout.visibility = View.VISIBLE; b.tvMiniPlayerTitle.text = file.name
             b.btnMiniPlay.setImageResource(if (PlaMediaPlayer.isPlaying) R.drawable.ic_pause else R.drawable.ic_play)
-            b.btnMiniPlay.contentDescription = if (PlaMediaPlayer.isPlaying) "Jeda" else "Putar"
         } else { b.miniPlayerLayout.visibility = View.GONE }
     }
 
@@ -142,9 +153,10 @@ class MediaManagerActivity : AppCompatActivity() {
         b.miniPlayerLayout.postDelayed({ updateMiniPlayer() }, 500)
     }
 
+    // ===== NAVIGASI =====
     private fun updateCrumb() {
         crumbBar.removeAllViews()
-        crumbBar.addView(TextView(this).apply { text = "🏠"; textSize = 20f; contentDescription = "Kembali ke daftar folder"; setOnClickListener { loadRoots() } })
+        crumbBar.addView(TextView(this).apply { text = "🏠"; textSize = 20f; setOnClickListener { loadRoots() } })
         val dir = currentDir ?: return
         crumbBar.addView(TextView(this).apply { text = "  ›  "; textSize = 18f; setTextColor(Color.GRAY) })
         crumbBar.addView(TextView(this).apply { text = "📁 ${dir.name}"; textSize = 15f; setTextColor(Color.parseColor("#00BFA5")) })
@@ -189,11 +201,32 @@ class MediaManagerActivity : AppCompatActivity() {
         AlertDialog.Builder(this).setTitle("Urutkan").setSingleChoiceItems(options, prefs.sortMode) { dialog, which -> prefs.sortMode = which; applyFilter(); dialog.dismiss() }.setNegativeButton("Batal", null).show()
     }
 
+    // ===== SELEKSI (FIX: Tandai Semua + sembunyikan search/sort saat menandai) =====
+    private fun selectAll() {
+        val selectable = currentItems.filter { !it.isDirectory }
+        adapter.isSelectionMode = true; adapter.selectedFiles.clear(); adapter.selectedFiles.addAll(selectable)
+        adapter.notifyDataSetChanged(); updateSelectionUi()
+    }
+
     private fun enableSelection(f: File) { if (f.isDirectory) return; adapter.isSelectionMode = true; adapter.selectedFiles.add(f); adapter.notifyDataSetChanged(); updateSelectionUi() }
     private fun toggleSelection(f: File) { if (f.isDirectory) return; if (adapter.selectedFiles.contains(f)) adapter.selectedFiles.remove(f) else adapter.selectedFiles.add(f); adapter.isSelectionMode = adapter.selectedFiles.isNotEmpty(); adapter.notifyDataSetChanged(); updateSelectionUi() }
     private fun closeSelection() { adapter.isSelectionMode = false; adapter.selectedFiles.clear(); adapter.notifyDataSetChanged(); updateSelectionUi() }
-    private fun updateSelectionUi() { b.selectionToolbar.visibility = if (adapter.selectedFiles.isNotEmpty()) View.VISIBLE else View.GONE }
 
+    /** FIX: Saat menandai → cari & sort HILANG, ganti "Tandai Semua (n)" */
+    private fun updateSelectionUi() {
+        val active = adapter.selectedFiles.isNotEmpty()
+        val n = adapter.selectedFiles.size
+        b.selectionToolbar.visibility = if (active) View.VISIBLE else View.GONE
+        // Sembunyikan tombol cari & sort saat menandai
+        btnSearchTop.visibility = if (!active) View.VISIBLE else View.GONE
+        b.btnSort.visibility = if (!active) View.VISIBLE else View.GONE
+        searchBar.visibility = if (!active && searchBar.text.isNotEmpty()) View.VISIBLE else View.GONE
+        // Tampilkan "Tandai Semua (n)" sebagai pengganti
+        tvSelectCount.visibility = if (active) View.VISIBLE else View.GONE
+        tvSelectCount.text = if (active) "Tandai Semua ($n)" else ""
+    }
+
+    // ===== AKSI TOOLBAR BAWAH =====
     private fun confirmDelete(files: List<File>) {
         AlertDialog.Builder(this).setTitle("Hapus ${files.size} file?").setMessage("File akan dihapus permanen.")
             .setPositiveButton("HAPUS") { _, _ -> lifecycleScope.launch { withContext(Dispatchers.IO) { files.forEach { it.delete() } }; toast("${files.size} file dihapus"); closeSelection(); currentDir?.let { loadDir(it) } ?: loadRoots() } }
@@ -222,22 +255,32 @@ class MediaManagerActivity : AppCompatActivity() {
         }.setNegativeButton("Batal", null).show()
     }
 
+    // ===== MENU CERDAS (FIX: audio TIDAK ada "Buka", hanya "Putar Musik") =====
     private fun showSmartMenu(f: File) {
-        val ext = f.extension.lowercase(); val options = mutableListOf("Buka", "Bagikan")
-        when {
-            ext in MediaBrowser.audioExts -> { options.add("Edit Audio"); options.add("Putar Musik") }
-            ext in MediaBrowser.imageExts -> options.add("Edit Gambar")
-            ext in MediaBrowser.videoExts -> options.add("Edit Video")
-            ext == "zip" -> { options.add("Ekstrak ZIP"); options.add("Lihat Isi ZIP") }
-            ext == "apk" -> options.add("Instal APK")
-            ext in listOf("txt", "pdf", "doc", "docx") -> options.add("Buka dengan Aplikasi Lain")
+        val ext = f.extension.lowercase()
+        val options = mutableListOf<String>()
+
+        if (ext in MediaBrowser.audioExts) {
+            // Audio: tanpa "Buka" (duplikat), langsung "Putar Musik"
+            options.addAll(listOf("Putar Musik", "Bagikan", "Edit Audio", "Jadikan ZIP", "Batalkan Tanda"))
+        } else {
+            options.addAll(listOf("Buka", "Bagikan"))
+            when {
+                ext in MediaBrowser.imageExts -> options.add("Edit Gambar")
+                ext in MediaBrowser.videoExts -> options.add("Edit Video")
+                ext == "zip" -> { options.add("Ekstrak ZIP"); options.add("Lihat Isi ZIP") }
+                ext == "apk" -> options.add("Instal APK")
+                ext in listOf("txt", "pdf", "doc", "docx") -> options.add("Buka dengan Aplikasi Lain")
+            }
+            options.addAll(listOf("Jadikan ZIP", "Batalkan Tanda"))
         }
-        options.addAll(listOf("Jadikan ZIP", "Batalkan Tanda"))
+
         AlertDialog.Builder(this).setTitle(f.name).setItems(options.toTypedArray()) { _, which ->
             when (options[which]) {
-                "Buka" -> open(f); "Bagikan" -> ShareHelper.shareFile(this, f)
-                "Edit Audio" -> startActivity(Intent(this, AudioEditorActivity::class.java).putExtra("file_path", f.absolutePath))
+                "Buka" -> open(f)
                 "Putar Musik" -> playAudioViaService(f)
+                "Bagikan" -> ShareHelper.shareFile(this, f)
+                "Edit Audio" -> startActivity(Intent(this, AudioEditorActivity::class.java).putExtra("file_path", f.absolutePath))
                 "Edit Gambar" -> startActivity(Intent(this, ImageEditorActivity::class.java).putExtra("file_path", f.absolutePath))
                 "Edit Video" -> startActivity(Intent(this, VideoEditorActivity::class.java).putExtra("file_path", f.absolutePath))
                 "Ekstrak ZIP" -> unzip(f); "Lihat Isi ZIP" -> showZipContents(f); "Instal APK" -> installApk(f)
@@ -257,6 +300,7 @@ class MediaManagerActivity : AppCompatActivity() {
         }.show()
     }
 
+    // ===== UTILITAS =====
     private fun unzip(f: File) { lifecycleScope.launch { notif.showFile("Ekstrak", f.name); withContext(Dispatchers.IO) { FileUtils.unzip(f, File(f.parentFile, f.nameWithoutExtension)) }; notif.showFile("Ekstrak selesai", "Berhasil"); currentDir?.let { loadDir(it) } ?: loadRoots() } }
     private fun zipOne(f: File) { lifecycleScope.launch { notif.showFile("Kompres ZIP", f.name); withContext(Dispatchers.IO) { FileUtils.zip(f, File(f.parentFile, f.name + ".zip")) }; notif.showFile("ZIP selesai", "Berhasil"); closeSelection(); currentDir?.let { loadDir(it) } ?: loadRoots() } }
 
