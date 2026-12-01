@@ -11,8 +11,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.pla.manajer.databinding.ActivityMainBinding
-import com.pla.manajer.ui.GlobalEqualizerActivity
 import com.pla.manajer.service.GlobalEqualizerService
+import com.pla.manajer.ui.GlobalEqualizerActivity
 import com.pla.manajer.util.MediaScannerHelper
 import com.pla.manajer.util.PlaMediaPlayer
 import com.pla.manajer.util.Prefs
@@ -25,6 +25,7 @@ import java.io.FileOutputStream
 
 class MainActivity : AppCompatActivity() {
     private lateinit var b: ActivityMainBinding
+    private lateinit var prefs: Prefs
 
     private val pickImageLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         uri?.let { handleSelectedFile(it, ImageEditorActivity::class.java) }
@@ -37,7 +38,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(s)
         b = ActivityMainBinding.inflate(layoutInflater)
         setContentView(b.root)
-
+        prefs = Prefs(this)
         PlaMediaPlayer.init(this)
 
         b.cardInternal.setOnClickListener { openFileManager(Environment.getExternalStorageDirectory().absolutePath) }
@@ -46,10 +47,7 @@ class MainActivity : AppCompatActivity() {
         b.cardAudio.setOnClickListener { openMedia("AUDIO") }
         b.cardVideos.setOnClickListener { openMedia("VIDEO") }
         b.cardDocuments.setOnClickListener { openMedia("DOC") }
-        // PERBAIKAN: path ABSOLUT folder Download (sebelumnya cuma string "Download" → layar kosong!)
-        b.cardDownloads.setOnClickListener {
-            openFileManager(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).absolutePath)
-        }
+        b.cardDownloads.setOnClickListener { openFileManager(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).absolutePath) }
         b.cardApps.setOnClickListener { startActivity(Intent(this, AppManagerActivity::class.java)) }
         b.cardProjects.setOnClickListener { startActivity(Intent(this, ProjectManagerActivity::class.java)) }
         b.cardFavorites.setOnClickListener { startActivity(Intent(this, FavoritesActivity::class.java)) }
@@ -60,34 +58,20 @@ class MainActivity : AppCompatActivity() {
         b.cardEditImage.setOnClickListener { pickImageLauncher.launch("image/*") }
         b.cardEditAudio.setOnClickListener { pickAudioLauncher.launch("audio/*") }
         b.cardEditVideo.setOnClickListener { startActivity(Intent(this, VideoEditorActivity::class.java)) }
-
-        b.cardGlobalEq.setOnClickListener {
-            startActivity(Intent(this, GlobalEqualizerActivity::class.java))
-        }
-
-        b.tvImageStats.text = ""
-        b.tvAudioStats.text = ""
-        b.tvVideoStats.text = ""
-        b.tvDocStats.text = ""
-        b.tvDownloadStats.text = ""
-        b.tvAppStats.text = ""
+        b.cardGlobalEq.setOnClickListener { startActivity(Intent(this, GlobalEqualizerActivity::class.java)) }
 
         refreshStorageInfo()
         loadCategoryStats()
     }
 
-    private fun refreshStorageInfo() {
-        b.tvInternalSize.text = StorageHelper.getInternalStorageInfo()
-        b.tvSdSize.text = StorageHelper.getSdCardStorageInfo(this)
-    }
-
     override fun onResume() {
         super.onResume()
-        val prefs = Prefs(this)
-        if (prefs.showImageEditor) b.cardEditImage.visibility = View.VISIBLE else b.cardEditImage.visibility = View.GONE
-        if (prefs.showAudioEditor) b.cardEditAudio.visibility = View.VISIBLE else b.cardEditAudio.visibility = View.GONE
-        if (prefs.showVideoEditor) b.cardEditVideo.visibility = View.VISIBLE else b.cardEditVideo.visibility = View.GONE
-        if (prefs.showGithubBuilder) b.cardGithub.visibility = View.VISIBLE else b.cardGithub.visibility = View.GONE
+        // FIX: Kartu edit HANYA muncul JIKA user sudah mengaktifkannya di Pengaturan
+        // Default: SEMUA TERSEMBUNYI (GONE)
+        b.cardEditImage.visibility = if (prefs.showImageEditor) View.VISIBLE else View.GONE
+        b.cardEditAudio.visibility = if (prefs.showAudioEditor) View.VISIBLE else View.GONE
+        b.cardEditVideo.visibility = if (prefs.showVideoEditor) View.VISIBLE else View.GONE
+        b.cardGithub.visibility = if (prefs.showGithubBuilder) View.VISIBLE else View.GONE
 
         if (prefs.eqEnabled) {
             b.cardGlobalEq.visibility = View.VISIBLE
@@ -96,9 +80,13 @@ class MainActivity : AppCompatActivity() {
             try { stopService(Intent(this, GlobalEqualizerService::class.java)) } catch (_: Exception) {}
         }
 
-        // Segarkan angka setiap kembali ke beranda
         refreshStorageInfo()
         loadCategoryStats()
+    }
+
+    private fun refreshStorageInfo() {
+        b.tvInternalSize.text = StorageHelper.getInternalStorageInfo()
+        b.tvSdSize.text = StorageHelper.getSdCardStorageInfo(this)
     }
 
     private fun loadCategoryStats() {
@@ -120,35 +108,20 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun openFileManager(path: String) {
-        startActivity(Intent(this, FileManagerActivity::class.java).putExtra("initial_path", path))
-    }
-    private fun openMedia(type: String) {
-        startActivity(Intent(this, MediaManagerActivity::class.java).putExtra("media_type", type))
-    }
+    private fun openFileManager(path: String) { startActivity(Intent(this, FileManagerActivity::class.java).putExtra("initial_path", path)) }
+    private fun openMedia(type: String) { startActivity(Intent(this, MediaManagerActivity::class.java).putExtra("media_type", type)) }
     private fun openSdCard() {
         val dirs = getExternalFilesDirs(null)
-        if (dirs.size > 1 && dirs[1] != null) {
-            var sd = dirs[1]!!.absolutePath
-            val idx = sd.indexOf("/Android")
-            if (idx != -1) sd = sd.substring(0, idx)
-            openFileManager(sd)
-        } else Toast.makeText(this, "SD tidak ada", Toast.LENGTH_SHORT).show()
+        if (dirs.size > 1 && dirs[1] != null) { var sd = dirs[1]!!.absolutePath; val idx = sd.indexOf("/Android"); if (idx != -1) sd = sd.substring(0, idx); openFileManager(sd) }
+        else Toast.makeText(this, "SD tidak ada", Toast.LENGTH_SHORT).show()
     }
     private fun handleSelectedFile(uri: Uri, targetActivity: Class<*>) {
         try {
             var fileName = "temp_file"
-            contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                if (cursor.moveToFirst()) fileName = cursor.getString(nameIndex)
-            }
+            contentResolver.query(uri, null, null, null, null)?.use { cursor -> val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME); if (cursor.moveToFirst()) fileName = cursor.getString(nameIndex) }
             val tempFile = File(cacheDir, fileName)
-            contentResolver.openInputStream(uri)?.use { input ->
-                FileOutputStream(tempFile).use { output -> input.copyTo(output) }
-            }
+            contentResolver.openInputStream(uri)?.use { input -> FileOutputStream(tempFile).use { output -> input.copyTo(output) } }
             startActivity(Intent(this, targetActivity).putExtra("file_path", tempFile.absolutePath))
-        } catch (e: Exception) {
-            Toast.makeText(this, "Gagal: ${e.message}", Toast.LENGTH_SHORT).show()
-        }
+        } catch (e: Exception) { Toast.makeText(this, "Gagal: ${e.message}", Toast.LENGTH_SHORT).show() }
     }
 }
