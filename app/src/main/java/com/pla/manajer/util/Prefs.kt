@@ -29,27 +29,27 @@ class Prefs(context: Context) {
         get() = prefs.getInt("sort_mode", 0)
         set(value) = prefs.edit().putInt("sort_mode", value).apply()
 
+    // FIX: Default FALSE — user harus aktifkan manual di Pengaturan
     var showImageEditor: Boolean
-        get() = prefs.getBoolean("show_image_editor", true)
+        get() = prefs.getBoolean("show_image_editor", false)
         set(value) = prefs.edit().putBoolean("show_image_editor", value).apply()
 
     var showAudioEditor: Boolean
-        get() = prefs.getBoolean("show_audio_editor", true)
+        get() = prefs.getBoolean("show_audio_editor", false)
         set(value) = prefs.edit().putBoolean("show_audio_editor", value).apply()
 
     var showVideoEditor: Boolean
-        get() = prefs.getBoolean("show_video_editor", true)
+        get() = prefs.getBoolean("show_video_editor", false)
         set(value) = prefs.edit().putBoolean("show_video_editor", value).apply()
 
     var showGithubBuilder: Boolean
-        get() = prefs.getBoolean("show_github_builder", true)
+        get() = prefs.getBoolean("show_github_builder", false)
         set(value) = prefs.edit().putBoolean("show_github_builder", value).apply()
 
     var showDateTime: Boolean
         get() = prefs.getBoolean("show_date_time", false)
         set(value) = prefs.edit().putBoolean("show_date_time", value).apply()
 
-    // ===== EQUALIZER GLOBAL (BARU) =====
     var eqEnabled: Boolean
         get() = prefs.getBoolean("eq_enabled", false)
         set(value) = prefs.edit().putBoolean("eq_enabled", value).apply()
