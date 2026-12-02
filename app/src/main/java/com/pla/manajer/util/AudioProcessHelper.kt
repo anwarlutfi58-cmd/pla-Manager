@@ -61,4 +61,33 @@ object AudioProcessHelper {
             }
         }
     }
+
+    /**
+     * Pisah kanal stereo menjadi dua file mono (kiri & kanan) memakai
+     * filter FFmpeg channelsplit. Hasil disimpan ke PlaProjects/Edit_Audio
+     * dengan akhiran _L dan _R. Dipanggil dari AudioProMenuHelper.
+     */
+    fun splitChannels(context: Context, inputFile: File, notif: NotificationHelper) {
+        val outDir = File(Environment.getExternalStorageDirectory(), "PlaProjects/Edit_Audio")
+        if (!outDir.exists()) outDir.mkdirs()
+        val base = inputFile.nameWithoutExtension
+        val stamp = System.currentTimeMillis()
+        val leftFile = File(outDir, "${base}_L_$stamp.wav")
+        val rightFile = File(outDir, "${base}_R_$stamp.wav")
+        val cmd = "-y -i \"${inputFile.absolutePath}\" " +
+            "-filter_complex \"[0:a]channelsplit=channel_layout=stereo[left][right]\" " +
+            "-map \"[left]\" \"${leftFile.absolutePath}\" " +
+            "-map \"[right]\" \"${rightFile.absolutePath}\""
+        notif.showEdit("Memisah Kanal", inputFile.name)
+        FFmpegKit.executeAsync(cmd) { session ->
+            notif.hideEdit()
+            if (ReturnCode.isSuccess(session.returnCode)) {
+                AudioSystemHelper.registerToMediaStore(context, leftFile, "wav")
+                AudioSystemHelper.registerToMediaStore(context, rightFile, "wav")
+                Toast.makeText(context, "Kanal terpisah disimpan di PlaProjects/Edit_Audio", Toast.LENGTH_LONG).show()
+            } else {
+                Toast.makeText(context, "Gagal memisah kanal (audio mungkin bukan stereo).", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
 }

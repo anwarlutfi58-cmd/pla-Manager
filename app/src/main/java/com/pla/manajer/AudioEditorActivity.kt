@@ -1,20 +1,17 @@
-package com.pla.manajer.ui.audio
+package com.pla.manajer
 
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.view.LayoutInflater
 import android.view.View
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.tabs.TabLayout
-import com.pla.manajer.R
 import com.pla.manajer.databinding.ActivityAudioEditorBinding
 import com.pla.manajer.logic.audio.AudioPreviewManager
 import com.pla.manajer.logic.audio.AudioFilterBuilder
-import com.pla.manajer.logic.audio.AudioProcessHelper
 import com.pla.manajer.util.audio.AudioUiSetupHelper
 import com.pla.manajer.util.audio.AudioProMenuHelper
 import com.pla.manajer.ui.audio.tabs.Spatial3dTabFragment
@@ -31,23 +28,17 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
     private lateinit var previewMgr: AudioPreviewManager
     private lateinit var spatialTab: Spatial3dTabFragment
     
-    // Daftar ID Layout untuk setiap Tab (Sesuai urutan TabItem di XML)
-    private val tabLayoutIds = listOf(
-        R.layout.tab_trim,          // 0: Potong
-        R.layout.tab_format,        // 1: Format
-        R.layout.tab_speed,         // 2: Kecepatan
-        R.layout.tab_eq_master,     // 3: EQ & Master
-        R.layout.tab_stereo,        // 4: Stereo
-        R.layout.tab_loudness,      // 5: Loudness
-        R.layout.tab_dinamika,      // 6: Dinamika
-        R.layout.tab_resample,      // 7: Resample
-        R.layout.tab_stereo_pro,    // 8: Stereo Pro
-        R.layout.tab_vokal_pro,     // 9: Vokal Pro
-        R.layout.tab_efek_spesial,  // 10: Efek Spesial
-        R.layout.tab_echo_reverb,   // 11: Echo & Reverb
-        R.layout.tab_fade_noise,    // 12: Fade & Noise
-        -1                          // 13: 3D/Spatial (Gunakan Fragment, bukan inflate XML biasa)
-    )
+    // Semua halaman tab sekarang menyatu di activity_audio_editor.xml
+    // (dulu file tab_*.xml terpisah yang di-inflate dinamis, sehingga
+    //  ViewBinding tidak bisa melihat ID-ID di dalamnya).
+    // Urutan sesuai TabItem di XML; tab ke-14 (3D/Spatial) memakai Fragment.
+    private val tabPages: List<View> by lazy {
+        listOf(
+            b.pageTrim, b.pageFormat, b.pageSpeed, b.pageEqMaster, b.pageStereo,
+            b.pageLoudness, b.pageDinamika, b.pageResample, b.pageStereoPro,
+            b.pageVokalPro, b.pageEfekSpesial, b.pageEchoReverb, b.pageFadeNoise
+        )
+    }
 
     private var sourceSampleRate = 44100
     private var startTime = "00:00:00"
@@ -128,21 +119,23 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
     }
 
     private fun loadTabContent(position: Int) {
-        b.containerTabContent.removeAllViews()
-        
+        // Tampilkan halaman tab yang dipilih, sembunyikan lainnya.
+        // Semua slider/checkbox sudah ter-bind sekali di onCreate lewat
+        // AudioUiSetupHelper.bindSlidersToDirtyPreview(b) karena seluruh
+        // halaman kini berada dalam satu hierarchy layout activity.
+        tabPages.forEachIndexed { i, page ->
+            page.visibility = if (i == position) View.VISIBLE else View.GONE
+        }
         if (position == 13) {
-            // Khusus Tab 3D/Spatial pakai Fragment
-            supportFragmentManager.beginTransaction()
-                .replace(R.id.containerTabContent, spatialTab)
-                .commit()
-        } else if (position in tabLayoutIds.indices && tabLayoutIds[position] != -1) {
-            // Tab Lainnya pakai Inflate XML Terpisah
-            val inflater = LayoutInflater.from(this)
-            val tabView = inflater.inflate(tabLayoutIds[position], b.containerTabContent, false)
-            b.containerTabContent.addView(tabView)
-            
-            // Re-bind slider/checkbox di tab baru agar tetap update preview
-            AudioUiSetupHelper.bindSlidersToDirtyPreviewFromView(tabView) { previewMgr.invalidatePreview() }
+            // Khusus Tab 3D/Spatial pakai Fragment di container tersendiri
+            b.containerSpatial.visibility = View.VISIBLE
+            if (!spatialTab.isAdded) {
+                supportFragmentManager.beginTransaction()
+                    .replace(R.id.containerSpatial, spatialTab)
+                    .commit()
+            }
+        } else {
+            b.containerSpatial.visibility = View.GONE
         }
     }
 

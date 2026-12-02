@@ -19,7 +19,7 @@ class AudioPreviewManager(
     private var isPreparing = false
     private var previewFile: File? = null
     
-    fun playPause(hasFilter: Boolean, getFilters: () -> List<String>, needMultiband: () -> Boolean) {
+    fun playPause(hasFilter: () -> Boolean, getFilters: () -> List<String>, needMultiband: () -> Boolean) {
         if (isPlaying) {
             player?.pause(); isPlaying = false
             onStateChange(false, "Putar", android.R.drawable.ic_media_play)
@@ -42,7 +42,10 @@ class AudioPreviewManager(
             player?.release()
             player = MediaPlayer().apply {
                 setDataSource(file.absolutePath); prepare()
-                setOnCompletionListener { isPlaying = false; onStateChange(false, "Putar", android.R.drawable.ic_media_play) }
+                // Pakai this@AudioPreviewManager: di dalam apply{}, nama
+                // isPlaying merujuk ke MediaPlayer.isPlaying (val) sehingga
+                // assignment biasa gagal "Val cannot be reassigned".
+                setOnCompletionListener { this@AudioPreviewManager.isPlaying = false; onStateChange(false, "Putar", android.R.drawable.ic_media_play) }
                 start()
             }
             isPlaying = true; onStateChange(true, "Jeda", android.R.drawable.ic_media_pause)

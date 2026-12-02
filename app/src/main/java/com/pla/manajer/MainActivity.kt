@@ -91,11 +91,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun loadCategoryStats() {
         lifecycleScope.launch(Dispatchers.IO) {
-            val img = MediaScannerHelper.getCategoryStats(this@MainActivity, "IMAGE")
-            val aud = MediaScannerHelper.getCategoryStats(this@MainActivity, "AUDIO")
-            val vid = MediaScannerHelper.getCategoryStats(this@MainActivity, "VIDEO")
-            val doc = MediaScannerHelper.getCategoryStats(this@MainActivity, "DOC")
-            val dl = MediaScannerHelper.getCategoryStats(this@MainActivity, "DOWNLOAD")
+            // Satu lintasan MediaStore.Files untuk semua kategori:
+            // jumlah & ukuran konsisten dan tidak ada file terhitung dobel.
+            val all = MediaScannerHelper.getAllCategoryStats(this@MainActivity)
+            val img = all["IMAGE"] ?: MediaScannerHelper.Stats(0L, 0)
+            val aud = all["AUDIO"] ?: MediaScannerHelper.Stats(0L, 0)
+            val vid = all["VIDEO"] ?: MediaScannerHelper.Stats(0L, 0)
+            val doc = all["DOC"] ?: MediaScannerHelper.Stats(0L, 0)
+            val dl = all["DOWNLOAD"] ?: MediaScannerHelper.Stats(0L, 0)
 
             withContext(Dispatchers.Main) {
                 b.tvImageStats.text = "${StorageHelper.formatSize(img.size)} (${img.count})"
