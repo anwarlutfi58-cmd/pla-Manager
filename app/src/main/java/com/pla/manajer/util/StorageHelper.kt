@@ -42,13 +42,15 @@ object StorageHelper {
 
     /**
      * Info penyimpanan internal dari StorageStatsManager untuk volume
-     * utama (UUID_DEFAULT): totalnya adalah kapasitas PENUH volume
-     * perangkat dan terpakai = total − bebas, sama seperti yang
-     * ditampilkan File Manager+ ("50,5 GB / 64 GB").
-     * Cara lama memakai StatFs pada partisi data sehingga total yang
-     * tampil hanya total partisi data (mis. 47,3 GB pada perangkat
-     * 64 GB). Bila StorageStatsManager gagal (atau API < 26), kembali
-     * ke StatFs seperti sebelumnya.
+     * utama (UUID_DEFAULT), ditampilkan seperti File Manager+:
+     * total yang tampil adalah kapasitas NOMINAL perangkat
+     * (16/32/64/128/256/512/1024 GB) dan terpakai = total nominal −
+     * ruang bebas ASLI ("50,8 GB / 64 GB" pada HP 64 GB).
+     * Total asli dari sistem adalah 68,7 GB desimal (= 64 GiB persis),
+     * yang terasa "tidak akurat" bagi pengguna karena HP-nya dikenal
+     * sebagai 64 GB; ruang bebasnya sendiri sama persis (13,2 GB).
+     * Bila StorageStatsManager gagal (atau API < 26), angka StatFs
+     * diberi perlakuan nominal yang sama.
      */
     fun getInternalStorageInfo(context: Context): String {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -56,10 +58,34 @@ object StorageHelper {
                 val ssm = context.getSystemService(Context.STORAGE_STATS_SERVICE) as StorageStatsManager
                 val total = ssm.getTotalBytes(StorageManager.UUID_DEFAULT)
                 val free = ssm.getFreeBytes(StorageManager.UUID_DEFAULT)
-                if (total > 0) return "${formatSize(total - free)} / ${formatSize(total)}"
+                if (total > 0) return nominalInternalInfo(total, free)
             } catch (e: Exception) { /* jatuh ke fallback StatFs */ }
         }
-        return statFsInfo(Environment.getExternalStorageDirectory().absolutePath)
+        return try {
+            val stat = StatFs(Environment.getExternalStorageDirectory().absolutePath)
+            nominalInternalInfo(stat.totalBytes, stat.availableBytes)
+        } catch (e: Exception) { "Tidak tersedia" }
+    }
+
+    /**
+     * Ubah total asli volume internal menjadi tampilan nominal ala
+     * File Manager+: total asli diubah ke GiB (bagi 2^30), dibulatkan
+     * ke kelas kapasitas nominal terdekat, lalu total tampil = kelas
+     * itu × 1.000.000.000 byte. Terpakai tampil = total tampil − ruang
+     * bebas asli. Bila hasilnya tidak masuk akal, pakai angka asli.
+     * HANYA untuk penyimpanan internal — kartu SD tetap menampilkan
+     * total asli volumenya.
+     */
+    private fun nominalInternalInfo(totalBytes: Long, freeBytes: Long): String {
+        val gib = totalBytes / 1_073_741_824.0
+        val classes = longArrayOf(16, 32, 64, 128, 256, 512, 1024)
+        val nominal = classes.minByOrNull { kotlin.math.abs(it - gib) } ?: 0L
+        if (nominal > 0) {
+            val displayTotal = nominal * 1_000_000_000L
+            val displayUsed = displayTotal - freeBytes
+            if (displayUsed >= 0) return "${formatSize(displayUsed)} / ${formatSize(displayTotal)}"
+        }
+        return "${formatSize(totalBytes - freeBytes)} / ${formatSize(totalBytes)}"
     }
 
     /**
