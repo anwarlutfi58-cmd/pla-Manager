@@ -85,14 +85,18 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshStorageInfo() {
-        b.tvInternalSize.text = StorageHelper.getInternalStorageInfo()
+        b.tvInternalSize.text = StorageHelper.getInternalStorageInfo(this)
         b.tvSdSize.text = StorageHelper.getSdCardStorageInfo(this)
+        // Label pembaca layar: nama area + angka terkininya, dibacakan jadi satu.
+        b.cardInternal.contentDescription = "Memori Internal, ${b.tvInternalSize.text}"
+        b.cardSdCard.contentDescription = "Kartu SD, ${b.tvSdSize.text}"
     }
 
     private fun loadCategoryStats() {
         lifecycleScope.launch(Dispatchers.IO) {
-            // Satu lintasan MediaStore.Files untuk semua kategori:
-            // jumlah & ukuran konsisten dan tidak ada file terhitung dobel.
+            // Metode per koleksi MediaStore (seperti File Manager+):
+            // IMAGE/AUDIO/VIDEO dari koleksinya masing-masing, DOC/DOWNLOAD
+            // dari lintasan Files — jumlah & ukuran tiap kategori konsisten.
             val all = MediaScannerHelper.getAllCategoryStats(this@MainActivity)
             val img = all["IMAGE"] ?: MediaScannerHelper.Stats(0L, 0)
             val aud = all["AUDIO"] ?: MediaScannerHelper.Stats(0L, 0)
@@ -107,6 +111,13 @@ class MainActivity : AppCompatActivity() {
                 b.tvDocStats.text = "${StorageHelper.formatSize(doc.size)} (${doc.count})"
                 b.tvDownloadStats.text = "${StorageHelper.formatSize(dl.size)} (${dl.count})"
                 b.tvAppStats.text = "Ketuk untuk lihat"
+                // Label pembaca layar untuk kartu kategori: nama + statistiknya.
+                b.cardImages.contentDescription = "Gambar, ${b.tvImageStats.text}"
+                b.cardAudio.contentDescription = "Audio, ${b.tvAudioStats.text}"
+                b.cardVideos.contentDescription = "Video, ${b.tvVideoStats.text}"
+                b.cardDocuments.contentDescription = "Dokumen, ${b.tvDocStats.text}"
+                b.cardDownloads.contentDescription = "Download, ${b.tvDownloadStats.text}"
+                b.cardApps.contentDescription = "Aplikasi, ${b.tvAppStats.text}"
             }
         }
     }

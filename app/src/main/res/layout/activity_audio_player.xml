@@ -58,6 +58,7 @@
         android:gravity="center"
         android:orientation="vertical">
         <ImageView
+            android:importantForAccessibility="no"
             android:layout_width="250dp"
             android:layout_height="250dp"
             android:src="@drawable/ic_music_note"
@@ -88,6 +89,7 @@
             android:textColor="#FFFFFF" />
         <SeekBar
             android:id="@+id/seekBar"
+            android:contentDescription="Posisi Lagu"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginHorizontal="8dp"

@@ -1,14 +1,20 @@
 package com.pla.manajer.util
 
 import android.content.Context
+import android.net.Uri
 import android.provider.MediaStore
 
 object MediaScannerHelper {
     data class Stats(val size: Long, val count: Int)
 
+    // Definisi dokumen DIPERSEMPIT (ronde 2): hanya jenis dokumen pengguna
+    // yang wajar, sama dengan daftar ekstensi halaman Dokumen (MediaBrowser).
+    // Berkas proyek/sumber (json, xml, log, md, properties, ...) dan semua
+    // MIME text/* TIDAK lagi dihitung sebagai dokumen — cara lama membuat
+    // kategori Dokumen membengkak ribuan file proyek yang bukan dokumen.
     private val DOC_EXTS = setOf(
         "pdf", "doc", "docx", "txt", "xls", "xlsx", "ppt", "pptx",
-        "csv", "epub", "rtf", "odt", "ods", "odp", "md", "log", "json", "xml"
+        "csv", "epub", "rtf", "odt", "ods", "odp"
     )
 
     private val DOC_MIMES = setOf(
@@ -23,7 +29,9 @@ object MediaScannerHelper {
         "application/vnd.oasis.opendocument.spreadsheet",
         "application/vnd.oasis.opendocument.presentation",
         "application/epub+zip",
-        "application/rtf"
+        "application/rtf",
+        "text/plain",
+        "text/csv"
     )
 
     fun getCategoryStats(context: Context, type: String): Stats {
@@ -31,36 +39,75 @@ object MediaScannerHelper {
     }
 
     /**
-     * Statistik SEMUA kategori dalam SATU lintasan kueri MediaStore.Files
-     * (volume "external" mencakup penyimpanan internal DAN kartu SD,
-     * sama seperti yang dipakai File Manager+).
+     * Statistik kategori beranda dengan metode per koleksi MediaStore,
+     * meniru cara File Manager+ (ronde 2):
      *
-     * Cara lama tidak akurat dan dobel hitung: IMAGE/AUDIO/VIDEO diambil
-     * dari koleksi MediaStore masing-masing (5 kueri terpisah), DOC dari
-     * kueri Files tersendiri yang ikut menghitung dokumen di folder
-     * Download, dan DOWNLOAD memindai folder Download di disk dan
-     * menghitung SEMUA file di dalamnya — jadi satu file gambar di
-     * Download terhitung di IMAGE dan DOWNLOAD sekaligus, dan jumlah
-     * semua kategori bisa melebihi isi penyimpanan sebenarnya.
-     *
-     * Sekarang setiap file diklasifikasikan TEPAT SATU kali dengan
-     * prioritas:
-     *  1. File di bawah folder Download (internal maupun SD) -> DOWNLOAD
-     *  2. MEDIA_TYPE_IMAGE -> IMAGE, MEDIA_TYPE_AUDIO -> AUDIO,
-     *     MEDIA_TYPE_VIDEO -> VIDEO (kolom MEDIA_TYPE MediaStore sama
-     *     dengan pengelompokan koleksi Images/Audio/Video)
-     *  3. MIME/ekstensi dokumen -> DOC
-     *  4. Sisanya -> OTHER
-     * Jumlah file (count) dan ukuran (size) tiap kategori berasal dari
-     * lintasan yang sama, jadi selalu konsisten satu sama lain.
+     * - IMAGE / AUDIO / VIDEO dihitung dari koleksi MediaStore-nya
+     *   masing-masing (Images / Audio / Video, volume "external" =
+     *   memori internal + kartu SD), BUKAN dari klasifikasi satu lintasan
+     *   MediaStore.Files seperti ronde 1. Cara ronde 1 memberi prioritas
+     *   DOWNLOAD di atas tipe media, sehingga semua audio/video/gambar
+     *   yang kebetulan berada di bawah folder bernama "Download" di mana
+     *   pun tertelan kategori Download (Audio kehilangan ribuan file).
+     * - DOC / DOWNLOAD / OTHER dihitung dari satu lintasan MediaStore.Files:
+     *   DOC dengan definisi dokumen yang dipersempit (lihat DOC_EXTS),
+     *   DOWNLOAD hanya dari folder Download/Downloads di AKAR volume
+     *   penyimpanan (internal maupun SD) — bukan folder "Download" di
+     *   kedalaman mana pun.
+     * - Kategori bersifat independen seperti di File Manager+: file audio
+     *   di folder Download tetap terhitung di AUDIO (dari koleksinya) dan
+     *   juga di DOWNLOAD (kategori lokasi). Di dalam satu kategori, jumlah
+     *   file dan ukurannya selalu berasal dari kueri yang sama sehingga
+     *   konsisten.
+     * - Filter yang sama dengan halaman kategori (MediaBrowser): ukuran
+     *   > 0 dan bukan di /Android/data/ atau /Android/obb/, supaya angka
+     *   beranda cocok dengan jumlah isi halaman kategorinya.
      */
     fun getAllCategoryStats(context: Context): Map<String, Stats> {
-        val sizes = mutableMapOf<String, Long>()
-        val counts = mutableMapOf<String, Int>()
-        fun add(type: String, size: Long) {
-            sizes[type] = (sizes[type] ?: 0L) + size
-            counts[type] = (counts[type] ?: 0) + 1
-        }
+        val img = collectionStats(context, MediaStore.Images.Media.EXTERNAL_CONTENT_URI)
+        val aud = collectionStats(context, MediaStore.Audio.Media.EXTERNAL_CONTENT_URI)
+        val vid = collectionStats(context, MediaStore.Video.Media.EXTERNAL_CONTENT_URI)
+        val files = filesPassStats(context)
+        return mapOf(
+            "IMAGE" to img,
+            "AUDIO" to aud,
+            "VIDEO" to vid,
+            "DOC" to files.doc,
+            "DOWNLOAD" to files.download,
+            "OTHER" to files.other
+        )
+    }
+
+    /** Jumlah + total ukuran satu koleksi MediaStore (Images/Audio/Video). */
+    private fun collectionStats(context: Context, uri: Uri): Stats {
+        var size = 0L
+        var count = 0
+        try {
+            context.contentResolver.query(
+                uri,
+                arrayOf(MediaStore.MediaColumns.DATA, MediaStore.MediaColumns.SIZE),
+                "${MediaStore.MediaColumns.SIZE} > 0", null, null
+            )?.use { cursor ->
+                val dataIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
+                val sizeIdx = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE)
+                while (cursor.moveToNext()) {
+                    val path = if (dataIdx >= 0) cursor.getString(dataIdx) ?: "" else ""
+                    if (isExcludedAppPath(path)) continue
+                    size += if (sizeIdx >= 0) cursor.getLong(sizeIdx) else 0L
+                    count++
+                }
+            }
+        } catch (e: Exception) { /* kembalikan statistik kosong/parsial */ }
+        return Stats(size, count)
+    }
+
+    private data class FilesPass(val doc: Stats, val download: Stats, val other: Stats)
+
+    /** Satu lintasan MediaStore.Files untuk DOC, DOWNLOAD, dan OTHER. */
+    private fun filesPassStats(context: Context): FilesPass {
+        var docSize = 0L; var docCount = 0
+        var dlSize = 0L; var dlCount = 0
+        var otherSize = 0L; var otherCount = 0
         try {
             val uri = MediaStore.Files.getContentUri("external")
             val projection = arrayOf(
@@ -83,34 +130,52 @@ object MediaScannerHelper {
                 while (cursor.moveToNext()) {
                     val size = if (sizeIdx >= 0) cursor.getLong(sizeIdx) else 0L
                     val path = if (dataIdx >= 0) cursor.getString(dataIdx) ?: "" else ""
+                    if (isExcludedAppPath(path)) continue
                     val name = if (nameIdx >= 0) cursor.getString(nameIdx) ?: "" else ""
                     val mime = if (mimeIdx >= 0) cursor.getString(mimeIdx) ?: "" else ""
                     val mediaType = if (mediaTypeIdx >= 0) cursor.getInt(mediaTypeIdx) else 0
-                    add(classify(path, name, mime, mediaType), size)
+                    val isDoc = isDocument(name, mime)
+                    val isDownload = isInRootDownloadFolder(path)
+                    if (isDoc) { docSize += size; docCount++ }
+                    if (isDownload) { dlSize += size; dlCount++ }
+                    val isMedia = mediaType == MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE ||
+                        mediaType == MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO ||
+                        mediaType == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO
+                    if (!isDoc && !isDownload && !isMedia) { otherSize += size; otherCount++ }
                 }
             }
         } catch (e: Exception) { /* kembalikan statistik kosong/parsial */ }
-        val keys = listOf("IMAGE", "AUDIO", "VIDEO", "DOC", "DOWNLOAD", "OTHER")
-        return keys.associateWith { Stats(sizes[it] ?: 0L, counts[it] ?: 0) }
+        return FilesPass(Stats(docSize, docCount), Stats(dlSize, dlCount), Stats(otherSize, otherCount))
     }
 
-    private fun classify(path: String, name: String, mime: String, mediaType: Int): String {
-        if (isInDownloadFolder(path)) return "DOWNLOAD"
-        return when (mediaType) {
-            MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE -> "IMAGE"
-            MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO -> "AUDIO"
-            MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO -> "VIDEO"
-            else -> {
-                val ext = name.substringAfterLast('.', "").lowercase()
-                if (mime.startsWith("text/") || mime in DOC_MIMES || ext in DOC_EXTS) "DOC" else "OTHER"
-            }
-        }
+    private fun isDocument(name: String, mime: String): Boolean {
+        val ext = name.substringAfterLast('.', "").lowercase()
+        return mime in DOC_MIMES || ext in DOC_EXTS
     }
 
-    /** true bila path berada di bawah folder bernama "Download" mana pun. */
-    private fun isInDownloadFolder(path: String): Boolean {
+    /** Path di /Android/data/ atau /Android/obb/ tidak dihitung (sama seperti MediaBrowser). */
+    private fun isExcludedAppPath(path: String): Boolean =
+        path.contains("/Android/data/") || path.contains("/Android/obb/")
+
+    /**
+     * true bila file berada di bawah folder Download/Downloads yang terletak
+     * di AKAR volume penyimpanan, misalnya:
+     *   /storage/emulated/0/Download/...        (internal)
+     *   /storage/<id-sd>/Download/...           (kartu SD)
+     * Folder bernama "Download" yang bersarang lebih dalam (mis. di dalam
+     * folder aplikasi/musik) TIDAK dihitung — cara lama ronde 1 menghitung
+     * semua folder "Download" di kedalaman mana pun sehingga kategori
+     * Download menelan ribuan file media milik kategori lain.
+     */
+    private fun isInRootDownloadFolder(path: String): Boolean {
         if (path.isEmpty()) return false
-        val normalized = path.replace('\\', '/')
-        return normalized.contains("/Download/") || normalized.contains("/Downloads/")
+        val segments = path.replace('\\', '/').split('/').filter { it.isNotEmpty() }
+        if (segments.firstOrNull() != "storage") return false
+        val idx = segments.indexOfFirst {
+            it.equals("Download", ignoreCase = true) || it.equals("Downloads", ignoreCase = true)
+        }
+        // "storage" + 1 segmen volume (SD) -> indeks 2;
+        // "storage" + "emulated" + "0" (internal) -> indeks 3.
+        return idx in 2..3
     }
 }

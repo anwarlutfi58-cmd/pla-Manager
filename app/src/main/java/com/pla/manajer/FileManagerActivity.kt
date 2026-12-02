@@ -207,11 +207,29 @@ class FileManagerActivity : AppCompatActivity() {
     private fun createShortcut(folder: File) { try { val intent = Intent(this, FileManagerActivity::class.java).apply { action = Intent.ACTION_MAIN; putExtra("initial_path", folder.absolutePath) }; val shortcut = ShortcutInfoCompat.Builder(this, "shortcut_${folder.name}_${System.currentTimeMillis()}").setShortLabel(folder.name).setLongLabel("Buka folder ${folder.name}").setIcon(IconCompat.createWithResource(this, android.R.drawable.ic_menu_myplaces)).setIntent(intent).build(); ShortcutManagerCompat.requestPinShortcut(this, shortcut, null); toast("Pintasan '${folder.name}' ditambahkan") } catch (e: Exception) { toast("Gagal: ${e.message}") } }
 
     // ===== SORT / LOAD / CREATE / RENAME / ZIP / PASTE =====
-    private fun showSortDialog() { val options = arrayOf("Nama (A-Z)", "Nama (Z-A)", "Tanggal (Terlama)", "Tanggal (Terbaru)", "Ukuran (Terkecil)", "Ukuran (Terbesar)"); AlertDialog.Builder(this).setTitle("Sortir Berdasarkan").setSingleChoiceItems(options, prefs.sortMode) { dialog, which -> prefs.sortMode = which; refreshList(); dialog.dismiss() }.setNegativeButton("Batal", null).show() }
+    // Label urutan KANONIS, sama persis dengan halaman kategori (MediaManagerActivity):
+    // 0 = Nama A-Z, 1 = Nama Z-A, 2 = Tanggal Terbaru, 3 = Tanggal Terlama,
+    // 4 = Ukuran Terbesar, 5 = Ukuran Terkecil. Sebelumnya urutan label di sini
+    // berbeda (Terlama/Terbaru dan Terkecil/Terbesar tertukar) padahal memakai
+    // preferensi sortMode yang sama, sehingga satu angka preferensi artinya
+    // berbeda antara folder file dan musik — pilihan pengguna tidak konsisten.
+    private fun showSortDialog() { val options = arrayOf("Nama (A-Z)", "Nama (Z-A)", "Tanggal (Terbaru)", "Tanggal (Terlama)", "Ukuran (Terbesar)", "Ukuran (Terkecil)"); AlertDialog.Builder(this).setTitle("Sortir Berdasarkan").setSingleChoiceItems(options, prefs.sortMode) { dialog, which -> prefs.sortMode = which; refreshList(); dialog.dismiss() }.setNegativeButton("Batal", null).show() }
 
     private fun refreshList() {
         val q = b.etSearch.text?.toString()?.lowercase() ?: ""; val visibleFiles = allFiles.filter { !it.name.startsWith(".") }; val filtered = if (q.isEmpty()) visibleFiles else visibleFiles.filter { it.name.lowercase().contains(q) }
-        val sorted = if (prefs.sortMode == 2 || prefs.sortMode == 4 || prefs.sortMode == 5) filtered.sortedWith(compareBy<File> { !it.isDirectory }.thenByDescending { if (prefs.sortMode == 2) it.lastModified() else it.length() }) else if (prefs.sortMode == 3) filtered.sortedWith(compareBy<File> { !it.isDirectory }.thenBy { it.lastModified() }) else filtered.sortedWith(compareBy<File> { !it.isDirectory }.thenBy { it.name.lowercase() })
+        // Logika mengikuti arti kanonis di atas persis (folder tetap di depan).
+        // Cara lama salah arah untuk beberapa mode: mode 1 (Nama Z-A) jatuh ke
+        // nama A-Z, mode 2/3 arah tanggalnya tertukar dengan labelnya, dan
+        // mode 4/5 sama-sama mengurutkan ukuran menurun.
+        val foldersFirst = compareBy<File> { !it.isDirectory }
+        val sorted = when (prefs.sortMode) {
+            1 -> filtered.sortedWith(foldersFirst.thenByDescending { it.name.lowercase() })
+            2 -> filtered.sortedWith(foldersFirst.thenByDescending { it.lastModified() })
+            3 -> filtered.sortedWith(foldersFirst.thenBy { it.lastModified() })
+            4 -> filtered.sortedWith(foldersFirst.thenByDescending { it.length() })
+            5 -> filtered.sortedWith(foldersFirst.thenBy { it.length() })
+            else -> filtered.sortedWith(foldersFirst.thenBy { it.name.lowercase() })
+        }
         currentSortedFiles = sorted; adapter.submit(sorted)
     }
 

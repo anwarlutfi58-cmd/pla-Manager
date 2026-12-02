@@ -64,11 +64,20 @@ class MiniPlayerHelper(
 
     /** Putar audio via Service + tampilkan mini-player (TIDAK buka Activity) */
     fun playViaService(filePath: String, audioList: List<String>) {
-        val idx = audioList.indexOf(filePath).coerceAtLeast(0)
+        // Antrean putar DIMULAI dari lagu yang dipilih pengguna: daftar
+        // diputar (rotasi) sehingga lagu pilihan menjadi urutan pertama,
+        // dan indeks awal selalu 0. Dengan begitu penomoran di pemutar
+        // ("X dari N") berbasis urutan antrean — lagu pertama yang
+        // diputar selalu nomor 1, berikutnya 2, 3, ... — dari mana pun
+        // memutarnya (folder file, kategori Audio, internal, atau SD).
+        // Cara lama mengirim indeks lagu di daftar keseluruhan, sehingga
+        // lagu pertama yang diputar bisa langsung tertulis "lagu ke-54".
+        val idx = audioList.indexOf(filePath)
+        val queue = if (idx > 0) audioList.drop(idx) + audioList.take(idx) else audioList
         val i = Intent(activity, MusicPlaybackService::class.java).apply {
             action = MusicPlaybackService.CMD_PLAY_LIST
-            putStringArrayListExtra(MusicPlaybackService.EXTRA_PATHS, ArrayList(audioList))
-            putExtra(MusicPlaybackService.EXTRA_START_INDEX, idx)
+            putStringArrayListExtra(MusicPlaybackService.EXTRA_PATHS, ArrayList(queue))
+            putExtra(MusicPlaybackService.EXTRA_START_INDEX, 0)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) activity.startForegroundService(i) else activity.startService(i)
         miniLayout.postDelayed({ update() }, 500)

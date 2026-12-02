@@ -1,53 +1,98 @@
 package com.pla.manajer.util
 
+import android.app.usage.StorageStatsManager
 import android.content.Context
 import android.os.Build
 import android.os.Environment
 import android.os.StatFs
 import android.os.storage.StorageManager
 import java.io.File
+import java.util.Locale
 
 object StorageHelper {
 
+    /**
+     * Format ukuran ala File Manager+ (ronde 2): basis DESIMAL
+     * (1 GB = 1.000.000.000 byte, bukan 1.073.741.824), koma sebagai
+     * pemisah desimal (Indonesia), dan nol di belakang koma dibuang —
+     * contoh: "50,5 GB", "64 GB", "811 MB", "66,7 MB".
+     * Cara lama memakai basis 1024 sehingga angka yang tampil selalu
+     * lebih kecil daripada yang ditampilkan File Manager+.
+     */
     fun formatSize(bytes: Long): String {
         if (bytes <= 0) return "0 B"
-        val gb = bytes.toDouble() / (1024.0 * 1024.0 * 1024.0)
-        val mb = bytes.toDouble() / (1024.0 * 1024.0)
-        return if (gb >= 1.0) String.format("%.1f GB", gb) else String.format("%.1f MB", mb)
+        val locale = Locale.forLanguageTag("id-ID")
+        fun fmt(value: Double, unit: String): String {
+            val raw = if (value >= 100.0) String.format(locale, "%.0f", value)
+                      else String.format(locale, "%.1f", value)
+            return raw.removeSuffix(",0") + " " + unit
+        }
+        val tb = bytes / 1_000_000_000_000.0
+        val gb = bytes / 1_000_000_000.0
+        val mb = bytes / 1_000_000.0
+        val kb = bytes / 1_000.0
+        return when {
+            tb >= 1.0 -> fmt(tb, "TB")
+            gb >= 1.0 -> fmt(gb, "GB")
+            mb >= 1.0 -> fmt(mb, "MB")
+            kb >= 1.0 -> fmt(kb, "KB")
+            else -> "$bytes B"
+        }
     }
 
     /**
-     * Info penyimpanan internal dari StatFs pada volume penyimpanan utama.
-     * Total yang ditampilkan adalah total ASLI dari StatFs (totalBytes),
-     * bukan lagi kapasitas "marketing" yang dibulatkan ke atas
-     * (32/64/128/256/512 GB) seperti sebelumnya — pembulatan itu membuat
-     * angka terpakai/total tidak konsisten dengan Pengaturan HP.
+     * Info penyimpanan internal dari StorageStatsManager untuk volume
+     * utama (UUID_DEFAULT): totalnya adalah kapasitas PENUH volume
+     * perangkat dan terpakai = total − bebas, sama seperti yang
+     * ditampilkan File Manager+ ("50,5 GB / 64 GB").
+     * Cara lama memakai StatFs pada partisi data sehingga total yang
+     * tampil hanya total partisi data (mis. 47,3 GB pada perangkat
+     * 64 GB). Bila StorageStatsManager gagal (atau API < 26), kembali
+     * ke StatFs seperti sebelumnya.
      */
-    fun getInternalStorageInfo(): String {
-        return try {
-            val stat = StatFs(Environment.getExternalStorageDirectory().absolutePath)
-            val totalBytes = stat.totalBytes
-            val freeBytes = stat.availableBytes
-            val usedBytes = totalBytes - freeBytes
-            "${formatSize(usedBytes)} / ${formatSize(totalBytes)}"
-        } catch (e: Exception) { "Tidak tersedia" }
+    fun getInternalStorageInfo(context: Context): String {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                val ssm = context.getSystemService(Context.STORAGE_STATS_SERVICE) as StorageStatsManager
+                val total = ssm.getTotalBytes(StorageManager.UUID_DEFAULT)
+                val free = ssm.getFreeBytes(StorageManager.UUID_DEFAULT)
+                if (total > 0) return "${formatSize(total - free)} / ${formatSize(total)}"
+            } catch (e: Exception) { /* jatuh ke fallback StatFs */ }
+        }
+        return statFsInfo(Environment.getExternalStorageDirectory().absolutePath)
     }
 
     /**
-     * Info kartu SD dari volume removable yang sebenarnya, dicari lewat
-     * StorageManager.storageVolumes (isRemovable). Cara lama mengambil
-     * getExternalFilesDirs(null)[1] yang tidak dijamin kartu SD removable
-     * (bisa berupa penyimpanan eksternal emulasi kedua).
-     * Total juga total asli StatFs, tanpa pembulatan marketing.
+     * Info kartu SD dari volume removable yang sebenarnya
+     * (StorageManager.storageVolumes, isRemovable). Total & bebas diambil
+     * dari StorageStatsManager dengan UUID volume SD itu (API 30+),
+     * selain itu dari StatFs pada akar volume SD. Total adalah total
+     * ASLI volume (tanpa pembulatan "marketing"), ditampilkan dengan
+     * format desimal seperti File Manager+ ("121 GB / 127 GB").
      */
     fun getSdCardStorageInfo(context: Context): String {
         val sdRoot = getRemovableSdRoot(context) ?: return "Tidak ada"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                val sm = context.getSystemService(Context.STORAGE_SERVICE) as StorageManager
+                val uuid = sm.storageVolumes.firstOrNull { it.isRemovable }?.storageUuid
+                if (uuid != null) {
+                    val ssm = context.getSystemService(Context.STORAGE_STATS_SERVICE) as StorageStatsManager
+                    val total = ssm.getTotalBytes(uuid)
+                    val free = ssm.getFreeBytes(uuid)
+                    if (total > 0) return "${formatSize(total - free)} / ${formatSize(total)}"
+                }
+            } catch (e: Exception) { /* jatuh ke fallback StatFs */ }
+        }
+        return statFsInfo(sdRoot.absolutePath)
+    }
+
+    private fun statFsInfo(path: String): String {
         return try {
-            val stat = StatFs(sdRoot.absolutePath)
+            val stat = StatFs(path)
             val totalBytes = stat.totalBytes
             val freeBytes = stat.availableBytes
-            val usedBytes = totalBytes - freeBytes
-            "${formatSize(usedBytes)} / ${formatSize(totalBytes)}"
+            "${formatSize(totalBytes - freeBytes)} / ${formatSize(totalBytes)}"
         } catch (e: Exception) { "Tidak tersedia" }
     }
 

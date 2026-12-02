@@ -32,7 +32,10 @@ class AppManagerActivity : AppCompatActivity() {
     private var allApps: List<ApplicationInfo> = emptyList()
     private var userApps: List<ApplicationInfo> = emptyList()
     private var showGithubTab = false
-    private var sortMode = 0 // 0=nama A-Z, 1=nama Z-A, 2=terbaru, 3=terlama, 4=terbesar, 5=terkecil
+    // Urutan memakai preferensi BERSAMA (Prefs.sortMode) dengan arti kanonis yang sama
+    // di semua halaman: 0=nama A-Z, 1=nama Z-A, 2=terbaru, 3=terlama, 4=terbesar,
+    // 5=terkecil. Sebelumnya halaman ini memakai variabel lokal yang selalu mulai
+    // dari 0, jadi pilihan urutan dari halaman lain tidak berlaku di sini.
 
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
@@ -74,8 +77,8 @@ class AppManagerActivity : AppCompatActivity() {
     private fun showSortDialog() {
         val options = arrayOf("Nama (A-Z)", "Nama (Z-A)", "Waktu Instal (Terbaru)", "Waktu Instal (Terlama)", "Ukuran (Terbesar)", "Ukuran (Terkecil)")
         AlertDialog.Builder(this).setTitle("Urutkan Aplikasi")
-            .setSingleChoiceItems(options, sortMode) { dialog, which ->
-                sortMode = which
+            .setSingleChoiceItems(options, prefs.sortMode) { dialog, which ->
+                prefs.sortMode = which
                 val current = if (b.tabLayout.selectedTabPosition == 1) userApps else allApps
                 applySortAndSubmit(current)
                 dialog.dismiss()
@@ -84,7 +87,7 @@ class AppManagerActivity : AppCompatActivity() {
 
     private fun applySortAndSubmit(apps: List<ApplicationInfo>) {
         val pm = packageManager
-        val sorted = when (sortMode) {
+        val sorted = when (prefs.sortMode) {
             1 -> apps.sortedByDescending { pm.getApplicationLabel(it).toString().lowercase() }
             2 -> apps.sortedByDescending { try { pm.getPackageInfo(it.packageName, 0).lastUpdateTime } catch (_: Exception) { 0L } }
             3 -> apps.sortedBy { try { pm.getPackageInfo(it.packageName, 0).lastUpdateTime } catch (_: Exception) { 0L } }

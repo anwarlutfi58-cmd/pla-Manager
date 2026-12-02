@@ -24,7 +24,7 @@
                 android:layout_height="40dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:src="@drawable/ic_back"
-                app:tint="?attr/colorOnPrimaryContainer" />
+                app:tint="?attr/colorOnPrimaryContainer"  android:contentDescription="Kembali" />
             <TextView
                 android:id="@+id/tvTitle"
                 android:layout_width="0dp"
@@ -40,7 +40,7 @@
                 android:layout_height="40dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:src="@drawable/ic_sort"
-                app:tint="?attr/colorOnPrimaryContainer" />
+                app:tint="?attr/colorOnPrimaryContainer"  android:contentDescription="Urutkan" />
         </LinearLayout>
 
         <androidx.recyclerview.widget.RecyclerView
@@ -79,13 +79,13 @@
                 android:layout_width="40dp"
                 android:layout_height="40dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
-                android:src="@drawable/ic_play" />
+                android:src="@drawable/ic_play"  android:contentDescription="Putar atau Jeda" />
             <ImageButton
                 android:id="@+id/btnMiniStop"
                 android:layout_width="40dp"
                 android:layout_height="40dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
-                android:src="@drawable/ic_delete" />
+                android:src="@drawable/ic_delete"  android:contentDescription="Tutup Pemutar" />
         </LinearLayout>
 
         <!-- MENU AKSI BAWAH (Ada tombol Lainnya) -->
@@ -99,24 +99,29 @@
             android:padding="8dp"
             android:visibility="gone">
             
-            <LinearLayout android:id="@+id/btnCopySelected" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
-                <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_copy" />
+            <LinearLayout android:id="@+id/btnCopySelected" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:orientation="vertical"
+                android:contentDescription="Salin">
+                <ImageView android:layout_width="24dp" android:layout_height="24dp" android:importantForAccessibility="no" android:src="@drawable/ic_copy" />
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Salin" android:textColor="#FFFFFF" android:textSize="11sp" />
             </LinearLayout>
-            <LinearLayout android:id="@+id/btnMoveSelected" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
-                <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_move" />
+            <LinearLayout android:id="@+id/btnMoveSelected" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:orientation="vertical"
+                android:contentDescription="Pindah">
+                <ImageView android:layout_width="24dp" android:layout_height="24dp" android:importantForAccessibility="no" android:src="@drawable/ic_move" />
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Pindah" android:textColor="#FFFFFF" android:textSize="11sp" />
             </LinearLayout>
-            <LinearLayout android:id="@+id/btnRenameSelected" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
-                <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_rename" />
+            <LinearLayout android:id="@+id/btnRenameSelected" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:orientation="vertical"
+                android:contentDescription="Ganti Nama">
+                <ImageView android:layout_width="24dp" android:layout_height="24dp" android:importantForAccessibility="no" android:src="@drawable/ic_rename" />
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Ganti Nama" android:textColor="#FFFFFF" android:textSize="11sp" />
             </LinearLayout>
-            <LinearLayout android:id="@+id/btnDeleteSelected" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
-                <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_delete" />
+            <LinearLayout android:id="@+id/btnDeleteSelected" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:orientation="vertical"
+                android:contentDescription="Hapus">
+                <ImageView android:layout_width="24dp" android:layout_height="24dp" android:importantForAccessibility="no" android:src="@drawable/ic_delete" />
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Hapus" android:textColor="#FFFFFF" android:textSize="11sp" />
             </LinearLayout>
-            <LinearLayout android:id="@+id/btnMoreSelected" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
-                <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_more" />
+            <LinearLayout android:id="@+id/btnMoreSelected" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:orientation="vertical"
+                android:contentDescription="Lainnya">
+                <ImageView android:layout_width="24dp" android:layout_height="24dp" android:importantForAccessibility="no" android:src="@drawable/ic_more" />
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Lainnya" android:textColor="#FFFFFF" android:textSize="11sp" />
             </LinearLayout>
         </LinearLayout>

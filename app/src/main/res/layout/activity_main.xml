@@ -30,6 +30,7 @@
 
             <LinearLayout
                 android:id="@+id/cardInternal"
+                android:contentDescription="Memori Internal"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_columnWeight="1"
@@ -37,13 +38,14 @@
                 android:gravity="center"
                 android:padding="8dp"
                 android:background="?attr/selectableItemBackground">
-                <ImageView android:layout_width="48dp" android:layout_height="48dp" android:src="@android:drawable/ic_menu_save" app:tint="#4CAF50"/>
+                <ImageView android:importantForAccessibility="no" android:layout_width="48dp" android:layout_height="48dp" android:src="@android:drawable/ic_menu_save" app:tint="#4CAF50"/>
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Memori Internal" android:textSize="12sp" android:textColor="#333333" android:layout_marginTop="4dp"/>
                 <TextView android:id="@+id/tvInternalSize" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0 GB / 0 GB" android:textSize="10sp" android:textColor="#777777"/>
             </LinearLayout>
 
             <LinearLayout
                 android:id="@+id/cardSdCard"
+                android:contentDescription="Kartu SD"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_columnWeight="1"
@@ -51,7 +53,7 @@
                 android:gravity="center"
                 android:padding="8dp"
                 android:background="?attr/selectableItemBackground">
-                <ImageView android:layout_width="48dp" android:layout_height="48dp" android:src="@android:drawable/ic_menu_save" app:tint="#2196F3"/>
+                <ImageView android:importantForAccessibility="no" android:layout_width="48dp" android:layout_height="48dp" android:src="@android:drawable/ic_menu_save" app:tint="#2196F3"/>
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Kartu SD" android:textSize="12sp" android:textColor="#333333" android:layout_marginTop="4dp"/>
                 <TextView android:id="@+id/tvSdSize" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0 GB / 0 GB" android:textSize="10sp" android:textColor="#777777"/>
             </LinearLayout>
@@ -75,7 +77,7 @@
             android:rowCount="2">
 
             <LinearLayout
-                android:id="@+id/cardImages"
+                android:id="@+id/cardImages" android:contentDescription="Gambar"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_columnWeight="1"
@@ -83,13 +85,13 @@
                 android:gravity="center"
                 android:padding="8dp"
                 android:background="?attr/selectableItemBackground">
-                <ImageView android:layout_width="40dp" android:layout_height="40dp" android:src="@android:drawable/ic_menu_gallery" app:tint="#9C27B0"/>
+                <ImageView android:importantForAccessibility="no" android:layout_width="40dp" android:layout_height="40dp" android:src="@android:drawable/ic_menu_gallery" app:tint="#9C27B0"/>
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Gambar" android:textSize="12sp" android:textColor="#333333" android:layout_marginTop="4dp"/>
                 <TextView android:id="@+id/tvImageStats" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0 MB (0)" android:textSize="10sp" android:textColor="#777777"/>
             </LinearLayout>
 
             <LinearLayout
-                android:id="@+id/cardAudio"
+                android:id="@+id/cardAudio" android:contentDescription="Audio"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_columnWeight="1"
@@ -97,13 +99,13 @@
                 android:gravity="center"
                 android:padding="8dp"
                 android:background="?attr/selectableItemBackground">
-                <ImageView android:layout_width="40dp" android:layout_height="40dp" android:src="@android:drawable/ic_lock_silent_mode_off" app:tint="#4CAF50"/>
+                <ImageView android:importantForAccessibility="no" android:layout_width="40dp" android:layout_height="40dp" android:src="@android:drawable/ic_lock_silent_mode_off" app:tint="#4CAF50"/>
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Audio" android:textSize="12sp" android:textColor="#333333" android:layout_marginTop="4dp"/>
                 <TextView android:id="@+id/tvAudioStats" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0 MB (0)" android:textSize="10sp" android:textColor="#777777"/>
             </LinearLayout>
 
             <LinearLayout
-                android:id="@+id/cardVideos"
+                android:id="@+id/cardVideos" android:contentDescription="Video"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_columnWeight="1"
@@ -111,13 +113,13 @@
                 android:gravity="center"
                 android:padding="8dp"
                 android:background="?attr/selectableItemBackground">
-                <ImageView android:layout_width="40dp" android:layout_height="40dp" android:src="@android:drawable/ic_media_play" app:tint="#F44336"/>
+                <ImageView android:importantForAccessibility="no" android:layout_width="40dp" android:layout_height="40dp" android:src="@android:drawable/ic_media_play" app:tint="#F44336"/>
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Video" android:textSize="12sp" android:textColor="#333333" android:layout_marginTop="4dp"/>
                 <TextView android:id="@+id/tvVideoStats" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0 MB (0)" android:textSize="10sp" android:textColor="#777777"/>
             </LinearLayout>
 
             <LinearLayout
-                android:id="@+id/cardDocuments"
+                android:id="@+id/cardDocuments" android:contentDescription="Dokumen"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_columnWeight="1"
@@ -125,13 +127,13 @@
                 android:gravity="center"
                 android:padding="8dp"
                 android:background="?attr/selectableItemBackground">
-                <ImageView android:layout_width="40dp" android:layout_height="40dp" android:src="@android:drawable/ic_menu_agenda" app:tint="#FF9800"/>
+                <ImageView android:importantForAccessibility="no" android:layout_width="40dp" android:layout_height="40dp" android:src="@android:drawable/ic_menu_agenda" app:tint="#FF9800"/>
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Dokumen" android:textSize="12sp" android:textColor="#333333" android:layout_marginTop="4dp"/>
                 <TextView android:id="@+id/tvDocStats" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0 MB (0)" android:textSize="10sp" android:textColor="#777777"/>
             </LinearLayout>
 
             <LinearLayout
-                android:id="@+id/cardDownloads"
+                android:id="@+id/cardDownloads" android:contentDescription="Download"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_columnWeight="1"
@@ -139,13 +141,13 @@
                 android:gravity="center"
                 android:padding="8dp"
                 android:background="?attr/selectableItemBackground">
-                <ImageView android:layout_width="40dp" android:layout_height="40dp" android:src="@android:drawable/ic_menu_directions" app:tint="#00BCD4"/>
+                <ImageView android:importantForAccessibility="no" android:layout_width="40dp" android:layout_height="40dp" android:src="@android:drawable/ic_menu_directions" app:tint="#00BCD4"/>
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Download" android:textSize="12sp" android:textColor="#333333" android:layout_marginTop="4dp"/>
                 <TextView android:id="@+id/tvDownloadStats" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0 MB (0)" android:textSize="10sp" android:textColor="#777777"/>
             </LinearLayout>
 
             <LinearLayout
-                android:id="@+id/cardApps"
+                android:id="@+id/cardApps" android:contentDescription="Aplikasi"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_columnWeight="1"
@@ -153,7 +155,7 @@
                 android:gravity="center"
                 android:padding="8dp"
                 android:background="?attr/selectableItemBackground">
-                <ImageView android:layout_width="40dp" android:layout_height="40dp" android:src="@android:drawable/ic_menu_manage" app:tint="#4CAF50"/>
+                <ImageView android:importantForAccessibility="no" android:layout_width="40dp" android:layout_height="40dp" android:src="@android:drawable/ic_menu_manage" app:tint="#4CAF50"/>
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Aplikasi" android:textSize="12sp" android:textColor="#333333" android:layout_marginTop="4dp"/>
                 <TextView android:id="@+id/tvAppStats" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0 MB (0)" android:textSize="10sp" android:textColor="#777777"/>
             </LinearLayout>
@@ -177,54 +179,54 @@
             android:columnCount="3"
             android:rowCount="4">
 
-            <LinearLayout android:id="@+id/cardProjects" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:orientation="vertical" android:gravity="center" android:padding="8dp" android:background="?attr/selectableItemBackground">
-                <ImageView android:layout_width="40dp" android:layout_height="40dp" android:src="@android:drawable/ic_menu_myplaces" app:tint="#2196F3"/>
+            <LinearLayout android:id="@+id/cardProjects" android:contentDescription="Proyek" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:orientation="vertical" android:gravity="center" android:padding="8dp" android:background="?attr/selectableItemBackground">
+                <ImageView android:importantForAccessibility="no" android:layout_width="40dp" android:layout_height="40dp" android:src="@android:drawable/ic_menu_myplaces" app:tint="#2196F3"/>
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Proyek" android:textSize="12sp" android:textColor="#333333" android:layout_marginTop="4dp"/>
             </LinearLayout>
 
-            <LinearLayout android:id="@+id/cardFavorites" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:orientation="vertical" android:gravity="center" android:padding="8dp" android:background="?attr/selectableItemBackground">
-                <ImageView android:layout_width="40dp" android:layout_height="40dp" android:src="@android:drawable/btn_star" app:tint="#FFC107"/>
+            <LinearLayout android:id="@+id/cardFavorites" android:contentDescription="Favorit" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:orientation="vertical" android:gravity="center" android:padding="8dp" android:background="?attr/selectableItemBackground">
+                <ImageView android:importantForAccessibility="no" android:layout_width="40dp" android:layout_height="40dp" android:src="@android:drawable/btn_star" app:tint="#FFC107"/>
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Favorit" android:textSize="12sp" android:textColor="#333333" android:layout_marginTop="4dp"/>
             </LinearLayout>
 
-            <LinearLayout android:id="@+id/cardTrash" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:orientation="vertical" android:gravity="center" android:padding="8dp" android:background="?attr/selectableItemBackground">
-                <ImageView android:layout_width="40dp" android:layout_height="40dp" android:src="@android:drawable/ic_menu_delete" app:tint="#F44336"/>
+            <LinearLayout android:id="@+id/cardTrash" android:contentDescription="Sampah" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:orientation="vertical" android:gravity="center" android:padding="8dp" android:background="?attr/selectableItemBackground">
+                <ImageView android:importantForAccessibility="no" android:layout_width="40dp" android:layout_height="40dp" android:src="@android:drawable/ic_menu_delete" app:tint="#F44336"/>
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Sampah" android:textSize="12sp" android:textColor="#333333" android:layout_marginTop="4dp"/>
             </LinearLayout>
 
-            <LinearLayout android:id="@+id/cardSettings" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:orientation="vertical" android:gravity="center" android:padding="8dp" android:background="?attr/selectableItemBackground">
-                <ImageView android:layout_width="40dp" android:layout_height="40dp" android:src="@android:drawable/ic_menu_preferences" app:tint="#607D8B"/>
+            <LinearLayout android:id="@+id/cardSettings" android:contentDescription="Pengaturan" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:orientation="vertical" android:gravity="center" android:padding="8dp" android:background="?attr/selectableItemBackground">
+                <ImageView android:importantForAccessibility="no" android:layout_width="40dp" android:layout_height="40dp" android:src="@android:drawable/ic_menu_preferences" app:tint="#607D8B"/>
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Pengaturan" android:textSize="12sp" android:textColor="#333333" android:layout_marginTop="4dp"/>
             </LinearLayout>
 
-            <LinearLayout android:id="@+id/cardCloud" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:orientation="vertical" android:gravity="center" android:padding="8dp" android:background="?attr/selectableItemBackground">
-                <ImageView android:layout_width="40dp" android:layout_height="40dp" android:src="@android:drawable/ic_menu_compass" app:tint="#03A9F4"/>
+            <LinearLayout android:id="@+id/cardCloud" android:contentDescription="Cloud" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:orientation="vertical" android:gravity="center" android:padding="8dp" android:background="?attr/selectableItemBackground">
+                <ImageView android:importantForAccessibility="no" android:layout_width="40dp" android:layout_height="40dp" android:src="@android:drawable/ic_menu_compass" app:tint="#03A9F4"/>
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Cloud" android:textSize="12sp" android:textColor="#333333" android:layout_marginTop="4dp"/>
             </LinearLayout>
 
-            <LinearLayout android:id="@+id/cardGithub" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:orientation="vertical" android:gravity="center" android:padding="8dp" android:background="?attr/selectableItemBackground">
-                <ImageView android:layout_width="40dp" android:layout_height="40dp" android:src="@android:drawable/ic_menu_edit" app:tint="#333333"/>
+            <LinearLayout android:id="@+id/cardGithub" android:contentDescription="PLA Buat APK" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:orientation="vertical" android:gravity="center" android:padding="8dp" android:background="?attr/selectableItemBackground">
+                <ImageView android:importantForAccessibility="no" android:layout_width="40dp" android:layout_height="40dp" android:src="@android:drawable/ic_menu_edit" app:tint="#333333"/>
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="PLA Buat APK" android:textSize="12sp" android:textColor="#333333" android:layout_marginTop="4dp"/>
             </LinearLayout>
 
-            <LinearLayout android:id="@+id/cardEditImage" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:orientation="vertical" android:gravity="center" android:padding="8dp" android:background="?attr/selectableItemBackground">
-                <ImageView android:layout_width="40dp" android:layout_height="40dp" android:src="@android:drawable/ic_menu_crop" app:tint="#9C27B0"/>
+            <LinearLayout android:id="@+id/cardEditImage" android:contentDescription="PLA Edit Foto" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:orientation="vertical" android:gravity="center" android:padding="8dp" android:background="?attr/selectableItemBackground">
+                <ImageView android:importantForAccessibility="no" android:layout_width="40dp" android:layout_height="40dp" android:src="@android:drawable/ic_menu_crop" app:tint="#9C27B0"/>
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="PLA Edit Foto" android:textSize="12sp" android:textColor="#333333" android:layout_marginTop="4dp"/>
             </LinearLayout>
 
-            <LinearLayout android:id="@+id/cardEditAudio" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:orientation="vertical" android:gravity="center" android:padding="8dp" android:background="?attr/selectableItemBackground">
-                <ImageView android:layout_width="40dp" android:layout_height="40dp" android:src="@android:drawable/ic_btn_speak_now" app:tint="#4CAF50"/>
+            <LinearLayout android:id="@+id/cardEditAudio" android:contentDescription="PLA Edit Audio" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:orientation="vertical" android:gravity="center" android:padding="8dp" android:background="?attr/selectableItemBackground">
+                <ImageView android:importantForAccessibility="no" android:layout_width="40dp" android:layout_height="40dp" android:src="@android:drawable/ic_btn_speak_now" app:tint="#4CAF50"/>
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="PLA Edit Audio" android:textSize="12sp" android:textColor="#333333" android:layout_marginTop="4dp"/>
             </LinearLayout>
 
-            <LinearLayout android:id="@+id/cardEditVideo" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:orientation="vertical" android:gravity="center" android:padding="8dp" android:background="?attr/selectableItemBackground">
-                <ImageView android:layout_width="40dp" android:layout_height="40dp" android:src="@android:drawable/ic_media_play" app:tint="#F44336"/>
+            <LinearLayout android:id="@+id/cardEditVideo" android:contentDescription="PLA Edit Video" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:orientation="vertical" android:gravity="center" android:padding="8dp" android:background="?attr/selectableItemBackground">
+                <ImageView android:importantForAccessibility="no" android:layout_width="40dp" android:layout_height="40dp" android:src="@android:drawable/ic_media_play" app:tint="#F44336"/>
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="PLA Edit Video" android:textSize="12sp" android:textColor="#333333" android:layout_marginTop="4dp"/>
             </LinearLayout>
 
             <!-- TOMBOL BARU: EQUALIZER 32 BAND -->
-            <LinearLayout android:id="@+id/cardGlobalEq" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:orientation="vertical" android:gravity="center" android:padding="8dp" android:background="?attr/selectableItemBackground">
-                <ImageView android:layout_width="40dp" android:layout_height="40dp" android:src="@android:drawable/ic_lock_silent_mode_off" app:tint="#E91E63"/>
+            <LinearLayout android:id="@+id/cardGlobalEq" android:contentDescription="Equalizer 32 Band" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:orientation="vertical" android:gravity="center" android:padding="8dp" android:background="?attr/selectableItemBackground">
+                <ImageView android:importantForAccessibility="no" android:layout_width="40dp" android:layout_height="40dp" android:src="@android:drawable/ic_lock_silent_mode_off" app:tint="#E91E63"/>
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Equalizer 32 Band" android:textSize="12sp" android:textColor="#333333" android:layout_marginTop="4dp"/>
             </LinearLayout>
 
