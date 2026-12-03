@@ -34,6 +34,65 @@ class MainActivity : AppCompatActivity() {
         uri?.let { handleSelectedFile(it, AudioEditorActivity::class.java) }
     }
 
+    // ===== IZIN PENYIMPANAN SAAT PERTAMA DIBUKA (ronde uji HP) =====
+    // Dulu izin baru diminta saat pengguna mengetuk Memori Telepon/Kartu
+    // SD (di FileManagerActivity). Sekarang diminta di Beranda pada
+    // peluncuran pertama, dengan penjelasan dulu; mengetuk kartu memori
+    // sesudahnya tidak lagi memicu permintaan izin.
+    private val mediaPermLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        maybeRequestAllFilesAccess()
+    }
+    private val allFilesPermLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { }
+
+    private fun storageAccessComplete(): Boolean {
+        val allFiles = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R)
+            Environment.isExternalStorageManager()
+        else checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        val media = if (android.os.Build.VERSION.SDK_INT >= 33) listOf(
+            android.Manifest.permission.READ_MEDIA_IMAGES,
+            android.Manifest.permission.READ_MEDIA_AUDIO,
+            android.Manifest.permission.READ_MEDIA_VIDEO
+        ).all { checkSelfPermission(it) == android.content.pm.PackageManager.PERMISSION_GRANTED } else true
+        return allFiles && media
+    }
+
+    private fun requestStorageAccessOnFirstLaunch() {
+        if (storageAccessComplete()) return
+        if (prefs.storagePermRequested) return
+        prefs.storagePermRequested = true
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Izin Penyimpanan")
+            .setMessage("PLA Manajer perlu izin membaca memori telepon dan kartu SD agar bisa menampilkan berkas, gambar, audio, video, dokumen, dan unduhanmu. Izin ini diminta sekali di awal, supaya nanti membuka Memori Telepon atau Kartu SD langsung jalan tanpa ditanya lagi.")
+            .setPositiveButton("Izinkan") { _, _ -> doRequestStorageAccess() }
+            .setNegativeButton("Nanti Saja", null)
+            .show()
+    }
+
+    private fun doRequestStorageAccess() {
+        when {
+            android.os.Build.VERSION.SDK_INT >= 33 -> mediaPermLauncher.launch(arrayOf(
+                android.Manifest.permission.READ_MEDIA_IMAGES,
+                android.Manifest.permission.READ_MEDIA_AUDIO,
+                android.Manifest.permission.READ_MEDIA_VIDEO
+            ))
+            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R -> maybeRequestAllFilesAccess()
+            else -> mediaPermLauncher.launch(arrayOf(
+                android.Manifest.permission.READ_EXTERNAL_STORAGE,
+                android.Manifest.permission.WRITE_EXTERNAL_STORAGE
+            ))
+        }
+    }
+
+    private fun maybeRequestAllFilesAccess() {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
+            try {
+                allFilesPermLauncher.launch(Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply { data = Uri.parse("package:$packageName") })
+            } catch (_: Exception) {
+                try { allFilesPermLauncher.launch(Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) } catch (_: Exception) {}
+            }
+        }
+    }
+
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
         b = ActivityMainBinding.inflate(layoutInflater)
@@ -83,6 +142,7 @@ class MainActivity : AppCompatActivity() {
 
         refreshStorageInfo()
         loadCategoryStats()
+        requestStorageAccessOnFirstLaunch()
     }
 
     override fun onResume() {
@@ -113,8 +173,17 @@ class MainActivity : AppCompatActivity() {
         b.cardSdCard.contentDescription = "Kartu SD, ${b.tvSdSize.text}"
     }
 
+    private var statsJob: kotlinx.coroutines.Job? = null
+
     private fun loadCategoryStats() {
-        lifecycleScope.launch(Dispatchers.IO) {
+        // Serialkan hitung ulang: pekerjaan sebelumnya DIBATALKAN dulu.
+        // Sebelumnya onCreate dan onResume sama-sama meluncurkan hitungan
+        // tanpa pembatalan, jadi hasil lama bisa selesai belakangan dan
+        // menimpa angka terbaru di layar (angka terasa "tidak berubah"
+        // setelah saklar tersembunyi diganti). Preferensi saklar dibaca
+        // di dalam MediaScannerHelper pada saat hitungan berjalan.
+        statsJob?.cancel()
+        statsJob = lifecycleScope.launch(Dispatchers.IO) {
             // Metode per koleksi MediaStore (seperti File Manager+):
             // IMAGE/AUDIO/VIDEO dari koleksinya masing-masing, DOC/DOWNLOAD
             // dari lintasan Files — jumlah & ukuran tiap kategori konsisten.

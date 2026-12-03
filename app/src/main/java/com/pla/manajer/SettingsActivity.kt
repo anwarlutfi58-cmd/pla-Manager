@@ -14,6 +14,13 @@ import com.pla.manajer.util.Prefs
 class SettingsActivity : AppCompatActivity() {
     private lateinit var b: ActivitySettingsBinding
 
+    /** Label saklar tersembunyi selalu menegaskan keadaan saat ini. */
+    private fun updateHiddenSwitchLabel(show: Boolean) {
+        b.swShowHidden.contentDescription =
+            if (show) "Tampilkan berkas tersembunyi, aktif. Berkas yang namanya diawali titik sedang ditampilkan dan ikut terhitung."
+            else "Tampilkan berkas tersembunyi, nonaktif. Berkas yang namanya diawali titik sedang disembunyikan dan tidak terhitung."
+    }
+
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
         b = ActivitySettingsBinding.inflate(layoutInflater)
@@ -50,7 +57,17 @@ class SettingsActivity : AppCompatActivity() {
         b.swShowGithubBuilder.setOnCheckedChangeListener { _, isChecked -> prefs.showGithubBuilder = isChecked }
 
         b.swShowHidden.isChecked = prefs.showHiddenFiles
-        b.swShowHidden.setOnCheckedChangeListener { _, isChecked -> prefs.showHiddenFiles = isChecked }
+        updateHiddenSwitchLabel(prefs.showHiddenFiles)
+        b.swShowHidden.setOnCheckedChangeListener { _, isChecked ->
+            prefs.showHiddenFiles = isChecked
+            updateHiddenSwitchLabel(isChecked)
+            // Pengumuman tegas dua arah: pengguna kemarin mengira saklar
+            // ini saklar "sembunyikan", padahal NYALA artinya MENAMPILKAN.
+            Toast.makeText(this,
+                if (isChecked) "Berkas tersembunyi AKTIF: berkas titik sekarang DITAMPILKAN dan IKUT TERHITUNG di Beranda dan kategori."
+                else "Berkas tersembunyi NONAKTIF: berkas titik sekarang DISEMBUNYIKAN dan TIDAK terhitung di Beranda dan kategori.",
+                Toast.LENGTH_LONG).show()
+        }
 
         b.switchDateTime.isChecked = prefs.showDateTime
         b.switchDateTime.setOnCheckedChangeListener { _, isChecked -> prefs.showDateTime = isChecked }

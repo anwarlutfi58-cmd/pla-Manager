@@ -129,7 +129,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:text="Jika nonaktif, berkas dan folder tersembunyi yang namanya diawali titik tidak tampil dan tidak ikut terhitung di Beranda, Gambar, Audio, Video, Dokumen, dan Unduhan."
+                android:text="NYALA = berkas titik DITAMPILKAN dan IKUT TERHITUNG di Beranda, Gambar, Audio, Video, Dokumen, dan Unduhan. MATI = berkas titik DISEMBUNYIKAN dan TIDAK terhitung di tempat-tempat itu. Berkas di dalam folder Android/data dan folder bertanda .nomedia memang tidak pernah diindeks Android, jadi tidak terpengaruh saklar ini."
                 android:textColor="?android:attr/textColorSecondary"
                 android:textSize="12sp" />
 
