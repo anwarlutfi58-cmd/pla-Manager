@@ -107,6 +107,7 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
             )
         }
         b.btnProcess.setOnClickListener { processAudio() }
+        b.btnAudioExtras.setOnClickListener { showAudioExtras() }
         b.btnMeasureLoudness.setOnClickListener { measureLoudness() }
     }
 
@@ -178,6 +179,152 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
                 withContext(Dispatchers.Main) { b.tvLoudnessResult.text = "Loudness: $i LUFS\nLRA: $lra LU\nTrue Peak: $peak dBFS" }
             } catch (e: Exception) { withContext(Dispatchers.Main) { b.tvLoudnessResult.text = "Gagal mengukur: ${e.message}" } }
         }
+    }
+
+    // ===== ALAT TAMBAHAN (saran Lutfi): Gabung, Penanda Waktu, Nada Dering =====
+    private val mergePicker = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.size >= 2) showMergeModeDialog(uris)
+        else if (uris.isNotEmpty()) Toast.makeText(this, "Pilih minimal 2 berkas audio untuk digabung.", Toast.LENGTH_LONG).show()
+    }
+
+    private fun showAudioExtras() {
+        val options = arrayOf(
+            "Gabung Berkas Audio (jeda hening / pudar silang)",
+            "Penanda Titik Waktu",
+            "Jadikan Nada Dering (dengan semua efek aktif)"
+        )
+        AlertDialog.Builder(this).setTitle("Alat Tambahan Audio").setItems(options) { _, which ->
+            when (which) {
+                0 -> mergePicker.launch(arrayOf("audio/*"))
+                1 -> showMarkersDialog()
+                2 -> makeRingtone()
+            }
+        }.show()
+    }
+
+    private fun showMergeModeDialog(uris: List<android.net.Uri>) {
+        val modes = arrayOf("Jeda hening 2 detik antar berkas", "Pudar silang (crossfade) 2 detik")
+        AlertDialog.Builder(this).setTitle("Cara Menggabung").setItems(modes) { _, which ->
+            runMerge(uris, crossfade = which == 1)
+        }.show()
+    }
+
+    private fun runMerge(uris: List<android.net.Uri>, crossfade: Boolean) {
+        Toast.makeText(this, "Menggabungkan ${uris.size} berkas...", Toast.LENGTH_LONG).show()
+        notif.showEdit("Menggabungkan Audio", "Sedang menggabung ${uris.size} berkas...")
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                val inputs = uris.mapIndexed { i, uri ->
+                    val f = File(cacheDir, "gabung_$i.${contentResolver.getType(uri)?.substringAfter('/') ?: "mp3"}")
+                    contentResolver.openInputStream(uri)?.use { inp -> f.outputStream().use { out -> inp.copyTo(out) } }
+                    f
+                }
+                val outDir = File(android.os.Environment.getExternalStorageDirectory(), "PlaProjects/Gabung_Audio").apply { mkdirs() }
+                val outFile = File(outDir, "GABUNG_${System.currentTimeMillis()}.mp3")
+                val cmd = StringBuilder()
+                inputs.forEach { cmd.append("-i \"${it.absolutePath}\" ") }
+                val graph = StringBuilder()
+                if (crossfade) {
+                    var last = "[0:a]"
+                    for (i in 1 until inputs.size) {
+                        val lbl = if (i == inputs.size - 1) "[aout]" else "[x$i]"
+                        graph.append("${last}[$i:a]acrossfade=d=2:c1=tri:c2=tri$lbl;")
+                        last = lbl
+                    }
+                    graph.setLength(graph.length - 1)
+                    cmd.append("-filter_complex \"$graph\" -map \"[aout]\" ")
+                } else {
+                    for (i in inputs.indices) {
+                        if (i < inputs.size - 1) graph.append("[$i:a]apad=pad_dur=2[p$i];") else graph.append("[$i:a]anull[p$i];")
+                    }
+                    graph.append(inputs.indices.joinToString("") { "[p$it]" })
+                    graph.append("concat=n=${inputs.size}:v=0:a=1[aout]")
+                    cmd.append("-filter_complex \"$graph\" -map \"[aout]\" ")
+                }
+                cmd.append("-c:a libmp3lame -b:a 192k \"${outFile.absolutePath}\"")
+                val session = com.arthenica.ffmpegkit.FFmpegKit.execute(cmd.toString())
+                val ok = session.returnCode.isSuccess
+                withContext(Dispatchers.Main) {
+                    notif.hideEdit()
+                    if (ok) {
+                        notif.showFile("Penggabungan selesai", outFile.name, 0)
+                        Toast.makeText(this@AudioEditorActivity, "Berhasil digabung: PlaProjects/Gabung_Audio/${outFile.name}", Toast.LENGTH_LONG).show()
+                    } else Toast.makeText(this@AudioEditorActivity, "Gagal menggabungkan audio.", Toast.LENGTH_LONG).show()
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { notif.hideEdit(); Toast.makeText(this@AudioEditorActivity, "Gagal: ${e.message}", Toast.LENGTH_LONG).show() }
+            }
+        }
+    }
+
+    private fun marksKey() = "marks_" + inputFile.absolutePath.hashCode()
+    private fun loadMarks(): MutableList<Int> {
+        val raw = getSharedPreferences("audio_marks", MODE_PRIVATE).getString(marksKey(), "") ?: ""
+        return raw.split(",").mapNotNull { it.trim().toIntOrNull() }.toMutableList()
+    }
+    private fun saveMarks(marks: List<Int>) {
+        getSharedPreferences("audio_marks", MODE_PRIVATE).edit().putString(marksKey(), marks.joinToString(",")).apply()
+    }
+    private fun fmtMs(ms: Int): String = String.format("%02d:%02d", ms / 60000, (ms % 60000) / 1000)
+
+    private fun showMarkersDialog() {
+        val marks = loadMarks()
+        val options = arrayOf(
+            "Tandai posisi pratinjau sekarang (${fmtMs(previewMgr.currentPositionMs())})",
+            "Lihat semua penanda (${marks.size})",
+            "Simpan penanda ke berkas teks",
+            "Hapus semua penanda"
+        )
+        AlertDialog.Builder(this).setTitle("Penanda Titik Waktu — ${inputFile.name}").setItems(options) { _, which ->
+            when (which) {
+                0 -> { val m = loadMarks(); m.add(previewMgr.currentPositionMs()); m.sort(); saveMarks(m); Toast.makeText(this, "Penanda ditambahkan di ${fmtMs(m.last())}. Total ${m.size}.", Toast.LENGTH_SHORT).show() }
+                1 -> {
+                    val list = loadMarks()
+                    AlertDialog.Builder(this).setTitle("Penanda Waktu")
+                        .setMessage(if (list.isEmpty()) "Belum ada penanda. Putar pratinjau lalu tandai posisinya." else list.mapIndexed { i, ms -> "${i + 1}. ${fmtMs(ms)}" }.joinToString("\n"))
+                        .setPositiveButton("Tutup", null).show()
+                }
+                2 -> {
+                    val list = loadMarks()
+                    val out = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "penanda_${inputFile.nameWithoutExtension}.txt")
+                    out.writeText("Penanda waktu untuk ${inputFile.name}\n" + list.joinToString("\n") { fmtMs(it) })
+                    Toast.makeText(this, "Penanda disimpan: ${out.absolutePath}", Toast.LENGTH_LONG).show()
+                }
+                3 -> { saveMarks(emptyList()); Toast.makeText(this, "Semua penanda dihapus.", Toast.LENGTH_SHORT).show() }
+            }
+        }.show()
+    }
+
+    private fun makeRingtone() {
+        previewMgr.release()
+        val dir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_RINGTONES).apply { mkdirs() }
+        val outFile = File(dir, "PLA_Nada_${System.currentTimeMillis()}.mp3")
+        Toast.makeText(this, "Membuat nada dering...", Toast.LENGTH_LONG).show()
+        AudioProcessHelper.renderAudio(
+            context = this, inputFile = inputFile, outputFile = outFile,
+            simpleFilters = getFilters(), hasMb = needMultiband(), mbIntensity = b.seekMbIntensity.progress,
+            isTrim = b.cbTabTrim.isChecked, startTime = startTime, endTime = endTime,
+            format = "mp3", bitDepth = "16-bit", qualityPercent = b.seekQuality.progress.coerceIn(10, 100),
+            bitrate = "192k", sampleRate = "44100", removeMeta = false,
+            onSuccess = { file ->
+                runOnUiThread {
+                    android.media.MediaScannerConnection.scanFile(this, arrayOf(file.absolutePath), arrayOf("audio/mpeg")) { _, uri ->
+                        runOnUiThread {
+                            try {
+                                if (uri != null && android.provider.Settings.System.canWrite(this)) {
+                                    android.media.RingtoneManager.setActualDefaultRingtoneUri(this, android.media.RingtoneManager.TYPE_RINGTONE, uri)
+                                    Toast.makeText(this, "Nada dering dibuat dan DIPASANG sebagai nada dering utama.", Toast.LENGTH_LONG).show()
+                                } else {
+                                    Toast.makeText(this, "Nada dering dibuat di folder Ringtones. Untuk memasang, izinkan ubah pengaturan sistem.", Toast.LENGTH_LONG).show()
+                                    try { startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS, android.net.Uri.parse("package:$packageName"))) } catch (e: Exception) {}
+                                }
+                            } catch (e: Exception) { Toast.makeText(this, "Nada dering dibuat di folder Ringtones: ${file.name}", Toast.LENGTH_LONG).show() }
+                        }
+                    }
+                }
+            },
+            onError = { err -> runOnUiThread { Toast.makeText(this, "Gagal membuat nada dering: $err", Toast.LENGTH_LONG).show() } }
+        )
     }
 
     private fun processAudio() {

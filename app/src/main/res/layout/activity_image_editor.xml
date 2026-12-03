@@ -119,6 +119,7 @@
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="8dp">
             <com.google.android.material.button.MaterialButton android:id="@+id/btnApplyEffects" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="Terapkan Efek" app:backgroundTint="#2196F3" android:layout_marginEnd="8dp"/>
             <com.google.android.material.button.MaterialButton android:id="@+id/btnSaveImage" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="Simpan Gambar" app:backgroundTint="#4CAF50" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/btnImageExtras" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="Kolase, Massal, Dokumen" android:contentDescription="Alat foto tambahan: kolase foto, kompres dan ubah format massal, perjelas dokumen" />
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>

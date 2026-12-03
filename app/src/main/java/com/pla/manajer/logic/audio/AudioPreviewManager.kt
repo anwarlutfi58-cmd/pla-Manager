@@ -71,6 +71,9 @@ class AudioPreviewManager(
         }, {}, {})
     }
     
+    fun currentPositionMs(): Int = try { player?.currentPosition ?: 0 } catch (e: Exception) { 0 }
+    fun durationMs(): Int = try { player?.duration ?: 0 } catch (e: Exception) { 0 }
+
     fun release() { player?.release(); player = null; previewFile?.delete(); previewFile = null; isPlaying = false; isPreparing = false }
     fun invalidatePreview() { previewFile?.delete(); previewFile = null }
 }

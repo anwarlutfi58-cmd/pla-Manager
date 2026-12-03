@@ -192,6 +192,17 @@ object AudioFilterBuilder {
 
         if (b.cbNoiseReduction.isChecked) filters.add("afftdn=nf=-20")
         if (b.cbHighPass.isChecked) filters.add("highpass=f=80")
+        // Penghapus Hening Otomatis: SUDAH ADA di UI sejak lama tetapi
+        // sebelumnya tidak pernah dibaca di sini (mati). Kini terhubung.
+        if (b.cbSilenceRemove.isChecked) filters.add("silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.5:stop_periods=1:stop_threshold=-50dB:stop_silence=0.5")
+        if (b.cbDeClick.isChecked) filters.add("adeclick")
+        // Alat BARU: Pengurang Dengung & Desis — takik listrik 50/100 Hz
+        // (dengung) + penekan desis spektral.
+        if (b.cbHumRemover.isChecked) {
+            filters.add("bandreject=f=50:width_type=h:width=10")
+            filters.add("bandreject=f=100:width_type=h:width=10")
+            filters.add("afftdn=nf=-25")
+        }
 
         if (customEffectFilter.isNotEmpty()) filters.add(customEffectFilter)
         return filters

@@ -322,6 +322,7 @@
                 <CheckBox android:id="@+id/cbHighPass" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="High Pass Filter (Hilangkan Gemuruh)" android:textColor="#FFFFFF"/>
                 <CheckBox android:id="@+id/cbDeClick" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="De-click (Hilangkan Bunyi Klik)" android:textColor="#FFFFFF"/>
                 <CheckBox android:id="@+id/cbSilenceRemove" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Silence Remover (Otomatis Hapus Hening)" android:textColor="#FFFFFF"/>
+                <CheckBox android:id="@+id/cbHumRemover" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Pengurang Dengung &amp; Desis (alat baru)" android:textColor="#FFFFFF"/>
             </LinearLayout>
         </ScrollView>
 
@@ -332,6 +333,7 @@
             android:visibility="gone" />
     </FrameLayout>
 
+    <Button android:id="@+id/btnAudioExtras" android:layout_width="match_parent" android:layout_height="56dp" android:layout_marginHorizontal="16dp" android:text="Alat Tambahan: Gabung, Penanda Waktu, Nada Dering" android:contentDescription="Alat tambahan audio: gabung berkas, penanda titik waktu, pembuat nada dering"/>
     <!-- FOOTER -->
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="16dp">
         <com.google.android.material.button.MaterialButton

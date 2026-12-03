@@ -135,6 +135,10 @@ class VideoEditorActivity : AppCompatActivity() {
         }
 
         b.btnPickAudio.setOnClickListener { pickAudioLauncher.launch("audio/*") }
+        b.toolExtractAudio.setOnClickListener { extractAudioOnly() }
+        b.toolGrabFrame.setOnClickListener { grabFrame() }
+        b.toolCompress.setOnClickListener { compressVideo() }
+        b.toolRotateVideo.setOnClickListener { rotateVideo90() }
 
         // Susun ulang tombol agar rapi: ekspor paling bawah & menonjol
         val parent = b.btnExport.parent as? LinearLayout
@@ -535,6 +539,61 @@ class VideoEditorActivity : AppCompatActivity() {
             if (cursor.moveToFirst()) name = cursor.getString(nameIndex)
         }
         return name
+    }
+
+    // ===== ALAT BARU (saran Lutfi): ekstrak audio, ambil gambar, kompres, putar video =====
+    private fun ensureInputVideoFile(): File? {
+        if (videoUri == null) { Toast.makeText(this, "Pilih video dulu.", Toast.LENGTH_SHORT).show(); return null }
+        val tempVideo = File(cacheDir, "input_video_tools.mp4")
+        return try {
+            contentResolver.openInputStream(videoUri!!)?.use { input -> FileOutputStream(tempVideo).use { out -> input.copyTo(out) } }
+            tempVideo
+        } catch (e: Exception) { null }
+    }
+
+    private fun runVideoTool(cmd: String, doneMsg: String) {
+        Toast.makeText(this, "Memproses... mohon tunggu.", Toast.LENGTH_LONG).show()
+        notif.showEdit("Memproses Video", doneMsg)
+        FFmpegKit.executeAsync(cmd, { session ->
+            runOnUiThread {
+                notif.hideEdit()
+                if (session.returnCode.isSuccess) Toast.makeText(this, doneMsg, Toast.LENGTH_LONG).show()
+                else Toast.makeText(this, "Gagal memproses video.", Toast.LENGTH_LONG).show()
+            }
+        }, null, com.arthenica.ffmpegkit.LogLevel.AV_LOG_ERROR)
+    }
+
+    private fun extractAudioOnly() {
+        val input = ensureInputVideoFile() ?: return
+        val outDir = File(Environment.getExternalStorageDirectory(), "PlaProjects/Ambil_Suara").apply { mkdirs() }
+        val out = File(outDir, "SUARA_${System.currentTimeMillis()}.mp3")
+        runVideoTool("-y -i \"${input.absolutePath}\" -vn -c:a libmp3lame -b:a 192k \"${out.absolutePath}\"", "Suara saja tersimpan: PlaProjects/Ambil_Suara/${out.name}")
+    }
+
+    private fun grabFrame() {
+        val input = ensureInputVideoFile() ?: return
+        val et = android.widget.EditText(this).apply { hint = "Detik ke-berapa? (mis. 3)"; inputType = android.text.InputType.TYPE_CLASS_NUMBER; setText("1") }
+        androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Ambil Gambar dari Video").setView(et)
+            .setPositiveButton("Ambil") { _, _ ->
+                val sec = et.text.toString().toIntOrNull() ?: 1
+                val outDir = File(Environment.getExternalStorageDirectory(), "PlaProjects/Ambil_Gambar").apply { mkdirs() }
+                val out = File(outDir, "GAMBAR_${System.currentTimeMillis()}.jpg")
+                runVideoTool("-y -ss $sec -i \"${input.absolutePath}\" -frames:v 1 -q:v 2 \"${out.absolutePath}\"", "Gambar tersimpan: PlaProjects/Ambil_Gambar/${out.name}")
+            }.setNegativeButton("Batal", null).show()
+    }
+
+    private fun compressVideo() {
+        val input = ensureInputVideoFile() ?: return
+        val outDir = File(Environment.getExternalStorageDirectory(), "PlaProjects/Kompres_Video").apply { mkdirs() }
+        val out = File(outDir, "KOMPRES_${System.currentTimeMillis()}.mp4")
+        runVideoTool("-y -i \"${input.absolutePath}\" -vf scale=-2:480 -c:v libx264 -crf 28 -preset medium -c:a aac -b:a 96k \"${out.absolutePath}\"", "Video terkompres tersimpan: PlaProjects/Kompres_Video/${out.name}")
+    }
+
+    private fun rotateVideo90() {
+        val input = ensureInputVideoFile() ?: return
+        val outDir = File(Environment.getExternalStorageDirectory(), "PlaProjects/Putar_Video").apply { mkdirs() }
+        val out = File(outDir, "PUTAR_${System.currentTimeMillis()}.mp4")
+        runVideoTool("-y -i \"${input.absolutePath}\" -vf transpose=1 -c:v libx264 -pix_fmt yuv420p -c:a copy \"${out.absolutePath}\"", "Video terputar 90 derajat: PlaProjects/Putar_Video/${out.name}")
     }
 
     override fun onDestroy() {

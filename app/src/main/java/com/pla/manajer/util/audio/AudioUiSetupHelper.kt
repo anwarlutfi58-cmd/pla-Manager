@@ -66,7 +66,7 @@ object AudioUiSetupHelper {
             b.cbStereoWidener, b.cbVocalDoubler, b.cbWhisper, b.cbBreathControl, b.cbDeEsser, 
             b.cbChorus, b.cbRobotVoice, b.cbChipmunk, b.cbDeepVoice, b.cbTelephone, b.cbRadio, 
             b.cb8DAudio, b.cbTapeStop, b.cbVinylCrackle, b.cbNoiseReduction, b.cbHighPass, 
-            b.cbDeClick, b.cbSilenceRemove, b.cbEchoAktif, b.cbReverbAktif, b.cbGate, b.cbKaraoke, b.cbSwapChannels
+            b.cbDeClick, b.cbSilenceRemove, b.cbEchoAktif, b.cbReverbAktif, b.cbGate, b.cbKaraoke, b.cbSwapChannels, b.cbHumRemover
         )
         allCbs.forEach { it.isChecked = false }
     }
@@ -96,7 +96,7 @@ object AudioUiSetupHelper {
             b.cbStereoWidener, b.cbVocalDoubler, b.cbWhisper, b.cbBreathControl, b.cbDeEsser, 
             b.cbChorus, b.cbRobotVoice, b.cbChipmunk, b.cbDeepVoice, b.cbTelephone, b.cbRadio, 
             b.cb8DAudio, b.cbTapeStop, b.cbVinylCrackle, b.cbNoiseReduction, b.cbHighPass, 
-            b.cbDeClick, b.cbSilenceRemove, b.cbEchoAktif, b.cbReverbAktif, b.cbGate, b.cbKaraoke, b.cbSwapChannels
+            b.cbDeClick, b.cbSilenceRemove, b.cbEchoAktif, b.cbReverbAktif, b.cbGate, b.cbKaraoke, b.cbSwapChannels, b.cbHumRemover
         )
         allCbs.forEach { it.setOnClickListener { onDirty() } }
     }

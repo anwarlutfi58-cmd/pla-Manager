@@ -218,6 +218,26 @@
                     <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_file" app:tint="#FFFFFF"/>
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Jadikan GIF" android:textColor="#FFFFFF" android:textSize="11sp" android:layout_marginTop="4dp"/>
                 </LinearLayout>
+                <LinearLayout android:id="@+id/toolExtractAudio" android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center" android:paddingHorizontal="16dp" android:contentDescription="Ambil suara saja dari video">
+                    <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_music_note" app:tint="#FFFFFF"/>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Ambil Suara" android:textColor="#FFFFFF" android:textSize="11sp" android:layout_marginTop="4dp"/>
+                </LinearLayout>
+
+                <LinearLayout android:id="@+id/toolGrabFrame" android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center" android:paddingHorizontal="16dp" android:contentDescription="Ambil gambar dari video">
+                    <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_image" app:tint="#FFFFFF"/>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Ambil Gambar" android:textColor="#FFFFFF" android:textSize="11sp" android:layout_marginTop="4dp"/>
+                </LinearLayout>
+
+                <LinearLayout android:id="@+id/toolCompress" android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center" android:paddingHorizontal="16dp" android:contentDescription="Kompres ukuran video">
+                    <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_file" app:tint="#FFFFFF"/>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Kompres" android:textColor="#FFFFFF" android:textSize="11sp" android:layout_marginTop="4dp"/>
+                </LinearLayout>
+
+                <LinearLayout android:id="@+id/toolRotateVideo" android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center" android:paddingHorizontal="16dp" android:contentDescription="Putar video 90 derajat">
+                    <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_repeat" app:tint="#FFFFFF"/>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Putar Video" android:textColor="#FFFFFF" android:textSize="11sp" android:layout_marginTop="4dp"/>
+                </LinearLayout>
+
 
             </LinearLayout>
         </HorizontalScrollView>

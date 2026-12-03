@@ -150,6 +150,7 @@ class ImageEditorActivity : AppCompatActivity() {
 
         b.btnApplyEffects.setOnClickListener { applyColorAndSizeEffects() }
         b.btnSaveImage.setOnClickListener { saveImageToGallery() }
+        b.btnImageExtras.setOnClickListener { showImageExtras() }
     }
 
     private fun showTextColorDialog() {
@@ -299,6 +300,101 @@ class ImageEditorActivity : AppCompatActivity() {
         } finally {
             notif.hideEdit()
         }
+    }
+
+    // ===== ALAT FOTO TAMBAHAN (saran Lutfi): Kolase, Massal, Perjelas Dokumen =====
+    private var massalMode = 0 // 0=kompres+ukuran, 1=format JPG, 2=format PNG, 3=format WebP
+    private val kolasePicker = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.size >= 2) makeCollage(uris.take(4)) else Toast.makeText(this, "Pilih minimal 2 foto untuk kolase.", Toast.LENGTH_LONG).show()
+    }
+    private val massalPicker = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) processMassal(uris) else Toast.makeText(this, "Tidak ada foto dipilih.", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun showImageExtras() {
+        val options = arrayOf("Kolase Foto (2-4 foto jadi satu)", "Kompres & Ubah Ukuran Massal", "Ubah Format Massal (JPG/PNG/WebP)", "Perjelas Dokumen (foto ini)")
+        AlertDialog.Builder(this).setTitle("Alat Foto Tambahan").setItems(options) { _, which ->
+            when (which) {
+                0 -> kolasePicker.launch(arrayOf("image/*"))
+                1 -> { massalMode = 0; massalPicker.launch(arrayOf("image/*")) }
+                2 -> {
+                    val fmts = arrayOf("JPG", "PNG", "WebP")
+                    AlertDialog.Builder(this).setTitle("Ubah Format Massal ke").setItems(fmts) { _, fi ->
+                        massalMode = fi + 1; massalPicker.launch(arrayOf("image/*"))
+                    }.show()
+                }
+                3 -> enhanceDocument()
+            }
+        }.show()
+    }
+
+    private fun makeCollage(uris: List<android.net.Uri>) {
+        try {
+            val bitmaps = uris.mapNotNull { uri -> contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } }
+            if (bitmaps.size < 2) { Toast.makeText(this, "Foto tidak terbaca.", Toast.LENGTH_SHORT).show(); return }
+            val cell = 512
+            val cols = 2
+            val rows = (bitmaps.size + cols - 1) / cols
+            val result = Bitmap.createBitmap(cols * cell, rows * cell, Bitmap.Config.ARGB_8888)
+            val c = Canvas(result)
+            c.drawColor(Color.WHITE)
+            bitmaps.forEachIndexed { i, bmp ->
+                val x = (i % cols) * cell; val y = (i / cols) * cell
+                val scaled = Bitmap.createScaledBitmap(bmp, cell, cell, true)
+                c.drawBitmap(scaled, x.toFloat(), y.toFloat(), null)
+            }
+            originalBitmap = result
+            mutableBitmap = result.copy(Bitmap.Config.ARGB_8888, true)
+            canvas = Canvas(mutableBitmap)
+            b.ivImage.setImageBitmap(mutableBitmap)
+            Toast.makeText(this, "Kolase ${bitmaps.size} foto dibuat. Tinggal Simpan Gambar.", Toast.LENGTH_LONG).show()
+        } catch (e: Exception) { Toast.makeText(this, "Gagal membuat kolase: ${e.message}", Toast.LENGTH_LONG).show() }
+    }
+
+    private fun processMassal(uris: List<android.net.Uri>) {
+        Toast.makeText(this, "Memproses ${uris.size} foto secara massal...", Toast.LENGTH_LONG).show()
+        notif.showEdit("Proses Massal", "Memproses ${uris.size} foto...")
+        Thread {
+            var ok = 0
+            val dir = File(Environment.getExternalStorageDirectory(), "PlaProjects/Massal").apply { mkdirs() }
+            val fmt = when (massalMode) { 2 -> Bitmap.CompressFormat.PNG; 3 -> Bitmap.CompressFormat.WEBP; else -> Bitmap.CompressFormat.JPEG }
+            val ext = when (massalMode) { 2 -> "png"; 3 -> "webp"; else -> "jpg" }
+            for (uri in uris) {
+                try {
+                    val bmp = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } ?: continue
+                    val out = if (massalMode == 0) {
+                        val scale = minOf(1f, 1280f / maxOf(bmp.width, bmp.height))
+                        if (scale < 1f) Bitmap.createScaledBitmap(bmp, (bmp.width * scale).toInt(), (bmp.height * scale).toInt(), true) else bmp
+                    } else bmp
+                    val f = File(dir, "MASSAL_${System.currentTimeMillis()}_$ok.$ext")
+                    FileOutputStream(f).use { out.compress(fmt, 80, it) }
+                    val values = ContentValues().apply {
+                        put(MediaStore.Images.Media.DISPLAY_NAME, f.name)
+                        put(MediaStore.Images.Media.MIME_TYPE, "image/$ext")
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) put(MediaStore.Images.Media.RELATIVE_PATH, "PlaProjects/Massal") else put(MediaStore.Images.Media.DATA, f.absolutePath)
+                    }
+                    contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                    ok++
+                } catch (e: Exception) { }
+            }
+            runOnUiThread { notif.hideEdit(); Toast.makeText(this, "Selesai: $ok dari ${uris.size} foto tersimpan di PlaProjects/Massal", Toast.LENGTH_LONG).show() }
+        }.start()
+    }
+
+    private fun enhanceDocument() {
+        try {
+            val matrix = ColorMatrix(floatArrayOf(
+                0.6f, 0.6f, 0.6f, 0f, -40f,
+                0.6f, 0.6f, 0.6f, 0f, -40f,
+                0.6f, 0.6f, 0.6f, 0f, -40f,
+                0f, 0f, 0f, 1f, 0f
+            ))
+            val src = mutableBitmap.copy(Bitmap.Config.ARGB_8888, true)
+            val paint = Paint().apply { colorFilter = ColorMatrixColorFilter(matrix) }
+            canvas.drawBitmap(src, 0f, 0f, paint)
+            b.ivImage.setImageBitmap(mutableBitmap)
+            Toast.makeText(this, "Dokumen diperjelas (abu-abu kontras tinggi). Tinggal Simpan Gambar.", Toast.LENGTH_LONG).show()
+        } catch (e: Exception) { Toast.makeText(this, "Gagal memperjelas: ${e.message}", Toast.LENGTH_LONG).show() }
     }
 
     override fun onDestroy() {
