@@ -50,15 +50,20 @@ class FileAdapter(
         val dateStr = SimpleDateFormat(pattern, Locale.getDefault()).format(Date(f.lastModified()))
 
         if (f.isDirectory) {
+            // Jumlah isi folder dibaca dari fileCounts yang dihitung di
+            // LATAR oleh activity. Dulu baris ini memanggil f.listFiles()
+            // di benang utama untuk SETIAP baris folder — I/O disk di
+            // benang UI itulah yang membuat membuka Memori Telepon/Kartu
+            // SD terasa "memproses/loading" dan tersendat saat digulir.
             val count = fileCounts[f.absolutePath]
-                ?: (f.listFiles()?.count { showHiddenFiles || !it.name.startsWith(".") } ?: 0)
-            h.b.tvCount.text = "($count)"
-            h.b.tvCount.visibility = View.VISIBLE
+            h.b.tvCount.text = count?.let { "($it)" } ?: ""
+            h.b.tvCount.visibility = if (count != null) View.VISIBLE else View.GONE
             h.b.tvMeta.visibility = View.GONE
             h.b.ivIcon.setImageResource(R.drawable.ic_folder)
             h.b.ivIcon.contentDescription = "Folder"
             h.b.root.contentDescription = buildString {
-                append("Folder "); append(f.name); append(", $count item")
+                append("Folder "); append(f.name)
+                if (count != null) append(", $count item")
                 if (selectedFiles.contains(f)) append(", ditandai")
             }
         } else {

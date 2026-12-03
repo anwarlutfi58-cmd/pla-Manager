@@ -264,14 +264,51 @@ class FileManagerActivity : AppCompatActivity() {
     }
 
     private fun ensurePermission() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) { if (!Environment.isExternalStorageManager()) { try { allFilesPerm.launch(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply { data = Uri.parse("package:$packageName") }) } catch (_: Exception) { allFilesPerm.launch(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) } } else load(currentDir) }
-        else { val okRead = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED; if (okRead) load(currentDir) else legacyPerm.launch(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE)) }
+        // Izin sekarang diminta di Beranda saat aplikasi PERTAMA dibuka
+        // (MainActivity.requestStorageAccessOnFirstLaunch). Mengetuk
+        // Memori Telepon/Kartu SD TIDAK lagi memicu permintaan izin —
+        // halaman langsung dibuka; bila izin ternyata belum ada/dicabut,
+        // pengguna cukup diberi tahu sekali, tanpa dilempar ke layar izin.
+        val granted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Environment.isExternalStorageManager()
+        else ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+        if (!granted) toast("Izin penyimpanan belum diberikan. Aktifkan lewat Pengaturan sistem > Aplikasi > PLA Manajer > Izin, atau buka ulang aplikasi dan pilih Izinkan.")
+        load(currentDir)
+    }
+
+    // Cache hasil terakhir per folder (di memori): membuka folder yang
+    // sama menampilkan hasil terakhir SEKETIKA, lalu daftar disegarkan
+    // di latar — tidak ada lagi kesan "memproses" saat membuka.
+    companion object {
+        private var cachePath: String? = null
+        private var cacheItems: List<File> = emptyList()
+        private var cacheCounts: Map<String, Int> = emptyMap()
     }
 
     private fun load(dir: File) {
         if (!dir.exists()) dir.mkdirs(); currentDir = dir; prefs.lastPath = dir.absolutePath; b.tvPath.text = getSimplePath(dir.absolutePath)
         try { val stat = StatFs(dir.absolutePath); val used = (stat.blockSizeLong * stat.blockCountLong) - (stat.blockSizeLong * stat.availableBlocksLong); val total = stat.blockSizeLong * stat.blockCountLong; b.tvStorageInfo.text = "${(used.toDouble() / total * 100).toInt()}%" } catch (_: Exception) {}
-        lifecycleScope.launch { allFiles = withContext(Dispatchers.IO) { FileUtils.listFiles(dir) }; refreshList() }
+        // Tampilkan cache folder ini seketika bila ada.
+        if (cachePath == dir.absolutePath && cacheItems.isNotEmpty()) {
+            allFiles = cacheItems
+            adapter.fileCounts = cacheCounts
+            refreshList()
+        }
+        lifecycleScope.launch {
+            // Daftar berkas + jumlah isi tiap folder dihitung di LATAR.
+            val (files, counts) = withContext(Dispatchers.IO) {
+                val list = FileUtils.listFiles(dir)
+                val showHidden = prefs.showHiddenFiles
+                val map = HashMap<String, Int>()
+                for (f in list) if (f.isDirectory) {
+                    map[f.absolutePath] = f.listFiles()?.count { showHidden || !it.name.startsWith(".") } ?: 0
+                }
+                Pair(list, map)
+            }
+            allFiles = files
+            adapter.fileCounts = counts
+            cachePath = dir.absolutePath; cacheItems = files; cacheCounts = counts
+            refreshList()
+        }
     }
 
     private fun showCreateDialog() { val input = EditText(this).apply { hint = "Nama folder / file.kt"; setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14f) }; AlertDialog.Builder(this).setTitle("Buat Baru").setView(input).setPositiveButton("Buat") { _, _ -> val path = input.text.toString().trim(); if (path.isNotEmpty()) { lifecycleScope.launch { withContext(Dispatchers.IO) { FileUtils.createSmartPath(currentDir, path) }; load(currentDir); toast("Dibuat: $path") } } }.setNegativeButton("Batal", null).show() }
