@@ -130,7 +130,10 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
-            <receiver
+            <activity
+            android:name=".GithubCodeEditActivity"
+            android:exported="false" />
+        <receiver
             android:name=".BuildScheduleReceiver"
             android:exported="false" />
     </application>

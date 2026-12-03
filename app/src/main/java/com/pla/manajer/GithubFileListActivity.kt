@@ -33,7 +33,7 @@ class GithubFileListActivity : AppCompatActivity() {
         super.onCreate(s)
         setContentView(R.layout.activity_github_file_list)
 
-        token = getSharedPreferences("PlaPrefs", MODE_PRIVATE).getString("github_token", "") ?: ""
+        token = com.pla.manajer.util.TokenStore.get(this)
         owner = intent.getStringExtra("owner") ?: ""
         repo = intent.getStringExtra("repo") ?: ""
 

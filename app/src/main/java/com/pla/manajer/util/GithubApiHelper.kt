@@ -531,6 +531,81 @@ object GithubApiHelper {
         } catch (e: Exception) { null }
     }
 
+    /** Buat rilis dengan saluran: draf / prarilis (uji coba) / stabil. */
+    suspend fun createReleaseEx(token: String, owner: String, repo: String, tag: String, name: String, body: String, draft: Boolean, prerelease: Boolean): Long? = withContext(Dispatchers.IO) {
+        try {
+            val json = JSONObject().apply {
+                put("tag_name", tag); put("name", name); put("body", body)
+                put("draft", draft); put("prerelease", prerelease)
+            }
+            val reqBody = json.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+            val req = Request.Builder().url("https://api.github.com/repos/$owner/$repo/releases").header("Authorization", "token $token").post(reqBody).build()
+            val res = client.newCall(req).execute()
+            if (res.isSuccessful) JSONObject(res.body?.string() ?: "{}").optLong("id", -1).takeIf { it > 0 } else null
+        } catch (e: Exception) { null }
+    }
+
+    /** Keadaan satu run menurut ID (untuk membandingkan dua build). */
+    suspend fun getRunById(token: String, owner: String, repo: String, runId: Long): RunState? = withContext(Dispatchers.IO) {
+        try {
+            val req = Request.Builder().url("https://api.github.com/repos/$owner/$repo/actions/runs/$runId").header("Authorization", "token $token").build()
+            val res = client.newCall(req).execute()
+            if (!res.isSuccessful) return@withContext null
+            val o = JSONObject(res.body?.string() ?: "{}")
+            RunState(o.getLong("id"), o.optString("status", ""), if (o.isNull("conclusion")) null else o.optString("conclusion"), o.optString("created_at", ""), o.optString("updated_at", ""), o.optString("head_branch", ""))
+        } catch (e: Exception) { null }
+    }
+
+    /** Cari teks di seluruh proyek (GitHub Code Search API). */
+    suspend fun searchCode(token: String, owner: String, repo: String, query: String): List<String>? = withContext(Dispatchers.IO) {
+        try {
+            val q = java.net.URLEncoder.encode("$query repo:$owner/$repo", "UTF-8")
+            val req = Request.Builder().url("https://api.github.com/search/code?q=$q&per_page=30").header("Authorization", "token $token").header("Accept", "application/vnd.github+json").build()
+            val res = client.newCall(req).execute()
+            if (!res.isSuccessful) return@withContext null
+            val arr = JSONObject(res.body?.string() ?: "{}").optJSONArray("items") ?: return@withContext emptyList()
+            val list = mutableListOf<String>()
+            for (i in 0 until arr.length()) list.add(arr.getJSONObject(i).optString("path"))
+            list
+        } catch (e: Exception) { null }
+    }
+
+    /** Statistik proyek: bahasa, jumlah berkas, commit, rilis. */
+    suspend fun getRepoStats(token: String, owner: String, repo: String): String = withContext(Dispatchers.IO) {
+        val sb = StringBuilder()
+        try {
+            val langReq = Request.Builder().url("https://api.github.com/repos/$owner/$repo/languages").header("Authorization", "token $token").build()
+            val langRes = client.newCall(langReq).execute()
+            if (langRes.isSuccessful) {
+                val o = JSONObject(langRes.body?.string() ?: "{}")
+                val total = (0 until o.length()).sumOf { o.optLong(o.names()?.getString(it) ?: "", 0) }.coerceAtLeast(1)
+                sb.append("Bahasa:\n")
+                val names = o.names()
+                if (names != null) for (i in 0 until names.length()) {
+                    val k = names.getString(i)
+                    sb.append("• $k: ${o.optLong(k) * 100 / total}%\n")
+                }
+            }
+            val treeReq = Request.Builder().url("https://api.github.com/repos/$owner/$repo/git/trees/HEAD?recursive=1").header("Authorization", "token $token").build()
+            val treeRes = client.newCall(treeReq).execute()
+            if (treeRes.isSuccessful) {
+                val arr = JSONObject(treeRes.body?.string() ?: "{}").optJSONArray("tree")
+                var files = 0; var dirs = 0
+                if (arr != null) for (i in 0 until arr.length()) {
+                    if (arr.getJSONObject(i).optString("type") == "blob") files++ else dirs++
+                }
+                sb.append("\nBerkas: $files, Folder: $dirs\n")
+            }
+            val commits = getRepoCommitsFull(token, owner, repo)
+            sb.append("Commit (maks 100 terakhir): ${commits?.size ?: 0}\n")
+            val releases = getReleasesFull(token, owner, repo)
+            sb.append("Rilis: ${releases?.size ?: 0}\n")
+            val artifacts = getArtifacts(token, owner, repo)
+            sb.append("Artefak build tersimpan: ${artifacts?.size ?: 0}\n")
+        } catch (e: Exception) { sb.append("Error: ${e.message}") }
+        sb.toString()
+    }
+
     /** Duplikat repositori (fork) ke akun sendiri. */
     suspend fun forkRepo(token: String, owner: String, repo: String): Boolean = withContext(Dispatchers.IO) {
         try {

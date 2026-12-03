@@ -49,7 +49,7 @@ class GithubBuilderActivity : AppCompatActivity() {
         etToken = findViewById(R.id.etToken)
 
         val prefs = getSharedPreferences("PlaPrefs", MODE_PRIVATE)
-        token = prefs.getString("github_token", "") ?: ""
+        token = com.pla.manajer.util.TokenStore.get(this)
 
         if (token.isNotEmpty()) {
             layoutLogin.visibility = View.GONE
@@ -81,7 +81,7 @@ class GithubBuilderActivity : AppCompatActivity() {
             }
             if (isValid) {
                 token = inputToken
-                getSharedPreferences("PlaPrefs", MODE_PRIVATE).edit().putString("github_token", token).apply()
+                com.pla.manajer.util.TokenStore.set(this, token)
                 layoutLogin.visibility = View.GONE
                 layoutMain.visibility = View.VISIBLE
                 setupMenuButtons()
@@ -112,13 +112,14 @@ class GithubBuilderActivity : AppCompatActivity() {
             Toast.makeText(this, "Tema: Mengikuti Sistem", Toast.LENGTH_SHORT).show()
         }
         findViewById<Button>(R.id.btnMenu10).setOnClickListener {
-            getSharedPreferences("PlaPrefs", MODE_PRIVATE).edit().remove("github_token").apply()
+            com.pla.manajer.util.TokenStore.set(this, "")
             token = ""
             layoutMain.visibility = View.GONE
             layoutLogin.visibility = View.VISIBLE
             etToken.setText("")
             Toast.makeText(this, "Berhasil Logout", Toast.LENGTH_SHORT).show()
         }
+        findViewById<Button>(R.id.btnMenu11).setOnClickListener { showOfflineHelp() }
     }
 
     /** MENU 8: Pengaturan Build APK global */
@@ -365,10 +366,18 @@ class GithubBuilderActivity : AppCompatActivity() {
                     AlertDialog.Builder(this@GithubBuilderActivity)
                         .setTitle("Proyek Baru dari Nol")
                         .setMessage("Pasang template pembangunan APK sekarang agar proyek '$name' langsung bisa dibangun dari aplikasi?")
-                        .setPositiveButton("Pasang Template") { _, _ ->
+                        .setPositiveButton("Template Profesional") { _, _ ->
+                            lifecycleScope.launch {
+                                val ok = com.pla.manajer.util.ApkBuilderHelper.installWorkflowYaml(token, owner, name, com.pla.manajer.util.ApkBuilderHelper.stagedWorkflowYaml(), "Template profesional PLA")
+                                com.pla.manajer.util.GithubApiHelper.upsertFile(token, owner, name, "README.md", android.util.Base64.encodeToString("# $name\n\nProyek dibuat dengan PLA Manajer (template profesional).\n".toByteArray(), android.util.Base64.NO_WRAP), "README template profesional")
+                                com.pla.manajer.util.GithubApiHelper.upsertFile(token, owner, name, ".gitignore", android.util.Base64.encodeToString("*.iml\n.gradle\n/local.properties\n/build\n/app/build\n".toByteArray(), android.util.Base64.NO_WRAP), "gitignore template profesional")
+                                Toast.makeText(this@GithubBuilderActivity, if (ok) "Template profesional terpasang (workflow bertahap + README + .gitignore)." else "Gagal memasang template profesional.", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                        .setNeutralButton("Template Standar") { _, _ ->
                             lifecycleScope.launch {
                                 val ok = com.pla.manajer.util.ApkBuilderHelper.setupBuildWorkflow(token, owner, name, true)
-                                Toast.makeText(this@GithubBuilderActivity, if (ok) "Template terpasang & build pertama dipicu." else "Gagal memasang template.", Toast.LENGTH_LONG).show()
+                                Toast.makeText(this@GithubBuilderActivity, if (ok) "Template standar terpasang & build pertama dipicu." else "Gagal memasang template.", Toast.LENGTH_LONG).show()
                             }
                         }
                         .setNegativeButton("Nanti Saja", null).show()
@@ -440,5 +449,42 @@ class GithubBuilderActivity : AppCompatActivity() {
                 }
                 .setNegativeButton("Batal", null).show()
         }
+    }
+
+    /** Pusat Bantuan di aplikasi — luring penuh, teks tertanam. */
+    private fun showOfflineHelp() {
+        val text = """
+            PUSAT BANTUAN PLA MANAJER — PEMBUAT APLIKASI
+            (Berfungsi tanpa internet)
+
+            MEMULAI
+            • Masukkan token GitHub (menu 3 di halaman repo / tombol token). Token tersimpan TERENKRIPSI di HP.
+            • Membuat token adalah SATU-SATUNYA langkah yang membuka situs web.
+
+            ALUR MEMBUAT APLIKASI
+            1. Buat repositori baru (menu 4) — pilih Template Profesional agar workflow + README langsung terpasang.
+            2. Buka repo → menu 4 memasang workflow build; pantau status + durasi di dialog menunggu.
+            3. Menu 7 mengunduh APK hasil dan bisa langsung dipasang (tanpa keluar aplikasi).
+            4. Menu 12/13 mengelola rilis: saluran Draf/Uji Coba/Stabil, isi rilis, unduh & ganti berkas.
+
+            MENU PROFESIONAL (35-37)
+            • Workflow bertahap/varian/cache/lingkungan/hemat (35).
+            • Bandingkan dua build (36).
+            • Laporan build, kesiapan rilis, versi otomatis, optimasi ukuran, arsip berlabel, draf luring, audit keamanan, cari teks, statistik, pengingat rilis, salin pengaturan, sunting kode langsung (37).
+
+            ASISTEN AI (38)
+            • Tanpa kunci API: memakai GitHub Models dengan token GitHub milikmu sendiri.
+            • Ada perintah ketik, perintah suara, obrolan, pemecah error, penulis rilis, pemeriksa kode, penerjemah.
+
+            BILA BUILD GAGAL
+            • Buka menu 8: log asli + penjelasan sederhana.
+            • Atau menu 38 → AI Pemecah Error Build.
+            • Jalankan ulang dari detail run (menu 5/6), batalkan dari tempat yang sama.
+
+            KEAMANAN
+            • Kunci proyek dengan PIN (menu 39).
+            • Rahasia build hanya berupa NAMA di aplikasi; nilainya tidak pernah terbaca.
+        """.trimIndent()
+        AlertDialog.Builder(this).setTitle("Pusat Bantuan (Luring)").setMessage(text).setPositiveButton("Tutup", null).show()
     }
 }

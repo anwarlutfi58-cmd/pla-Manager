@@ -17,8 +17,11 @@ class BuildScheduleReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val owner = intent.getStringExtra("owner") ?: return
         val repo = intent.getStringExtra("repo") ?: return
-        val token = context.getSharedPreferences("pla_builder", Context.MODE_PRIVATE)
-            .getString("token", "") ?: ""
+                val token = com.pla.manajer.util.TokenStore.get(context)
+        if (intent.action == "com.pla.manajer.REMIND_RELEASE") {
+            NotificationHelper(context).showFile("Pengingat Rilis", "Waktunya menyiapkan rilis untuk $repo.", 0)
+            return
+        }
         if (token.isEmpty()) return
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
