@@ -557,10 +557,10 @@ class VideoEditorActivity : AppCompatActivity() {
         FFmpegKit.executeAsync(cmd, { session ->
             runOnUiThread {
                 notif.hideEdit()
-                if (session.returnCode.isSuccess) Toast.makeText(this, doneMsg, Toast.LENGTH_LONG).show()
+                if (com.arthenica.ffmpegkit.ReturnCode.isSuccess(session.returnCode)) Toast.makeText(this, doneMsg, Toast.LENGTH_LONG).show()
                 else Toast.makeText(this, "Gagal memproses video.", Toast.LENGTH_LONG).show()
             }
-        }, null, com.arthenica.ffmpegkit.LogLevel.AV_LOG_ERROR)
+        })
     }
 
     private fun extractAudioOnly() {

@@ -1,5 +1,6 @@
 package com.pla.manajer
 
+import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -243,7 +244,7 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
                 }
                 cmd.append("-c:a libmp3lame -b:a 192k \"${outFile.absolutePath}\"")
                 val session = com.arthenica.ffmpegkit.FFmpegKit.execute(cmd.toString())
-                val ok = session.returnCode.isSuccess
+                val ok = com.arthenica.ffmpegkit.ReturnCode.isSuccess(session.returnCode)
                 withContext(Dispatchers.Main) {
                     notif.hideEdit()
                     if (ok) {
