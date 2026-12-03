@@ -15,9 +15,9 @@ android {
         versionCode = 14
         versionName = "1.3.2"
 
-        ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
-        }
+        // CATATAN: ndk abiFilters TIDAK boleh dipakai bersama splits ABI
+        // (AGP menolak konfigurasi yang bentrok). Pilihan ABI kini diatur
+        // sepenuhnya oleh blok splits di bawah.
     }
 
     // APK terpisah per ABI. Latar belakang: pustaka FFmpeg yang dipakai
