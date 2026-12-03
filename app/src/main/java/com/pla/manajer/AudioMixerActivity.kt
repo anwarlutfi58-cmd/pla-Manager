@@ -49,6 +49,10 @@ class AudioMixerActivity : AppCompatActivity() {
         b = ActivityAudioMixerBinding.inflate(layoutInflater)
         setContentView(b.root)
 
+        // Halaman ini memakai FFmpeg (pustaka native 64-bit); di HP 32-bit
+        // tutup dengan penjelasan, bukan tertutup mendadak.
+        if (!com.pla.manajer.util.FfmpegSupport.guard(this)) return
+
         b.btnBackMixer.setOnClickListener { finish() }
 
         adapter = MixerAdapter(tracks, 
@@ -128,18 +132,26 @@ class AudioMixerActivity : AppCompatActivity() {
         cmd.append("-map \"[out]\" ")
         cmd.append("\"${outputFile.absolutePath}\"")
 
-        // 3. Jalankan FFmpeg
-        FFmpegKit.executeAsync(cmd.toString(), { session ->
-            runOnUiThread {
-                b.btnProcessMixer.isEnabled = true
-                if (ReturnCode.isSuccess(session.returnCode)) {
-                    b.tvMixerProgress.text = "Berhasil disimpan di:\n${outputFile.name}"
-                    Toast.makeText(this, "Mixer Berhasil!", Toast.LENGTH_LONG).show()
-                } else {
-                    b.tvMixerProgress.text = "Gagal memproses audio."
-                    Toast.makeText(this, "Gagal: ${session.failStackTrace}", Toast.LENGTH_LONG).show()
+        // 3. Jalankan FFmpeg — dijaga Throwable agar kegagalan memulai
+        // proses menjadi pesan error, bukan aplikasi tertutup.
+        try {
+            FFmpegKit.executeAsync(cmd.toString(), { session ->
+                runOnUiThread {
+                    b.btnProcessMixer.isEnabled = true
+                    val ok = try { ReturnCode.isSuccess(session.returnCode) } catch (t: Throwable) { false }
+                    if (ok) {
+                        b.tvMixerProgress.text = "Berhasil disimpan di:\n${outputFile.name}"
+                        Toast.makeText(this, "Mixer Berhasil!", Toast.LENGTH_LONG).show()
+                    } else {
+                        b.tvMixerProgress.text = "Gagal memproses audio."
+                        Toast.makeText(this, "Gagal memproses audio.", Toast.LENGTH_LONG).show()
+                    }
                 }
-            }
-        }, { }, { })
+            }, { }, { })
+        } catch (t: Throwable) {
+            b.btnProcessMixer.isEnabled = true
+            b.tvMixerProgress.text = "Gagal memproses audio."
+            Toast.makeText(this, "Gagal memulai mixer: ${t.message ?: "FFmpeg tidak tersedia"}", Toast.LENGTH_LONG).show()
+        }
     }
 }

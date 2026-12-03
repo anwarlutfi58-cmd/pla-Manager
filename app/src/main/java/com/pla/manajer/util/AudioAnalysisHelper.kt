@@ -5,10 +5,20 @@ import com.arthenica.ffmpegkit.ReturnCode
 
 object AudioAnalysisHelper {
     
-    // Fungsi untuk memanggil eksekusi FFmpeg (bisa diekstrak lognya)
+    // Fungsi untuk memanggil eksekusi FFmpeg (bisa diekstrak lognya).
+    // Seluruhnya dijaga Throwable: kegagalan di jalur ini tidak boleh
+    // menutup aplikasi, cukup sampaikan log kosong ke pemanggil.
     fun executeAndGetLogs(command: String, callback: (String) -> Unit) {
-        FFmpegKit.executeAsync(command) { session ->
-            callback(session.allLogsAsString ?: "")
+        try {
+            FFmpegKit.executeAsync(command) { session ->
+                try {
+                    callback(session.allLogsAsString ?: "")
+                } catch (t: Throwable) {
+                    try { callback("") } catch (_: Throwable) {}
+                }
+            }
+        } catch (t: Throwable) {
+            try { callback("") } catch (_: Throwable) {}
         }
     }
 

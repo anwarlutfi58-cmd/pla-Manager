@@ -3,12 +3,34 @@ package com.pla.manajer.util
 import android.content.Context
 import android.media.MediaPlayer
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.widget.Toast
 import com.arthenica.ffmpegkit.FFmpegKit
 import com.arthenica.ffmpegkit.ReturnCode
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 
 object AudioProcessHelper {
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    /**
+     * Sampaikan hasil ekspor ke benang utama, tepat satu kali, dan jangan
+     * pernah biarkan pengecualian apa pun (termasuk Error) dari rantai
+     * callback membunuh proses: kegagalan selalu berakhir sebagai pesan
+     * error lewat onError. Callback FFmpegKit berjalan di benang latar
+     * milik FFmpegKit yang tidak punya Looper, jadi Toast/UI tidak boleh
+     * disentuh langsung dari sana.
+     */
+    private fun deliver(delivered: AtomicBoolean, block: () -> Unit, fallback: () -> Unit) {
+        mainHandler.post {
+            if (!delivered.compareAndSet(false, true)) return@post
+            try { block() } catch (t: Throwable) {
+                try { fallback() } catch (_: Throwable) {}
+            }
+        }
+    }
 
     fun renderAudio(
         context: Context,
@@ -64,12 +86,29 @@ object AudioProcessHelper {
         if (removeMeta) cmd.append("-map_metadata -1 ")
         cmd.append("\"${outputFile.absolutePath}\"")
 
-        FFmpegKit.executeAsync(cmd.toString()) { session ->
-            if (ReturnCode.isSuccess(session.returnCode)) {
-                onSuccess(outputFile)
-            } else {
-                onError(session.failStackTrace ?: "Gagal memproses audio.")
+        val delivered = AtomicBoolean(false)
+        try {
+            FFmpegKit.executeAsync(cmd.toString()) { session ->
+                try {
+                    if (ReturnCode.isSuccess(session.returnCode)) {
+                        deliver(delivered, { onSuccess(outputFile) },
+                            { onError("Gagal menampilkan hasil ekspor audio.") })
+                    } else {
+                        val msg = try { session.failStackTrace } catch (t: Throwable) { null }
+                            ?: "Gagal memproses audio."
+                        deliver(delivered, { onError(msg) },
+                            { onError("Gagal memproses audio.") })
+                    }
+                } catch (t: Throwable) {
+                    deliver(delivered, { onError("Gagal memproses audio: ${t.message ?: "kesalahan tak terduga"}") },
+                        { onError("Gagal memproses audio.") })
+                }
             }
+        } catch (t: Throwable) {
+            // Termasuk Error pemuatan pustaka native (UnsatisfiedLinkError):
+            // ekspor gagal sebagai PESAN, bukan aplikasi tertutup.
+            deliver(delivered, { onError("Ekspor tidak dapat dimulai: ${t.message ?: "FFmpeg tidak tersedia"}") },
+                { onError("Ekspor tidak dapat dimulai.") })
         }
     }
 
@@ -90,15 +129,30 @@ object AudioProcessHelper {
             "-map \"[left]\" \"${leftFile.absolutePath}\" " +
             "-map \"[right]\" \"${rightFile.absolutePath}\""
         notif.showEdit("Memisah Kanal", inputFile.name)
-        FFmpegKit.executeAsync(cmd) { session ->
-            notif.hideEdit()
-            if (ReturnCode.isSuccess(session.returnCode)) {
-                AudioSystemHelper.registerToMediaStore(context, leftFile, "wav")
-                AudioSystemHelper.registerToMediaStore(context, rightFile, "wav")
-                Toast.makeText(context, "Kanal terpisah disimpan di PlaProjects/Edit_Audio", Toast.LENGTH_LONG).show()
-            } else {
-                Toast.makeText(context, "Gagal memisah kanal (audio mungkin bukan stereo).", Toast.LENGTH_LONG).show()
+        // Callback FFmpegKit berjalan di benang latar tanpa Looper: Toast
+        // TIDAK boleh dibuat langsung di sana (membuat Handler di benang
+        // tanpa Looper melempar RuntimeException dan aplikasi tertutup).
+        // Semua sentuhan UI diantar ke benang utama dan dijaga Throwable.
+        val delivered = AtomicBoolean(false)
+        try {
+            FFmpegKit.executeAsync(cmd) { session ->
+                val ok = try { ReturnCode.isSuccess(session.returnCode) } catch (t: Throwable) { false }
+                deliver(delivered, {
+                    notif.hideEdit()
+                    if (ok) {
+                        AudioSystemHelper.registerToMediaStore(context, leftFile, "wav")
+                        AudioSystemHelper.registerToMediaStore(context, rightFile, "wav")
+                        Toast.makeText(context, "Kanal terpisah disimpan di PlaProjects/Edit_Audio", Toast.LENGTH_LONG).show()
+                    } else {
+                        Toast.makeText(context, "Gagal memisah kanal (audio mungkin bukan stereo).", Toast.LENGTH_LONG).show()
+                    }
+                }, { notif.hideEdit() })
             }
+        } catch (t: Throwable) {
+            deliver(delivered, {
+                notif.hideEdit()
+                Toast.makeText(context, "Gagal memisah kanal: ${t.message ?: "FFmpeg tidak tersedia"}", Toast.LENGTH_LONG).show()
+            }, { notif.hideEdit() })
         }
     }
 }

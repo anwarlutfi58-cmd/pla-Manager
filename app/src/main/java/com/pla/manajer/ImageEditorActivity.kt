@@ -200,106 +200,130 @@ class ImageEditorActivity : AppCompatActivity() {
 
     private fun applyColorAndSizeEffects() {
         notif.showEdit("Menerapkan Efek", "Memproses gambar...")
-        try {
-            val brightness = b.seekBrightness.progress / 100f
-            val contrast = b.seekContrast.progress / 100f
-            val saturation = b.seekSaturation.progress / 100f
+        // Baca masukan UI di benang utama; olah bitmap di benang LATAR.
+        // Sebelumnya seluruh pengolahan bitmap besar berjalan di benang
+        // utama TANPA catch (hanya try/finally): pengecualian apa pun —
+        // termasuk OutOfMemoryError pada foto besar — menutup aplikasi.
+        val brightness = b.seekBrightness.progress / 100f
+        val contrast = b.seekContrast.progress / 100f
+        val saturation = b.seekSaturation.progress / 100f
+        val filterName = b.spinnerFilters.selectedItem.toString()
+        val efekName = b.spinnerEfek.selectedItem.toString()
+        val w = b.spinnerWidth.selectedItem.toString().toInt()
+        val h = b.spinnerHeight.selectedItem.toString().toInt()
+        val presetPos = b.spinnerPreset.selectedItemPosition
+        val source = mutableBitmap
 
-            val colorMatrix = ColorMatrix()
-            colorMatrix.setSaturation(saturation)
+        Thread {
+            try {
+                val colorMatrix = ColorMatrix()
+                colorMatrix.setSaturation(saturation)
 
-            val scale = brightness * contrast
-            val translate = (-0.5f * scale + 0.5f) * 255f
-            val brightnessMatrix = ColorMatrix(floatArrayOf(
-                scale, 0f, 0f, 0f, translate,
-                0f, scale, 0f, 0f, translate,
-                0f, 0f, scale, 0f, translate,
-                0f, 0f, 0f, 1f, 0f
-            ))
-            colorMatrix.postConcat(brightnessMatrix)
+                val scale = brightness * contrast
+                val translate = (-0.5f * scale + 0.5f) * 255f
+                val brightnessMatrix = ColorMatrix(floatArrayOf(
+                    scale, 0f, 0f, 0f, translate,
+                    0f, scale, 0f, 0f, translate,
+                    0f, 0f, scale, 0f, translate,
+                    0f, 0f, 0f, 1f, 0f
+                ))
+                colorMatrix.postConcat(brightnessMatrix)
 
-            val filteredBitmap = Bitmap.createBitmap(mutableBitmap.width, mutableBitmap.height, Bitmap.Config.ARGB_8888)
-            val filterCanvas = Canvas(filteredBitmap)
-            val paint = Paint()
-            paint.colorFilter = ColorMatrixColorFilter(colorMatrix)
-            filterCanvas.drawBitmap(mutableBitmap, 0f, 0f, paint)
+                var result = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+                val filterCanvas = Canvas(result)
+                val paint = Paint()
+                paint.colorFilter = ColorMatrixColorFilter(colorMatrix)
+                filterCanvas.drawBitmap(source, 0f, 0f, paint)
 
-            mutableBitmap = filteredBitmap
+                // Terapkan Filter Warna dari Spinner
+                if (filterName != "Normal") {
+                    result = ImageProHelper.applyFilter(result, filterName)
+                }
 
-            // Terapkan Filter Warna dari Spinner
-            val filterName = b.spinnerFilters.selectedItem.toString()
-            if (filterName != "Normal") {
-                mutableBitmap = ImageProHelper.applyFilter(mutableBitmap, filterName)
+                // Terapkan Efek Foto dari Spinner
+                if (efekName != "Normal") {
+                    result = ImageProHelper.applyFilter(result, efekName)
+                }
+
+                var finalW = w
+                var finalH = h
+                when (presetPos) {
+                    1 -> finalH = finalW
+                    2 -> finalH = (finalW * 4) / 3
+                    3 -> finalH = (finalW * 6) / 4
+                    4 -> finalH = (finalW * 9) / 16
+                }
+
+                result = Bitmap.createScaledBitmap(result, finalW, finalH, true)
+                val done = result
+                runOnUiThread {
+                    mutableBitmap = done
+                    canvas = Canvas(mutableBitmap)
+                    b.ivImage.setImageBitmap(mutableBitmap)
+                    notif.hideEdit()
+                    Toast.makeText(this, "Filter dan Efek Diterapkan!", Toast.LENGTH_SHORT).show()
+                }
+            } catch (t: Throwable) {
+                runOnUiThread {
+                    notif.hideEdit()
+                    Toast.makeText(this, "Gagal menerapkan efek: ${t.message ?: "gambar terlalu besar atau tidak didukung"}", Toast.LENGTH_LONG).show()
+                }
             }
-
-            // Terapkan Efek Foto dari Spinner
-            val efekName = b.spinnerEfek.selectedItem.toString()
-            if (efekName != "Normal") {
-                mutableBitmap = ImageProHelper.applyFilter(mutableBitmap, efekName)
-            }
-
-            val w = b.spinnerWidth.selectedItem.toString().toInt()
-            val h = b.spinnerHeight.selectedItem.toString().toInt()
-
-            var finalW = w
-            var finalH = h
-            when(b.spinnerPreset.selectedItemPosition) {
-                1 -> finalH = finalW
-                2 -> finalH = (finalW * 4) / 3
-                3 -> finalH = (finalW * 6) / 4
-                4 -> finalH = (finalW * 9) / 16
-            }
-
-            mutableBitmap = Bitmap.createScaledBitmap(mutableBitmap, finalW, finalH, true)
-            canvas = Canvas(mutableBitmap)
-            b.ivImage.setImageBitmap(mutableBitmap)
-            Toast.makeText(this, "Filter dan Efek Diterapkan!", Toast.LENGTH_SHORT).show()
-        } finally {
-            notif.hideEdit()
-        }
+        }.start()
     }
 
     private fun saveImageToGallery() {
         notif.showEdit("Menyimpan Gambar", "Menulis ke PlaProjects/Edit_Gambar...")
-        try {
-            val format = b.spinnerFormat.selectedItem.toString()
-            val fileName = "EDIT_${System.currentTimeMillis()}.${format.lowercase()}"
+        // Masukan UI dibaca di benang utama; penulisan berkas di benang
+        // LATAR. Penjaga menangkap Throwable (bukan hanya Exception) agar
+        // OutOfMemoryError saat mengompres bitmap besar pun berakhir
+        // sebagai pesan gagal, bukan aplikasi tertutup.
+        val format = b.spinnerFormat.selectedItem.toString()
+        val quality = if (b.cbCompress.isChecked) 50 else 100
+        val bmp = mutableBitmap
 
-            val dir = File(Environment.getExternalStorageDirectory(), "PlaProjects/Edit_Gambar")
-            if (!dir.exists()) dir.mkdirs()
-            val file = File(dir, fileName)
+        Thread {
+            try {
+                val fileName = "EDIT_${System.currentTimeMillis()}.${format.lowercase()}"
 
-            val outputStream = FileOutputStream(file)
-            val quality = if (b.cbCompress.isChecked) 50 else 100
+                val dir = File(Environment.getExternalStorageDirectory(), "PlaProjects/Edit_Gambar")
+                if (!dir.exists()) dir.mkdirs()
+                val file = File(dir, fileName)
 
-            val compressFormat = when(format) {
-                "JPG" -> Bitmap.CompressFormat.JPEG
-                "PNG" -> Bitmap.CompressFormat.PNG
-                else -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Bitmap.CompressFormat.WEBP_LOSSLESS else Bitmap.CompressFormat.WEBP
-            }
+                val compressFormat = when(format) {
+                    "JPG" -> Bitmap.CompressFormat.JPEG
+                    "PNG" -> Bitmap.CompressFormat.PNG
+                    else -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Bitmap.CompressFormat.WEBP_LOSSLESS else Bitmap.CompressFormat.WEBP
+                }
 
-            mutableBitmap.compress(compressFormat, quality, outputStream)
-            outputStream.flush()
-            outputStream.close()
+                FileOutputStream(file).use { outputStream ->
+                    bmp.compress(compressFormat, quality, outputStream)
+                    outputStream.flush()
+                }
 
-            val values = ContentValues().apply {
-                put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
-                put(MediaStore.Images.Media.MIME_TYPE, "image/${format.lowercase()}")
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    put(MediaStore.Images.Media.RELATIVE_PATH, "PlaProjects/Edit_Gambar")
-                } else {
-                    put(MediaStore.Images.Media.DATA, file.absolutePath)
+                val values = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/${format.lowercase()}")
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        put(MediaStore.Images.Media.RELATIVE_PATH, "PlaProjects/Edit_Gambar")
+                    } else {
+                        put(MediaStore.Images.Media.DATA, file.absolutePath)
+                    }
+                }
+                contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+
+                runOnUiThread {
+                    notif.hideEdit()
+                    Toast.makeText(this, "Gambar disimpan di PlaProjects/Edit_Gambar", Toast.LENGTH_LONG).show()
+                    finish()
+                }
+            } catch (t: Throwable) {
+                runOnUiThread {
+                    notif.hideEdit()
+                    Toast.makeText(this, "Gagal menyimpan: ${t.message ?: "kesalahan tak terduga"}", Toast.LENGTH_LONG).show()
                 }
             }
-            contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-
-            Toast.makeText(this, "Gambar disimpan di PlaProjects/Edit_Gambar", Toast.LENGTH_LONG).show()
-            finish()
-        } catch (e: Exception) {
-            Toast.makeText(this, "Gagal menyimpan: ${e.message}", Toast.LENGTH_LONG).show()
-        } finally {
-            notif.hideEdit()
-        }
+        }.start()
     }
 
     // ===== ALAT FOTO TAMBAHAN (saran Lutfi): Kolase, Massal, Perjelas Dokumen =====
@@ -348,7 +372,7 @@ class ImageEditorActivity : AppCompatActivity() {
             canvas = Canvas(mutableBitmap)
             b.ivImage.setImageBitmap(mutableBitmap)
             Toast.makeText(this, "Kolase ${bitmaps.size} foto dibuat. Tinggal Simpan Gambar.", Toast.LENGTH_LONG).show()
-        } catch (e: Exception) { Toast.makeText(this, "Gagal membuat kolase: ${e.message}", Toast.LENGTH_LONG).show() }
+        } catch (t: Throwable) { Toast.makeText(this, "Gagal membuat kolase: ${t.message ?: "gambar terlalu besar"}", Toast.LENGTH_LONG).show() }
     }
 
     private fun processMassal(uris: List<android.net.Uri>) {
@@ -394,7 +418,7 @@ class ImageEditorActivity : AppCompatActivity() {
             canvas.drawBitmap(src, 0f, 0f, paint)
             b.ivImage.setImageBitmap(mutableBitmap)
             Toast.makeText(this, "Dokumen diperjelas (abu-abu kontras tinggi). Tinggal Simpan Gambar.", Toast.LENGTH_LONG).show()
-        } catch (e: Exception) { Toast.makeText(this, "Gagal memperjelas: ${e.message}", Toast.LENGTH_LONG).show() }
+        } catch (t: Throwable) { Toast.makeText(this, "Gagal memperjelas: ${t.message ?: "gambar terlalu besar"}", Toast.LENGTH_LONG).show() }
     }
 
     override fun onDestroy() {

@@ -36,5 +36,10 @@ object AudioScienceHelper {
     fun getSilenceTrim(): String = "silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.1"
     fun getNoiseGateAdvanced(): String = "agate=threshold=0.02:ratio=4:range=0.01:attack=5:release=150"
     fun getFormantShifting(): String = "rubberband=pitch=1.2:formant=preserved"
-    fun getPitchCorrection(): String = "autotalent" // Simulasi auto-tune
+    // Koreksi pitch memakai filter rubberband yang BENAR-BENAR ada di
+    // FFmpeg. Sebelumnya fungsi ini mengembalikan "autotalent" — nama itu
+    // BUKAN filter FFmpeg (tidak ada di libavfilter), sehingga saat ekspor
+    // grafik -filter_complex gagal diurai di tingkat native dan proses
+    // aplikasi bisa mati mendadak alih-alih sekadar mengembalikan error.
+    fun getPitchCorrection(): String = "rubberband=pitch=1.0:formant=preserved:transients=smooth"
 }

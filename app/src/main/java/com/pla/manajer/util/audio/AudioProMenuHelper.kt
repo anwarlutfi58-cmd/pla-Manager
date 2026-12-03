@@ -52,12 +52,28 @@ object AudioProMenuHelper {
         val outFile = File(outDir, "visualizer_${System.currentTimeMillis()}.mp4")
         val cmd = AudioAnalysisHelper.getWaveformVideoCommand(inputFile.absolutePath, outFile.absolutePath)
         notif.showEdit("Membuat Visualizer", "Mohon tunggu...")
-        FFmpegKit.executeAsync(cmd) { session ->
-            if (ReturnCode.isSuccess(session.returnCode)) {
-                AudioSystemHelper.registerToMediaStore(context, outFile, "mp4")
-                Toast.makeText(context, "Visualizer disimpan di Edit_Audio", Toast.LENGTH_LONG).show()
-            } else Toast.makeText(context, "Gagal membuat visualizer.", Toast.LENGTH_SHORT).show()
+        // Callback FFmpegKit berjalan di benang latar tanpa Looper: Toast
+        // langsung dari sana bisa melempar RuntimeException (Handler tanpa
+        // Looper) dan menutup aplikasi. Antar semua UI ke benang utama.
+        val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        try {
+            FFmpegKit.executeAsync(cmd) { session ->
+                val ok = try { ReturnCode.isSuccess(session.returnCode) } catch (t: Throwable) { false }
+                mainHandler.post {
+                    try {
+                        if (ok) {
+                            AudioSystemHelper.registerToMediaStore(context, outFile, "mp4")
+                            Toast.makeText(context, "Visualizer disimpan di Edit_Audio", Toast.LENGTH_LONG).show()
+                        } else Toast.makeText(context, "Gagal membuat visualizer.", Toast.LENGTH_SHORT).show()
+                    } catch (_: Throwable) {
+                    } finally {
+                        notif.hideEdit()
+                    }
+                }
+            }
+        } catch (t: Throwable) {
             notif.hideEdit()
+            Toast.makeText(context, "Gagal membuat visualizer: ${t.message ?: "FFmpeg tidak tersedia"}", Toast.LENGTH_LONG).show()
         }
     }
 }

@@ -86,6 +86,10 @@ class VideoEditorActivity : AppCompatActivity() {
         setContentView(b.root)
         notif = NotificationHelper(this)
 
+        // Editor video bergantung pada FFmpeg (pustaka native 64-bit); di
+        // HP 32-bit tutup dengan penjelasan, bukan tertutup mendadak.
+        if (!FfmpegSupport.guard(this)) return
+
         b.spinnerVideoFilters.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, beautyFilters)
         b.spinnerEffects.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, VideoProHelper.visualEffects)
         b.spinnerTextPos.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, VideoProHelper.watermarkPositions)
@@ -347,80 +351,99 @@ class VideoEditorActivity : AppCompatActivity() {
         val outputFile = File(outputDir, "EDIT_VIDEO_${System.currentTimeMillis()}.$ext")
         lastExportedFile = outputFile
 
-        try {
-            val tempVideo = File(cacheDir, "input_video.mp4")
-            contentResolver.openInputStream(videoUri!!)?.use { input ->
-                FileOutputStream(tempVideo).use { output -> input.copyTo(output) }
+        // Baca semua masukan UI di benang utama SEBELUM pekerjaan berat.
+        val effectFilter = VideoProHelper.getVisualFilter(b.spinnerEffects.selectedItem.toString())
+        val beautyCmd = getBeautyFilterCommand(b.spinnerVideoFilters.selectedItem.toString())
+        val wmText = b.etWatermark.text.toString().replace("'", "").replace(":", " ")
+        var wmCmd = ""
+        if (wmText.isNotEmpty()) {
+            val pos = VideoProHelper.getWatermarkPosition(b.spinnerTextPos.selectedItem.toString())
+            val color = when (b.spinnerTextColor.selectedItemPosition) {
+                1 -> "black"; 2 -> "yellow"; 3 -> "red"; 4 -> "blue"; 5 -> "green"; else -> "white"
             }
+            wmCmd = ",drawtext=text='$wmText':fontcolor=$color:fontsize=36:box=1:boxcolor=black@0.5:$pos"
+        }
+        val srcUri = videoUri
+        val extraFilter = extraVideoFilter
+        val rev = useReverse
+        val mute = useMute
+        val gif = useGif
 
-            val baseFilter = StringBuilder("scale=$resolution,setsar=1,fps=$fps")
-            val effectFilter = VideoProHelper.getVisualFilter(b.spinnerEffects.selectedItem.toString())
-            if (effectFilter.isNotEmpty()) baseFilter.append(",$effectFilter")
-
-            val selectedFilter = b.spinnerVideoFilters.selectedItem.toString()
-            val beautyCmd = getBeautyFilterCommand(selectedFilter)
-
-            val wmText = b.etWatermark.text.toString().replace("'", "").replace(":", " ")
-            var wmCmd = ""
-            if (wmText.isNotEmpty()) {
-                val pos = VideoProHelper.getWatermarkPosition(b.spinnerTextPos.selectedItem.toString())
-                val color = when (b.spinnerTextColor.selectedItemPosition) {
-                    1 -> "black"; 2 -> "yellow"; 3 -> "red"; 4 -> "blue"; 5 -> "green"; else -> "white"
+        // Penyalinan berkas masukan + penyusunan perintah berjalan di
+        // benang LATAR. Sebelumnya penyalinan video (bisa ratusan MB)
+        // berjalan di benang utama sehingga aplikasi bisa terhenti (ANR)
+        // dan ditutup sistem saat ekspor dimulai.
+        Thread {
+            try {
+                val tempVideo = File(cacheDir, "input_video.mp4")
+                contentResolver.openInputStream(srcUri!!)?.use { input ->
+                    FileOutputStream(tempVideo).use { output -> input.copyTo(output) }
                 }
-                wmCmd = ",drawtext=text='$wmText':fontcolor=$color:fontsize=36:box=1:boxcolor=black@0.5:$pos"
-            }
 
-            val cmd = StringBuilder("-y ")
-            if (extraVideoFilter.contains("-ss")) cmd.append("$extraVideoFilter ")
-            cmd.append("-i \"${tempVideo.absolutePath}\" ")
+                val baseFilter = StringBuilder("scale=$resolution,setsar=1,fps=$fps")
+                if (effectFilter.isNotEmpty()) baseFilter.append(",$effectFilter")
 
-            if (beautyCmd.isNotEmpty() && isComplexFilter(beautyCmd)) {
-                val chain = "[0:v]$baseFilter[base];[base]$beautyCmd[out]"
-                cmd.append("-filter_complex \"$chain\" -map \"[out]\" ")
-                if (wmCmd.isNotEmpty()) cmd.append("-vf \"${wmCmd.removePrefix(",")}\" ")
-                if (!useMute) cmd.append("-map 0:a? ")
-            } else {
-                val vFilter = StringBuilder(baseFilter)
-                if (beautyCmd.isNotEmpty()) vFilter.append(",$beautyCmd")
-                if (useReverse) vFilter.append(",reverse")
-                vFilter.append(wmCmd)
-                cmd.append("-vf \"$vFilter\" ")
-            }
+                val cmd = StringBuilder("-y ")
+                if (extraFilter.contains("-ss")) cmd.append("$extraFilter ")
+                cmd.append("-i \"${tempVideo.absolutePath}\" ")
 
-            if (useGif) {
-                cmd.append("-an ")
-            } else if (useMute) {
-                cmd.append("-c:v libx264 -pix_fmt yuv420p -an ")
-            } else if (extraVideoFilter.isNotEmpty() && !extraVideoFilter.contains("-ss")) {
-                cmd.append(extraVideoFilter).append(" ")
-            } else {
-                cmd.append("-c:v libx264 -pix_fmt yuv420p -c:a aac ")
-            }
+                if (beautyCmd.isNotEmpty() && isComplexFilter(beautyCmd)) {
+                    // Tanda air digabung ke rantai -filter_complex yang sama.
+                    // Sebelumnya cabang ini menambahkan -vf TERPISAH di
+                    // samping -filter_complex, yang selalu ditolak FFmpeg
+                    // (dua sumber filter untuk keluaran yang sama).
+                    val chain = if (wmCmd.isNotEmpty())
+                        "[0:v]$baseFilter[base];[base]$beautyCmd[wm];[wm]${wmCmd.removePrefix(",")}[out]"
+                    else
+                        "[0:v]$baseFilter[base];[base]$beautyCmd[out]"
+                    cmd.append("-filter_complex \"$chain\" -map \"[out]\" ")
+                    if (!mute) cmd.append("-map 0:a? ")
+                } else {
+                    val vFilter = StringBuilder(baseFilter)
+                    if (beautyCmd.isNotEmpty()) vFilter.append(",$beautyCmd")
+                    if (rev) vFilter.append(",reverse")
+                    vFilter.append(wmCmd)
+                    cmd.append("-vf \"$vFilter\" ")
+                }
 
-            cmd.append("\"${outputFile.absolutePath}\"")
+                if (gif) {
+                    cmd.append("-an ")
+                } else if (mute) {
+                    cmd.append("-c:v libx264 -pix_fmt yuv420p -an ")
+                } else if (extraFilter.isNotEmpty() && !extraFilter.contains("-ss")) {
+                    cmd.append(extraFilter).append(" ")
+                } else {
+                    cmd.append("-c:v libx264 -pix_fmt yuv420p -c:a aac ")
+                }
 
-            FFmpegKit.executeAsync(cmd.toString(), { session ->
+                cmd.append("\"${outputFile.absolutePath}\"")
+
+                FFmpegKit.executeAsync(cmd.toString(), { session ->
+                    runOnUiThread {
+                        b.btnExport.isEnabled = true
+                        b.btnExport.text = "📤 Ekspor Video"
+                        notif.hideEdit()
+                        val ok = try { ReturnCode.isSuccess(session.returnCode) } catch (t: Throwable) { false }
+                        if (ok) {
+                            registerVideoToMediaStore(outputFile)
+                            Toast.makeText(this, "✅ Berhasil! Tekan 'Putar Hasil Video'", Toast.LENGTH_LONG).show()
+                            extraVideoFilter = ""
+                            useReverse = false; useMute = false; useGif = false
+                        } else {
+                            Toast.makeText(this, "❌ Gagal memproses video.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }, { }, { })
+
+            } catch (t: Throwable) {
                 runOnUiThread {
                     b.btnExport.isEnabled = true
                     b.btnExport.text = "📤 Ekspor Video"
                     notif.hideEdit()
-                    if (ReturnCode.isSuccess(session.returnCode)) {
-                        registerVideoToMediaStore(outputFile)
-                        Toast.makeText(this, "✅ Berhasil! Tekan 'Putar Hasil Video'", Toast.LENGTH_LONG).show()
-                        extraVideoFilter = ""
-                        useReverse = false; useMute = false; useGif = false
-                    } else {
-                        Toast.makeText(this, "❌ Gagal memproses video.", Toast.LENGTH_LONG).show()
-                    }
+                    Toast.makeText(this, "Error: ${t.message ?: "kesalahan tak terduga"}", Toast.LENGTH_SHORT).show()
                 }
-            }, { }, { })
-
-        } catch (e: Exception) {
-            b.btnExport.isEnabled = true
-            b.btnExport.text = "📤 Ekspor Video"
-            notif.hideEdit()
-            Toast.makeText(this, "Error: ${e.message}", Toast.LENGTH_SHORT).show()
-        }
+            }
+        }.start()
     }
 
     private fun renderSlideshow(resolution: String, fps: String) {
@@ -435,86 +458,99 @@ class VideoEditorActivity : AppCompatActivity() {
         val outputFile = File(outputDir, "EDIT_${System.currentTimeMillis()}.mp4")
         lastExportedFile = outputFile
 
-        try {
-            val writer = concatFile.bufferedWriter()
-            imageUris.forEachIndexed { idx, uri ->
-                val tempImg = File(cacheDir, "img_$idx.jpg")
-                contentResolver.openInputStream(uri)?.use { input ->
-                    FileOutputStream(tempImg).use { output -> input.copyTo(output) }
+        // Baca masukan UI di benang utama, lalu kerjakan penyalinan berkas
+        // dan penyusunan perintah di benang LATAR (dulu semua penyalinan
+        // gambar berjalan di benang utama -> berisiko ANR saat ekspor).
+        val effectFilter = VideoProHelper.getVisualFilter(b.spinnerEffects.selectedItem.toString())
+        val beautyCmd = getBeautyFilterCommand(b.spinnerVideoFilters.selectedItem.toString())
+        val wmText = b.etWatermark.text.toString().replace("'", "").replace(":", " ")
+        var wmCmd = ""
+        if (wmText.isNotEmpty()) {
+            val pos = VideoProHelper.getWatermarkPosition(b.spinnerTextPos.selectedItem.toString())
+            val color = when (b.spinnerTextColor.selectedItemPosition) {
+                1 -> "black"; 2 -> "yellow"; 3 -> "red"; 4 -> "blue"; 5 -> "green"; else -> "white"
+            }
+            wmCmd = ",drawtext=text='$wmText':fontcolor=$color:fontsize=36:box=1:boxcolor=black@0.5:$pos"
+        }
+        val imgUris = imageUris.toList()
+        val bgmUri = audioUri
+        val mute = useMute
+
+        Thread {
+            try {
+                val writer = concatFile.bufferedWriter()
+                imgUris.forEachIndexed { idx, uri ->
+                    val tempImg = File(cacheDir, "img_$idx.jpg")
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        FileOutputStream(tempImg).use { output -> input.copyTo(output) }
+                    }
+                    writer.write("file '${tempImg.absolutePath}'\n")
+                    writer.write("duration $duration\n")
                 }
-                writer.write("file '${tempImg.absolutePath}'\n")
-                writer.write("duration $duration\n")
-            }
-            val lastImg = File(cacheDir, "img_last.jpg")
-            contentResolver.openInputStream(imageUris.last())?.use { input ->
-                FileOutputStream(lastImg).use { output -> input.copyTo(output) }
-            }
-            writer.write("file '${lastImg.absolutePath}'\n")
-            writer.close()
-
-            val baseFilter = StringBuilder("scale=$resolution,setsar=1,fps=$fps")
-            val effectFilter = VideoProHelper.getVisualFilter(b.spinnerEffects.selectedItem.toString())
-            if (effectFilter.isNotEmpty()) baseFilter.append(",$effectFilter")
-
-            val selectedFilter = b.spinnerVideoFilters.selectedItem.toString()
-            val beautyCmd = getBeautyFilterCommand(selectedFilter)
-
-            val wmText = b.etWatermark.text.toString().replace("'", "").replace(":", " ")
-            var wmCmd = ""
-            if (wmText.isNotEmpty()) {
-                val pos = VideoProHelper.getWatermarkPosition(b.spinnerTextPos.selectedItem.toString())
-                val color = when (b.spinnerTextColor.selectedItemPosition) {
-                    1 -> "black"; 2 -> "yellow"; 3 -> "red"; 4 -> "blue"; 5 -> "green"; else -> "white"
+                val lastImg = File(cacheDir, "img_last.jpg")
+                contentResolver.openInputStream(imgUris.last())?.use { input ->
+                    FileOutputStream(lastImg).use { output -> input.copyTo(output) }
                 }
-                wmCmd = ",drawtext=text='$wmText':fontcolor=$color:fontsize=36:box=1:boxcolor=black@0.5:$pos"
-            }
+                writer.write("file '${lastImg.absolutePath}'\n")
+                writer.close()
 
-            val cmd = StringBuilder("-y -f concat -safe 0 -i \"${concatFile.absolutePath}\" ")
-            if (audioUri != null && !useMute) {
-                val tempAudio = File(cacheDir, "bgm.m4a")
-                contentResolver.openInputStream(audioUri!!)?.use { input ->
-                    FileOutputStream(tempAudio).use { output -> input.copyTo(output) }
+                val baseFilter = StringBuilder("scale=$resolution,setsar=1,fps=$fps")
+                if (effectFilter.isNotEmpty()) baseFilter.append(",$effectFilter")
+
+                val cmd = StringBuilder("-y -f concat -safe 0 -i \"${concatFile.absolutePath}\" ")
+                if (bgmUri != null && !mute) {
+                    val tempAudio = File(cacheDir, "bgm.m4a")
+                    contentResolver.openInputStream(bgmUri)?.use { input ->
+                        FileOutputStream(tempAudio).use { output -> input.copyTo(output) }
+                    }
+                    cmd.append("-i \"${tempAudio.absolutePath}\" ")
                 }
-                cmd.append("-i \"${tempAudio.absolutePath}\" ")
-            }
 
-            if (beautyCmd.isNotEmpty() && isComplexFilter(beautyCmd)) {
-                val chain = "[0:v]$baseFilter[base];[base]$beautyCmd[out]"
-                cmd.append("-filter_complex \"$chain\" -map \"[out]\" ")
-                if (wmCmd.isNotEmpty()) cmd.append("-vf \"${wmCmd.removePrefix(",")}\" ")
-                if (audioUri != null && !useMute) cmd.append("-map 1:a ")
-            } else {
-                val vFilter = StringBuilder(baseFilter)
-                if (beautyCmd.isNotEmpty()) vFilter.append(",$beautyCmd")
-                vFilter.append(wmCmd)
-                cmd.append("-vf \"$vFilter\" ")
-            }
+                if (beautyCmd.isNotEmpty() && isComplexFilter(beautyCmd)) {
+                    // Sama seperti render video asli: tanda air digabung ke
+                    // rantai -filter_complex, bukan -vf terpisah.
+                    val chain = if (wmCmd.isNotEmpty())
+                        "[0:v]$baseFilter[base];[base]$beautyCmd[wm];[wm]${wmCmd.removePrefix(",")}[out]"
+                    else
+                        "[0:v]$baseFilter[base];[base]$beautyCmd[out]"
+                    cmd.append("-filter_complex \"$chain\" -map \"[out]\" ")
+                    if (bgmUri != null && !mute) cmd.append("-map 1:a ")
+                } else {
+                    val vFilter = StringBuilder(baseFilter)
+                    if (beautyCmd.isNotEmpty()) vFilter.append(",$beautyCmd")
+                    vFilter.append(wmCmd)
+                    cmd.append("-vf \"$vFilter\" ")
+                }
 
-            cmd.append("-c:v libx264 -pix_fmt yuv420p ")
-            if (useMute) cmd.append("-an ")
-            else if (audioUri != null) cmd.append("-c:a aac -shortest ")
-            cmd.append("\"${outputFile.absolutePath}\"")
+                cmd.append("-c:v libx264 -pix_fmt yuv420p ")
+                if (mute) cmd.append("-an ")
+                else if (bgmUri != null) cmd.append("-c:a aac -shortest ")
+                cmd.append("\"${outputFile.absolutePath}\"")
 
-            FFmpegKit.executeAsync(cmd.toString(), { session ->
+                FFmpegKit.executeAsync(cmd.toString(), { session ->
+                    runOnUiThread {
+                        b.btnExport.isEnabled = true
+                        b.btnExport.text = "📤 Ekspor Video"
+                        notif.hideEdit()
+                        val ok = try { ReturnCode.isSuccess(session.returnCode) } catch (t: Throwable) { false }
+                        if (ok) {
+                            registerVideoToMediaStore(outputFile)
+                            Toast.makeText(this, "✅ Berhasil! Tekan 'Putar Hasil Video'", Toast.LENGTH_LONG).show()
+                            useMute = false; useGif = false; useReverse = false
+                        } else {
+                            Toast.makeText(this, "❌ Gagal membuat video.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }, { }, { })
+            } catch (t: Throwable) {
                 runOnUiThread {
                     b.btnExport.isEnabled = true
                     b.btnExport.text = "📤 Ekspor Video"
                     notif.hideEdit()
-                    if (ReturnCode.isSuccess(session.returnCode)) {
-                        registerVideoToMediaStore(outputFile)
-                        Toast.makeText(this, "✅ Berhasil! Tekan 'Putar Hasil Video'", Toast.LENGTH_LONG).show()
-                        useMute = false; useGif = false; useReverse = false
-                    } else {
-                        Toast.makeText(this, "❌ Gagal membuat video.", Toast.LENGTH_LONG).show()
-                    }
+                    Toast.makeText(this, "Error: ${t.message ?: "kesalahan tak terduga"}", Toast.LENGTH_SHORT).show()
                 }
-            }, { }, { })
-        } catch (e: Exception) {
-            b.btnExport.isEnabled = true
-            b.btnExport.text = "📤 Ekspor Video"
-            notif.hideEdit()
-            Toast.makeText(this, "Error: ${e.message}", Toast.LENGTH_SHORT).show()
-        }
+            }
+        }.start()
     }
 
     private fun registerVideoToMediaStore(file: File) {
@@ -554,13 +590,19 @@ class VideoEditorActivity : AppCompatActivity() {
     private fun runVideoTool(cmd: String, doneMsg: String) {
         Toast.makeText(this, "Memproses... mohon tunggu.", Toast.LENGTH_LONG).show()
         notif.showEdit("Memproses Video", doneMsg)
-        FFmpegKit.executeAsync(cmd, { session ->
-            runOnUiThread {
-                notif.hideEdit()
-                if (com.arthenica.ffmpegkit.ReturnCode.isSuccess(session.returnCode)) Toast.makeText(this, doneMsg, Toast.LENGTH_LONG).show()
-                else Toast.makeText(this, "Gagal memproses video.", Toast.LENGTH_LONG).show()
-            }
-        })
+        try {
+            FFmpegKit.executeAsync(cmd, { session ->
+                runOnUiThread {
+                    notif.hideEdit()
+                    val ok = try { com.arthenica.ffmpegkit.ReturnCode.isSuccess(session.returnCode) } catch (t: Throwable) { false }
+                    if (ok) Toast.makeText(this, doneMsg, Toast.LENGTH_LONG).show()
+                    else Toast.makeText(this, "Gagal memproses video.", Toast.LENGTH_LONG).show()
+                }
+            })
+        } catch (t: Throwable) {
+            notif.hideEdit()
+            Toast.makeText(this, "Gagal memulai proses video: ${t.message ?: "FFmpeg tidak tersedia"}", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun extractAudioOnly() {

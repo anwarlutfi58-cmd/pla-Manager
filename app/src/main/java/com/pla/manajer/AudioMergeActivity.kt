@@ -29,6 +29,10 @@ class AudioMergeActivity : AppCompatActivity() {
         b = ActivityAudioMergeBinding.inflate(layoutInflater)
         setContentView(b.root)
 
+        // Halaman ini memakai FFmpeg (pustaka native 64-bit); di HP 32-bit
+        // tutup dengan penjelasan, bukan tertutup mendadak.
+        if (!com.pla.manajer.util.FfmpegSupport.guard(this)) return
+
         b.btnPickAudio1.setOnClickListener { pickAudio1.launch("audio/*") }
         b.btnPickAudio2.setOnClickListener { pickAudio2.launch("audio/*") }
 
@@ -51,41 +55,59 @@ class AudioMergeActivity : AppCompatActivity() {
         b.btnMergeAudio.isEnabled = false
         b.tvStatusMerge.text = "Sedang menggabungkan audio..."
 
-        // Simpan URI ke File sementara
+        // Simpan URI ke File sementara — di benang LATAR, bukan benang
+        // utama, agar penyalinan berkas besar tidak membuat aplikasi
+        // terhenti (ANR) saat penggabungan dimulai.
         val tempFile1 = File(cacheDir, "temp_merge_1")
         val tempFile2 = File(cacheDir, "temp_merge_2")
-        
-        try {
-            contentResolver.openInputStream(audioUri1!!)?.use { input ->
-                FileOutputStream(tempFile1).use { output -> input.copyTo(output) }
-            }
-            contentResolver.openInputStream(audioUri2!!)?.use { input ->
-                FileOutputStream(tempFile2).use { output -> input.copyTo(output) }
-            }
-        } catch (e: Exception) {
-            Toast.makeText(this, "Gagal membaca file", Toast.LENGTH_SHORT).show()
-            b.btnMergeAudio.isEnabled = true
-            return
-        }
+        val uri1 = audioUri1
+        val uri2 = audioUri2
 
-        val outputFile = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "MERGE_${System.currentTimeMillis()}.mp3")
-        
-        // Perintah FFmpeg untuk menggabungkan audio
-        val cmd = "-y -i \"${tempFile1.absolutePath}\" -i \"${tempFile2.absolutePath}\" -filter_complex \"[0:a][1:a]concat=n=2:v=0:a=1[out]\" -map \"[out]\" \"${outputFile.absolutePath}\""
+        Thread {
+            try {
+                contentResolver.openInputStream(uri1!!)?.use { input ->
+                    FileOutputStream(tempFile1).use { output -> input.copyTo(output) }
+                }
+                contentResolver.openInputStream(uri2!!)?.use { input ->
+                    FileOutputStream(tempFile2).use { output -> input.copyTo(output) }
+                }
+            } catch (t: Throwable) {
+                runOnUiThread {
+                    Toast.makeText(this, "Gagal membaca file", Toast.LENGTH_SHORT).show()
+                    b.btnMergeAudio.isEnabled = true
+                    b.tvStatusMerge.text = "Gagal membaca berkas audio."
+                }
+                return@Thread
+            }
 
-        FFmpegKit.executeAsync(cmd, { session ->
-            runOnUiThread {
-                b.btnMergeAudio.isEnabled = true
-                if (ReturnCode.isSuccess(session.returnCode)) {
-                    b.tvStatusMerge.text = "Berhasil disimpan di:\n${outputFile.name}"
-                    Toast.makeText(this, "Audio berhasil digabung!", Toast.LENGTH_LONG).show()
-                    tempFile1.delete()
-                    tempFile2.delete()
-                } else {
+            val outputFile = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "MERGE_${System.currentTimeMillis()}.mp3")
+
+            // Perintah FFmpeg untuk menggabungkan audio
+            val cmd = "-y -i \"${tempFile1.absolutePath}\" -i \"${tempFile2.absolutePath}\" -filter_complex \"[0:a][1:a]concat=n=2:v=0:a=1[out]\" -map \"[out]\" \"${outputFile.absolutePath}\""
+
+            try {
+                FFmpegKit.executeAsync(cmd, { session ->
+                    runOnUiThread {
+                        b.btnMergeAudio.isEnabled = true
+                        val ok = try { ReturnCode.isSuccess(session.returnCode) } catch (t: Throwable) { false }
+                        if (ok) {
+                            b.tvStatusMerge.text = "Berhasil disimpan di:\n${outputFile.name}"
+                            Toast.makeText(this, "Audio berhasil digabung!", Toast.LENGTH_LONG).show()
+                            tempFile1.delete()
+                            tempFile2.delete()
+                        } else {
+                            b.tvStatusMerge.text = "Gagal menggabungkan audio."
+                            Toast.makeText(this, "Gagal menggabungkan audio.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }, { }, { })
+            } catch (t: Throwable) {
+                runOnUiThread {
+                    b.btnMergeAudio.isEnabled = true
                     b.tvStatusMerge.text = "Gagal menggabungkan audio."
-                    Toast.makeText(this, "Gagal: ${session.failStackTrace}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "Gagal memulai penggabungan: ${t.message ?: "FFmpeg tidak tersedia"}", Toast.LENGTH_LONG).show()
                 }
             }
-        }, { }, { })
+        }.start()
     }
 }
