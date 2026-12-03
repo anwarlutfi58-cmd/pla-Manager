@@ -97,9 +97,7 @@ class GithubBuilderActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnMenu2).setOnClickListener { showSearchDialog() }
         findViewById<Button>(R.id.btnMenu3).setOnClickListener { showReleasesDialog() }
         findViewById<Button>(R.id.btnMenu4).setOnClickListener { showCreateRepoDialog() }
-        findViewById<Button>(R.id.btnMenu5).setOnClickListener {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/settings/pages")))
-        }
+        findViewById<Button>(R.id.btnMenu5).setOnClickListener { showPagesInfoDialog() }
         findViewById<Button>(R.id.btnMenu6).setOnClickListener {
             val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             clipboard.setPrimaryClip(ClipData.newPlainText("GitHub Token", token))
@@ -136,7 +134,7 @@ class GithubBuilderActivity : AppCompatActivity() {
                 when (which) {
                     0 -> showInstallWorkflowToAll()
                     1 -> showBuildHowItWorks()
-                    2 -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://docs.github.com/en/actions")))
+                    2 -> showActionsInfoDialog()
                 }
             }.show()
     }
@@ -326,9 +324,8 @@ class GithubBuilderActivity : AppCompatActivity() {
                 } else {
                     AlertDialog.Builder(this@GithubBuilderActivity)
                         .setTitle("Rilis $repo")
-                        .setItems(result.map { it.first }.toTypedArray()) { _, which ->
-                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(result[which].second)))
-                        }.setPositiveButton("Tutup", null).show()
+                        .setItems(result.map { it.first }.toTypedArray()) { _, _ -> showReleaseDetailInApp(repo) }
+                        .setPositiveButton("Tutup", null).show()
                 }
             } else {
                 Toast.makeText(this@GithubBuilderActivity, "Gagal mengambil rilis", Toast.LENGTH_SHORT).show()
@@ -363,6 +360,70 @@ class GithubBuilderActivity : AppCompatActivity() {
             }
             if (success) Toast.makeText(this@GithubBuilderActivity, "Repositori '$name' berhasil dibuat!", Toast.LENGTH_LONG).show()
             else Toast.makeText(this@GithubBuilderActivity, "Gagal membuat repositori", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // ===== DALAM APLIKASI (tanpa browser; pengecualian hanya membuat token) =====
+    private fun showPagesInfoDialog() {
+        val input = EditText(this).apply { hint = "username/nama-repo" }
+        AlertDialog.Builder(this).setTitle("Status GitHub Pages").setView(input)
+            .setPositiveButton("Lihat") { _, _ ->
+                val parts = input.text.toString().trim().split("/")
+                if (parts.size == 2) {
+                    lifecycleScope.launch {
+                        val info = com.pla.manajer.util.GithubApiHelper.getPagesInfo(token, parts[0], parts[1])
+                        AlertDialog.Builder(this@GithubBuilderActivity).setTitle("GitHub Pages").setMessage(info).setPositiveButton("Tutup", null).show()
+                    }
+                }
+            }.setNegativeButton("Batal", null).show()
+    }
+
+    private fun showActionsInfoDialog() {
+        val msg = """
+            GitHub Actions adalah mesin build otomatis GitHub:
+
+            • Workflow adalah berkas .yml di folder .github/workflows repo.
+            • Setiap push atau pemicu manual menjalankan build di server GitHub.
+            • Hasilnya berupa Artefak (berkas unduhan) dan/atau Rilis.
+            • Di PLA Manajer semua itu bisa dipantau dan diunduh dari menu repo (menu 5, 6, 7, 8) tanpa membuka situs.
+        """.trimIndent()
+        AlertDialog.Builder(this).setTitle("Tentang GitHub Actions").setMessage(msg).setPositiveButton("Tutup", null).show()
+    }
+
+    private fun showReleaseDetailInApp(repoFull: String) {
+        val parts = repoFull.split("/")
+        if (parts.size != 2) return
+        lifecycleScope.launch {
+            val releases = com.pla.manajer.util.GithubApiHelper.getReleasesDetailed(token, parts[0], parts[1])
+            if (releases.isNullOrEmpty()) {
+                Toast.makeText(this@GithubBuilderActivity, "Tidak ada detail rilis.", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            val labels = releases.map { "${it.tag} - ${it.name}" }.toTypedArray()
+            AlertDialog.Builder(this@GithubBuilderActivity)
+                .setTitle("Pilih Rilis")
+                .setItems(labels) { _, which ->
+                    val r = releases[which]
+                    val bodyText = r.body.ifEmpty { "(tanpa catatan rilis)" }
+                    if (r.assets.isEmpty()) {
+                        AlertDialog.Builder(this@GithubBuilderActivity).setTitle("${r.tag} - ${r.name}").setMessage(bodyText).setPositiveButton("Tutup", null).show()
+                    } else {
+                        val assetLabels = r.assets.map { "${it.name} (${it.sizeBytes / 1024} KB)" }.toTypedArray()
+                        AlertDialog.Builder(this@GithubBuilderActivity)
+                            .setTitle("${r.tag} - ${r.name}")
+                            .setMessage("$bodyText\n\nKetuk aset untuk mengunduh di dalam aplikasi:")
+                            .setItems(assetLabels) { _, ai ->
+                                val asset = r.assets[ai]
+                                Toast.makeText(this@GithubBuilderActivity, "Mengunduh ${asset.name}...", Toast.LENGTH_LONG).show()
+                                lifecycleScope.launch {
+                                    val f = com.pla.manajer.util.GithubApiHelper.downloadReleaseAsset(this@GithubBuilderActivity, token, asset)
+                                    Toast.makeText(this@GithubBuilderActivity, if (f != null) "Terunduh: ${f.absolutePath}" else "Gagal mengunduh", Toast.LENGTH_LONG).show()
+                                }
+                            }
+                            .setPositiveButton("Tutup", null).show()
+                    }
+                }
+                .setNegativeButton("Batal", null).show()
         }
     }
 }

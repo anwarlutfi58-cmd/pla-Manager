@@ -16,6 +16,7 @@ import androidx.lifecycle.lifecycleScope
 import com.pla.manajer.util.ApkBuilderHelper
 import com.pla.manajer.util.GithubApiHelper
 import com.pla.manajer.util.GithubFeatureHelper
+import com.pla.manajer.util.NotificationHelper
 import kotlinx.coroutines.launch
 import java.io.File
 import java.text.SimpleDateFormat
@@ -109,18 +110,14 @@ class GithubRepoDetailActivity : AppCompatActivity() {
         // 14. RIWAYAT COMMIT (lihat & kembalikan)
         findViewById<Button>(R.id.btn14).setOnClickListener { showCommitsManageDialog() }
 
-        // 15. SECRETS DAN VARIABLES
-        findViewById<Button>(R.id.btn15).setOnClickListener {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$repoHtmlUrl/settings/secrets/actions")))
-        }
+        // 15. SECRETS DAN VARIABLES (di dalam aplikasi via API, tanpa browser)
+        findViewById<Button>(R.id.btn15).setOnClickListener { showSecretsDialog() }
 
         // 16. INFO REPOSITORI (lengkap dari API)
         findViewById<Button>(R.id.btn16).setOnClickListener { showRepoFullInfo() }
 
-        // 17. UNDUH REPOSITORI (ZIP)
-        findViewById<Button>(R.id.btn17).setOnClickListener {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$repoHtmlUrl/archive/refs/heads/main.zip")))
-        }
+        // 17. UNDUH REPOSITORI (ZIP) — diunduh DI DALAM aplikasi via API
+        findViewById<Button>(R.id.btn17).setOnClickListener { downloadRepoZipInApp() }
 
         // 18. UBAH STATUS PRIVASI
         findViewById<Button>(R.id.btn18).setOnClickListener { showPrivacyDialog() }
@@ -137,10 +134,8 @@ class GithubRepoDetailActivity : AppCompatActivity() {
         // 22. SITUS WEB (GITHUB PAGES)
         findViewById<Button>(R.id.btn22).setOnClickListener { openPages() }
 
-        // 23. BUKA DI BROWSER
-        findViewById<Button>(R.id.btn23).setOnClickListener {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(repoHtmlUrl)))
-        }
+        // 23. TAUTAN REPOSITORI (ditampilkan & disalin di dalam aplikasi)
+        findViewById<Button>(R.id.btn23).setOnClickListener { showLinksDialog() }
 
         // 24. HAPUS REPOSITORI
         findViewById<Button>(R.id.btn24).setOnClickListener { showDeleteConfirm() }
@@ -162,9 +157,7 @@ class GithubRepoDetailActivity : AppCompatActivity() {
                 }.toTypedArray()
                 AlertDialog.Builder(this@GithubRepoDetailActivity)
                     .setTitle("Status Build Terbaru")
-                    .setItems(display) { _, which ->
-                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(latest[which].htmlUrl)))
-                    }
+                    .setItems(display) { _, which -> showRunDetail(latest[which]) }
                     .setPositiveButton("Tutup", null).show()
             }
         }
@@ -182,9 +175,7 @@ class GithubRepoDetailActivity : AppCompatActivity() {
                 }.toTypedArray()
                 AlertDialog.Builder(this@GithubRepoDetailActivity)
                     .setTitle("Riwayat Pembangunan (${runs.size})")
-                    .setItems(display) { _, which ->
-                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(runs[which].htmlUrl)))
-                    }
+                    .setItems(display) { _, which -> showRunDetail(runs[which]) }
                     .setPositiveButton("Tutup", null).show()
             }
         }
@@ -213,15 +204,7 @@ class GithubRepoDetailActivity : AppCompatActivity() {
                 AlertDialog.Builder(this@GithubRepoDetailActivity)
                     .setTitle("APK Berhasil Diunduh!")
                     .setMessage("Lokasi: ${apkFile.absolutePath}\n\nBuka atau instal sekarang?")
-                    .setPositiveButton("Instal APK") { _, _ ->
-                        val installIntent = Intent(Intent.ACTION_VIEW).apply {
-                            setDataAndType(Uri.fromFile(apkFile), "application/vnd.android.package-archive")
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
-                        try { startActivity(installIntent) } catch (e: Exception) {
-                            Toast.makeText(this@GithubRepoDetailActivity, "Izinkan instal dari sumber tidak dikenal di Pengaturan.", Toast.LENGTH_LONG).show()
-                        }
-                    }
+                    .setPositiveButton("Instal APK") { _, _ -> installApk(apkFile) }
                     .setNegativeButton("Tutup", null).show()
             } else {
                 Toast.makeText(this@GithubRepoDetailActivity, "Gagal mengunduh APK.", Toast.LENGTH_LONG).show()
@@ -294,9 +277,7 @@ class GithubRepoDetailActivity : AppCompatActivity() {
         AlertDialog.Builder(this)
             .setTitle("Lindungi dari Tanda Tangan Ulang")
             .setMessage(msg)
-            .setPositiveButton("Buka Secrets GitHub") { _, _ ->
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$repoHtmlUrl/settings/secrets/actions")))
-            }
+            .setPositiveButton("Lihat Secrets & Variables") { _, _ -> showSecretsDialog() }
             .setNegativeButton("Tutup", null).show()
     }
 
@@ -345,7 +326,8 @@ class GithubRepoDetailActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val success = ApkBuilderHelper.setupBuildWorkflow(token, repoOwner, repoName, true)
             if (success) {
-                Toast.makeText(this@GithubRepoDetailActivity, "Workflow dipasang! APK muncul di menu 7 setelah build selesai.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@GithubRepoDetailActivity, "Workflow dipasang! Memantau build sampai selesai.", Toast.LENGTH_LONG).show()
+                watchBuildProgress()
             } else {
                 Toast.makeText(this@GithubRepoDetailActivity, "Gagal memasang workflow.", Toast.LENGTH_SHORT).show()
             }
@@ -423,17 +405,15 @@ class GithubRepoDetailActivity : AppCompatActivity() {
                 .setItems(display) { _, which ->
                     val target = releases[which]
                     AlertDialog.Builder(this@GithubRepoDetailActivity)
-                        .setTitle("Hapus Rilis?")
-                        .setMessage("Hapus rilis '${target.tag}' permanen?")
-                        .setPositiveButton("HAPUS") { _, _ ->
+                        .setTitle("Rilis ${target.tag}")
+                        .setMessage("Pilih tindakan untuk rilis ini — semua di dalam aplikasi.")
+                        .setPositiveButton("Lihat & Unduh Aset") { _, _ -> showReleaseDetail(target) }
+                        .setNegativeButton("Batal", null)
+                        .setNeutralButton("HAPUS") { _, _ ->
                             lifecycleScope.launch {
                                 val ok = GithubApiHelper.deleteRelease(token, repoOwner, repoName, target.id)
                                 Toast.makeText(this@GithubRepoDetailActivity, if (ok) "Rilis dihapus" else "Gagal menghapus", Toast.LENGTH_SHORT).show()
                             }
-                        }
-                        .setNegativeButton("Batal", null)
-                        .setNeutralButton("Buka di Browser") { _, _ ->
-                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target.htmlUrl)))
                         }
                         .show()
                 }
@@ -461,13 +441,14 @@ class GithubRepoDetailActivity : AppCompatActivity() {
                 .setTitle("Riwayat Commit (${commits.size})")
                 .setItems(display) { _, which ->
                     val target = commits[which]
-                    AlertDialog.Builder(this@GithubRepoDetailActivity)
-                        .setTitle("Commit ${target.sha.take(7)}")
-                        .setMessage("${target.message}\n\nBuka detail di browser?")
-                        .setPositiveButton("Buka di Browser") { _, _ ->
-                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$repoHtmlUrl/commit/${target.sha}")))
-                        }
-                        .setNegativeButton("Tutup", null).show()
+                    Toast.makeText(this@GithubRepoDetailActivity, "Memuat detail commit...", Toast.LENGTH_SHORT).show()
+                    lifecycleScope.launch {
+                        val detail = GithubApiHelper.getCommitDetail(token, repoOwner, repoName, target.sha)
+                        AlertDialog.Builder(this@GithubRepoDetailActivity)
+                            .setTitle("Detail Commit")
+                            .setMessage(detail)
+                            .setPositiveButton("Tutup", null).show()
+                    }
                 }
                 .setPositiveButton("Tutup", null).show()
         }
@@ -584,7 +565,152 @@ class GithubRepoDetailActivity : AppCompatActivity() {
     }
 
     private fun openPages() {
+        Toast.makeText(this, "Memuat status Pages...", Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            val info = GithubApiHelper.getPagesInfo(token, repoOwner, repoName)
+            AlertDialog.Builder(this@GithubRepoDetailActivity)
+                .setTitle("Situs Web (GitHub Pages)")
+                .setMessage(info)
+                .setPositiveButton("Tutup", null).show()
+        }
+    }
+
+    // ===== DALAM APLIKASI: secrets, unduh ZIP, tautan, detail run/commit/rilis =====
+    private fun showSecretsDialog() {
+        Toast.makeText(this, "Memuat secrets & variables...", Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            val text = GithubApiHelper.getSecretsAndVariables(token, repoOwner, repoName)
+            AlertDialog.Builder(this@GithubRepoDetailActivity)
+                .setTitle("Secrets dan Variables")
+                .setMessage(text)
+                .setPositiveButton("Tutup", null).show()
+        }
+    }
+
+    private fun downloadRepoZipInApp() {
+        Toast.makeText(this, "Mengunduh ZIP repositori...", Toast.LENGTH_LONG).show()
+        lifecycleScope.launch {
+            val f = GithubApiHelper.downloadRepoZip(this@GithubRepoDetailActivity, token, repoOwner, repoName)
+            if (f != null) {
+                NotificationHelper(this@GithubRepoDetailActivity).showFile("Unduhan selesai", f.name, 0)
+                AlertDialog.Builder(this@GithubRepoDetailActivity)
+                    .setTitle("ZIP Berhasil Diunduh")
+                    .setMessage("Lokasi: ${f.absolutePath}")
+                    .setPositiveButton("Tutup", null).show()
+            } else Toast.makeText(this@GithubRepoDetailActivity, "Gagal mengunduh ZIP.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun showLinksDialog() {
         val pagesUrl = if (repoName.endsWith(".github.io")) "https://$repoName" else "https://$repoOwner.github.io/$repoName"
-        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(pagesUrl)))
+        AlertDialog.Builder(this)
+            .setTitle("Tautan Repositori")
+            .setMessage("Repo: $repoHtmlUrl\n\nSitus (Pages): $pagesUrl")
+            .setPositiveButton("Salin Tautan Repo") { _, _ -> copyLink() }
+            .setNegativeButton("Tutup", null).show()
+    }
+
+    private fun showRunDetail(r: GithubApiHelper.RunInfo) {
+        AlertDialog.Builder(this)
+            .setTitle(r.name)
+            .setMessage("Status: ${r.status}\nHasil: ${r.conclusion ?: "masih berjalan"}\nDibuat: ${r.createdAt}\n\nDetail lengkap langkah build ada di menu 8 (Lihat workflow dan log) — semua di dalam aplikasi.")
+            .setPositiveButton("Tutup", null).show()
+    }
+
+    private fun showReleaseDetail(r: GithubApiHelper.ReleaseInfo) {
+        lifecycleScope.launch {
+            val detailed = GithubApiHelper.getReleasesDetailed(token, repoOwner, repoName)
+            val full = detailed?.firstOrNull { it.id == r.id }
+            if (full == null) {
+                Toast.makeText(this@GithubRepoDetailActivity, "Gagal memuat detail rilis.", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            val bodyText = full.body.ifEmpty { "(tanpa catatan rilis)" }
+            if (full.assets.isEmpty()) {
+                AlertDialog.Builder(this@GithubRepoDetailActivity)
+                    .setTitle("${full.tag} - ${full.name}")
+                    .setMessage("$bodyText\n\nRilis ini tidak punya berkas aset.")
+                    .setPositiveButton("Tutup", null).show()
+            } else {
+                val labels = full.assets.map { "${it.name} (${it.sizeBytes / 1024} KB, diunduh ${it.downloadCount}x)" }.toTypedArray()
+                AlertDialog.Builder(this@GithubRepoDetailActivity)
+                    .setTitle("${full.tag} - ${full.name}")
+                    .setMessage("$bodyText\n\nKetuk aset untuk mengunduh di dalam aplikasi:")
+                    .setItems(labels) { _, which ->
+                        val asset = full.assets[which]
+                        Toast.makeText(this@GithubRepoDetailActivity, "Mengunduh ${asset.name}...", Toast.LENGTH_LONG).show()
+                        lifecycleScope.launch {
+                            val f = GithubApiHelper.downloadReleaseAsset(this@GithubRepoDetailActivity, token, asset)
+                            if (f != null) {
+                                NotificationHelper(this@GithubRepoDetailActivity).showFile("Unduhan selesai", f.name, 0)
+                                val isApk = f.name.endsWith(".apk", true)
+                                val dlg = AlertDialog.Builder(this@GithubRepoDetailActivity)
+                                    .setTitle("Berhasil Diunduh")
+                                    .setMessage("Lokasi: ${f.absolutePath}")
+                                    .setNegativeButton("Tutup", null)
+                                if (isApk) dlg.setPositiveButton("Instal APK") { _, _ -> installApk(f) }
+                                dlg.show()
+                            } else Toast.makeText(this@GithubRepoDetailActivity, "Gagal mengunduh aset.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                    .setPositiveButton("Tutup", null).show()
+            }
+        }
+    }
+
+    private fun installApk(apkFile: File) {
+        try {
+            val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.provider", apkFile)
+            val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(installIntent)
+        } catch (e: Exception) {
+            Toast.makeText(this, "Izinkan instal dari sumber tidak dikenal di Pengaturan.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    // Status MENUNGGU + DURASI selama build berjalan, notifikasi saat selesai.
+    private fun watchBuildProgress() {
+        val startMs = System.currentTimeMillis()
+        val tv = TextView(this).apply {
+            text = "Menunggu build dimulai di GitHub...\nSudah berjalan: 00:00"
+            setPadding(50, 30, 50, 10)
+            contentDescription = "Status menunggu pembangunan APK"
+        }
+        val dlg = AlertDialog.Builder(this)
+            .setTitle("Pembangunan APK Berjalan")
+            .setView(tv)
+            .setNegativeButton("Tutup (build tetap berjalan)", null)
+            .create()
+        dlg.show()
+        lifecycleScope.launch {
+            var done: String? = null
+            while (done == null) {
+                kotlinx.coroutines.delay(5000)
+                val elapsed = (System.currentTimeMillis() - startMs) / 1000
+                val mmss = String.format("%02d:%02d", elapsed / 60, elapsed % 60)
+                val state = GithubApiHelper.getLatestRunState(token, repoOwner, repoName)
+                if (state != null && state.status == "completed") {
+                    done = state.conclusion ?: "selesai"
+                    tv.text = "Build selesai: ${done.uppercase()}\nTotal durasi tunggu: $mmss"
+                } else {
+                    tv.text = "Build sedang berjalan di GitHub (status: ${state?.status ?: "menunggu"})...\nSudah berjalan: $mmss"
+                }
+                if (!dlg.isShowing && done == null) break
+            }
+            if (done != null) {
+                NotificationHelper(this@GithubRepoDetailActivity)
+                    .showFile("Pembangunan APK selesai", "Hasil: ${done.uppercase()} untuk $repoName", 0)
+                if (dlg.isShowing) {
+                    AlertDialog.Builder(this@GithubRepoDetailActivity)
+                        .setTitle("Pembangunan Selesai")
+                        .setMessage("Hasil: ${done.uppercase()}\n\nUnduh hasilnya dari menu 7 (Unduh APK terbaru) — tetap di dalam aplikasi.")
+                        .setPositiveButton("Tutup") { _, _ -> dlg.dismiss() }
+                        .show()
+                }
+            }
+        }
     }
 }

@@ -51,7 +51,7 @@
         <Button android:id="@+id/btn20" android:layout_width="match_parent" android:layout_height="60dp" android:text="20. Salin tautan repositori" android:backgroundTint="#0D47A1" android:textColor="#FFFFFF" android:layout_marginBottom="8dp"/>
         <Button android:id="@+id/btn21" android:layout_width="match_parent" android:layout_height="60dp" android:text="21. Bagikan tautan repositori" android:backgroundTint="#0D47A1" android:textColor="#FFFFFF" android:layout_marginBottom="8dp"/>
         <Button android:id="@+id/btn22" android:layout_width="match_parent" android:layout_height="60dp" android:text="22. Situs web (GitHub Pages)" android:backgroundTint="#0D47A1" android:textColor="#FFFFFF" android:layout_marginBottom="8dp"/>
-        <Button android:id="@+id/btn23" android:layout_width="match_parent" android:layout_height="60dp" android:text="23. Buka di browser" android:backgroundTint="#0D47A1" android:textColor="#FFFFFF" android:layout_marginBottom="8dp"/>
+        <Button android:id="@+id/btn23" android:layout_width="match_parent" android:layout_height="60dp" android:text="23. Tautan repositori (lihat &amp; salin)" android:backgroundTint="#0D47A1" android:textColor="#FFFFFF" android:layout_marginBottom="8dp"/>
         <Button android:id="@+id/btn24" android:layout_width="match_parent" android:layout_height="60dp" android:text="24. Hapus repositori" android:backgroundTint="#B71C1C" android:textColor="#FFFFFF" android:layout_marginBottom="16dp"/>
 
         <Button android:id="@+id/btnBack" android:layout_width="match_parent" android:layout_height="60dp" android:text="Kembali" android:backgroundTint="#757575" android:textColor="#FFFFFF"/>

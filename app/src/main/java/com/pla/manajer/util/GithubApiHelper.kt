@@ -361,4 +361,144 @@ object GithubApiHelper {
             client.newCall(request).execute().isSuccessful
         } catch (e: Exception) { false }
     }
+
+    // ===== TAMBAHAN: semua berjalan DI DALAM aplikasi lewat API (tanpa browser) =====
+
+    data class AssetInfo(val id: Long, val name: String, val sizeBytes: Long, val downloadCount: Int, val apiUrl: String)
+    data class ReleaseFull(val id: Long, val tag: String, val name: String, val body: String, val htmlUrl: String, val assets: List<AssetInfo>)
+    data class RunState(val id: Long, val status: String, val conclusion: String?, val createdAt: String, val updatedAt: String, val branch: String)
+
+    /** Rilis lengkap: keterangan/isi rilis + daftar aset yang bisa diunduh di aplikasi. */
+    suspend fun getReleasesDetailed(token: String, owner: String, repo: String): List<ReleaseFull>? = withContext(Dispatchers.IO) {
+        try {
+            val req = Request.Builder().url("https://api.github.com/repos/$owner/$repo/releases").header("Authorization", "token $token").build()
+            val res = client.newCall(req).execute()
+            if (!res.isSuccessful) return@withContext null
+            val arr = JSONArray(res.body?.string() ?: "")
+            val list = mutableListOf<ReleaseFull>()
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val assets = mutableListOf<AssetInfo>()
+                val aArr = o.optJSONArray("assets")
+                if (aArr != null) for (j in 0 until aArr.length()) {
+                    val a = aArr.getJSONObject(j)
+                    assets.add(AssetInfo(a.getLong("id"), a.optString("name", ""), a.optLong("size", 0), a.optInt("download_count", 0), a.optString("url", "")))
+                }
+                list.add(ReleaseFull(o.getLong("id"), o.optString("tag_name", ""), o.optString("name", ""), o.optString("body", ""), o.optString("html_url", ""), assets))
+            }
+            list
+        } catch (e: Exception) { null }
+    }
+
+    /** Unduh aset rilis lewat API (Accept octet-stream) ke folder Download/PLA_Rilis. */
+    suspend fun downloadReleaseAsset(context: android.content.Context, token: String, asset: AssetInfo): java.io.File? = withContext(Dispatchers.IO) {
+        try {
+            val req = Request.Builder().url(asset.apiUrl)
+                .header("Authorization", "token $token")
+                .header("Accept", "application/octet-stream").build()
+            val res = client.newCall(req).execute()
+            if (!res.isSuccessful) return@withContext null
+            val bytes = res.body?.bytes() ?: return@withContext null
+            val dir = java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "PLA_Rilis").apply { mkdirs() }
+            val out = java.io.File(dir, asset.name)
+            out.writeBytes(bytes)
+            out
+        } catch (e: Exception) { null }
+    }
+
+    /** Unduh ZIP repositori lewat API (zipball) ke folder Download/PLA_Rilis. */
+    suspend fun downloadRepoZip(context: android.content.Context, token: String, owner: String, repo: String): java.io.File? = withContext(Dispatchers.IO) {
+        try {
+            val req = Request.Builder().url("https://api.github.com/repos/$owner/$repo/zipball").header("Authorization", "token $token").build()
+            val res = client.newCall(req).execute()
+            if (!res.isSuccessful) return@withContext null
+            val bytes = res.body?.bytes() ?: return@withContext null
+            val dir = java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "PLA_Rilis").apply { mkdirs() }
+            val out = java.io.File(dir, "$repo.zip")
+            out.writeBytes(bytes)
+            out
+        } catch (e: Exception) { null }
+    }
+
+    /** Nama-nama Secrets (nilainya memang tidak pernah bisa dibaca, juga di situs)
+     *  + Variables (nama & nilai) — ditampilkan di dalam aplikasi. */
+    suspend fun getSecretsAndVariables(token: String, owner: String, repo: String): String = withContext(Dispatchers.IO) {
+        val sb = StringBuilder()
+        try {
+            val sReq = Request.Builder().url("https://api.github.com/repos/$owner/$repo/actions/secrets?per_page=100").header("Authorization", "token $token").build()
+            val sRes = client.newCall(sReq).execute()
+            sb.append("SECRETS (hanya nama; nilai rahasia tidak bisa dibaca di mana pun):\n")
+            if (sRes.isSuccessful) {
+                val arr = JSONObject(sRes.body?.string() ?: "{}").optJSONArray("secrets")
+                if (arr == null || arr.length() == 0) sb.append("• (belum ada)\n")
+                else for (i in 0 until arr.length()) sb.append("• ${arr.getJSONObject(i).optString("name")}\n")
+            } else sb.append("• Gagal memuat (kode ${sRes.code})\n")
+        } catch (e: Exception) { sb.append("• Error: ${e.message}\n") }
+        try {
+            val vReq = Request.Builder().url("https://api.github.com/repos/$owner/$repo/actions/variables?per_page=100").header("Authorization", "token $token").build()
+            val vRes = client.newCall(vReq).execute()
+            sb.append("\nVARIABLES:\n")
+            if (vRes.isSuccessful) {
+                val arr = JSONObject(vRes.body?.string() ?: "{}").optJSONArray("variables")
+                if (arr == null || arr.length() == 0) sb.append("• (belum ada)\n")
+                else for (i in 0 until arr.length()) { val o = arr.getJSONObject(i); sb.append("• ${o.optString("name")} = ${o.optString("value")}\n") }
+            } else sb.append("• Gagal memuat (kode ${vRes.code})\n")
+        } catch (e: Exception) { sb.append("• Error: ${e.message}\n") }
+        sb.toString()
+    }
+
+    /** Status GitHub Pages dari API, ditampilkan di dalam aplikasi. */
+    suspend fun getPagesInfo(token: String, owner: String, repo: String): String = withContext(Dispatchers.IO) {
+        try {
+            val req = Request.Builder().url("https://api.github.com/repos/$owner/$repo/pages").header("Authorization", "token $token").build()
+            val res = client.newCall(req).execute()
+            if (res.code == 404) return@withContext "GitHub Pages BELUM aktif untuk repo ini.\n\nAktifkan lewat pembuatan token? Bukan — Pages diaktifkan dari pengaturan repo; alamat situsnya nanti: https://$owner.github.io/$repo/"
+            if (!res.isSuccessful) return@withContext "Gagal memuat status Pages (kode ${res.code})."
+            val o = JSONObject(res.body?.string() ?: "{}")
+            "GitHub Pages AKTIF\n\nAlamat situs: ${o.optString("html_url")}\nStatus: ${o.optString("status", "-")}\nSumber: ${o.optJSONObject("source")?.optString("branch", "-")} / ${o.optJSONObject("source")?.optString("path", "/")}\nHTTPS: ${o.optBoolean("https_enforced")}"
+        } catch (e: Exception) { "Error: ${e.message}" }
+    }
+
+    /** Detail satu commit dari API, ditampilkan di dalam aplikasi. */
+    suspend fun getCommitDetail(token: String, owner: String, repo: String, sha: String): String = withContext(Dispatchers.IO) {
+        try {
+            val req = Request.Builder().url("https://api.github.com/repos/$owner/$repo/commits/$sha").header("Authorization", "token $token").build()
+            val res = client.newCall(req).execute()
+            if (!res.isSuccessful) return@withContext "Gagal memuat commit (kode ${res.code})."
+            val o = JSONObject(res.body?.string() ?: "{}")
+            val c = o.optJSONObject("commit")
+            val stats = o.optJSONObject("stats")
+            val files = o.optJSONArray("files")
+            val sb = StringBuilder()
+            sb.append("Commit: ${o.optString("sha").take(7)}\n")
+            sb.append("Pesan: ${c?.optString("message", "")}\n")
+            sb.append("Penulis: ${c?.optJSONObject("author")?.optString("name", "")} (${c?.optJSONObject("author")?.optString("date", "")})\n")
+            if (stats != null) sb.append("Perubahan: +${stats.optInt("additions")} / -${stats.optInt("deletions")} (total ${stats.optInt("total")})\n")
+            if (files != null) {
+                sb.append("\nBerkas berubah (${files.length()}):\n")
+                for (i in 0 until files.length()) sb.append("• ${files.getJSONObject(i).optString("filename")} (${files.getJSONObject(i).optString("status")})\n")
+            }
+            sb.toString()
+        } catch (e: Exception) { "Error: ${e.message}" }
+    }
+
+    /** Keadaan run build terbaru (untuk status menunggu + durasi di aplikasi). */
+    suspend fun getLatestRunState(token: String, owner: String, repo: String): RunState? = withContext(Dispatchers.IO) {
+        try {
+            val req = Request.Builder().url("https://api.github.com/repos/$owner/$repo/actions/runs?per_page=1").header("Authorization", "token $token").build()
+            val res = client.newCall(req).execute()
+            if (!res.isSuccessful) return@withContext null
+            val arr = JSONObject(res.body?.string() ?: "{}").optJSONArray("workflow_runs") ?: return@withContext null
+            if (arr.length() == 0) return@withContext null
+            val o = arr.getJSONObject(0)
+            RunState(
+                id = o.getLong("id"),
+                status = o.optString("status", ""),
+                conclusion = if (o.isNull("conclusion")) null else o.optString("conclusion"),
+                createdAt = o.optString("created_at", ""),
+                updatedAt = o.optString("updated_at", ""),
+                branch = o.optString("head_branch", "")
+            )
+        } catch (e: Exception) { null }
+    }
 }
