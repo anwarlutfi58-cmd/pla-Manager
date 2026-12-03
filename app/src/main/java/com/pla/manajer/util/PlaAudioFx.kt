@@ -1,93 +1,65 @@
 package com.pla.manajer.util
 
 import android.content.Context
-import android.media.audiofx.BassBoost
-import android.media.audiofx.Equalizer
 
 /**
- * Equalizer GLOBAL: satu mesin efek untuk seluruh aplikasi.
- * Terikat ke sesi audio PlaMediaPlayer dan TETAP HIDUP walau layar pemutar ditutup.
+ * Equalizer GLOBAL — pintu masuk lama yang dipertahankan agar pemanggil
+ * yang ada (PlaMediaPlayer, SettingsActivity, GlobalEqualizerActivity)
+ * tidak berubah. Pekerjaan sesungguhnya kini dilakukan GlobalFxEngine:
+ *
+ * DULU kelas ini menempelkan audiofx Equalizer HANYA ke sesi pemutar
+ * internal aplikasi sendiri — itulah sebabnya equalizer "global" tidak
+ * pernah memengaruhi aplikasi lain. SEKARANG penempelan dikelola
+ * GlobalFxEngine: mesin DynamicsProcessing 32 pita + Limiter (API 28+)
+ * atau Equalizer bawaan sebagai cadangan, ditempel ke sesi campuran
+ * global (0), ke sesi aplikasi lain yang mulai memutar (lewat siaran
+ * ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION yang ditangkap
+ * GlobalEqualizerService), dan ke sesi pemutar internal aplikasi ini.
  */
 object PlaAudioFx {
-    private var equalizer: Equalizer? = null
-    private var bassBoost: BassBoost? = null
     private var attachedSession = -1
     private lateinit var prefs: Prefs
 
     fun init(context: Context) {
         if (!::prefs.isInitialized) prefs = Prefs(context.applicationContext)
+        GlobalFxEngine.init(context)
     }
 
     fun attach(sessionId: Int) {
         if (sessionId <= 0) return
-        if (attachedSession == sessionId && equalizer != null) { applyAll(); return }
-        release()
-        attachedSession = sessionId
-        try {
-            equalizer = Equalizer(0, sessionId)
+        if (attachedSession == sessionId && GlobalFxEngine.isAttached(sessionId)) {
             applyAll()
-        } catch (_: Exception) { equalizer = null }
-        try {
-            bassBoost = BassBoost(0, sessionId)
-            bassBoost?.enabled = prefs.eqEnabled && prefs.bassBoost > 0
-            if (bassBoost?.strengthSupported == true) {
-                bassBoost?.setStrength(prefs.bassBoost.toShort())
-            }
-        } catch (_: Exception) { bassBoost = null }
+            return
+        }
+        if (attachedSession > 0 && attachedSession != sessionId) {
+            GlobalFxEngine.releaseSession(attachedSession)
+        }
+        attachedSession = sessionId
+        GlobalFxEngine.attach(sessionId)
     }
 
     fun applyAll() {
-        val eq = equalizer ?: return
-        try {
-            eq.enabled = prefs.eqEnabled
-            if (!prefs.eqEnabled) return
-            val n = eq.numberOfBands.toInt()
-            val range = eq.bandLevelRange
-            for (i in 0 until n) {
-                val targetHz = mapBandToFreq(i, n)
-                val savedDb = prefs.getEqLevel(targetHz)
-                val levelMb = (savedDb * 100).toShort()
-                val clamped = levelMb.coerceIn(range[0], range[1])
-                eq.setBandLevel(i.toShort(), clamped)
-            }
-        } catch (_: Exception) {}
-        try {
-            bassBoost?.enabled = prefs.eqEnabled && prefs.bassBoost > 0
-            if (bassBoost?.strengthSupported == true) {
-                bassBoost?.setStrength(prefs.bassBoost.toShort())
-            }
-        } catch (_: Exception) {}
+        GlobalFxEngine.applyAll()
     }
 
-    /** Memetakan band hardware (biasanya 5) ke frekuensi ISO 32-band terdekat */
+    /** Pemetaan pita perangkat ke frekuensi ISO terdekat (dipakai cadangan). */
     fun mapBandToFreq(bandIndex: Int, totalBands: Int): Int {
-        val iso = intArrayOf(
-            20, 25, 31, 39, 49, 61, 76, 95, 119, 149, 186, 232, 290, 362, 453, 566,
-            707, 883, 1100, 1380, 1720, 2150, 2690, 3360, 4200, 5250, 6560, 8200,
-            10250, 12810, 16010, 20000
-        )
-        val eq = equalizer
-        if (eq != null) {
-            try {
-                val centerHz = eq.getCenterFreq(bandIndex.toShort()) / 1000
-                return iso.minByOrNull { kotlin.math.abs(it - centerHz) } ?: iso[0]
-            } catch (_: Exception) {}
-        }
-        val idx = ((bandIndex.toFloat() / maxOf(1, totalBands - 1)) * 31).toInt().coerceIn(0, 31)
+        val iso = GlobalFxEngine.ISO_FREQS
+        val centerHz = centerFreqHz(bandIndex)
+        if (centerHz > 0) return iso.minByOrNull { kotlin.math.abs(it - centerHz) } ?: iso[0]
+        val idx = ((bandIndex.toFloat() / maxOf(1, totalBands - 1)) * (iso.size - 1)).toInt()
+            .coerceIn(0, iso.size - 1)
         return iso[idx]
     }
 
-    fun numberOfBands(): Int = try { equalizer?.numberOfBands?.toInt() ?: 0 } catch (_: Exception) { 0 }
+    fun numberOfBands(): Int = GlobalFxEngine.bandCount()
 
-    fun bandLevelRange(): ShortArray? = try { equalizer?.bandLevelRange } catch (_: Exception) { null }
+    fun bandLevelRange(): ShortArray? = GlobalFxEngine.bandLevelRange()
 
-    fun centerFreqHz(band: Int): Int = try { (equalizer?.getCenterFreq(band.toShort()) ?: 0) / 1000 } catch (_: Exception) { 0 }
+    fun centerFreqHz(band: Int): Int = GlobalFxEngine.centerFreqHz(band)
 
     fun release() {
-        try { equalizer?.release() } catch (_: Exception) {}
-        try { bassBoost?.release() } catch (_: Exception) {}
-        equalizer = null
-        bassBoost = null
+        if (attachedSession > 0) GlobalFxEngine.releaseSession(attachedSession)
         attachedSession = -1
     }
 }
