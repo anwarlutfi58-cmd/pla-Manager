@@ -10,6 +10,7 @@ import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -81,7 +82,7 @@ class GithubBuilderActivity : AppCompatActivity() {
             }
             if (isValid) {
                 token = inputToken
-                com.pla.manajer.util.TokenStore.set(this, token)
+                com.pla.manajer.util.TokenStore.set(this@GithubBuilderActivity, token)
                 layoutLogin.visibility = View.GONE
                 layoutMain.visibility = View.VISIBLE
                 setupMenuButtons()
@@ -120,6 +121,7 @@ class GithubBuilderActivity : AppCompatActivity() {
             Toast.makeText(this, "Berhasil Logout", Toast.LENGTH_SHORT).show()
         }
         findViewById<Button>(R.id.btnMenu11).setOnClickListener { showOfflineHelp() }
+        findViewById<Button>(R.id.btnMenu12).setOnClickListener { showUsageAndPlan() }
     }
 
     /** MENU 8: Pengaturan Build APK global */
@@ -486,5 +488,43 @@ class GithubBuilderActivity : AppCompatActivity() {
             • Rahasia build hanya berupa NAMA di aplikasi; nilainya tidak pernah terbaca.
         """.trimIndent()
         AlertDialog.Builder(this).setTitle("Pusat Bantuan (Luring)").setMessage(text).setPositiveButton("Tutup", null).show()
+    }
+
+    /** Pengaturan: pemakaian, limit & langganan (setara halaman Billing situs). */
+    private fun showUsageAndPlan() {
+        Toast.makeText(this, "Memeriksa pemakaian & limit...", Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            val usage = com.pla.manajer.util.GithubApiHelper.getBillingUsage(token)
+            val tv = TextView(this@GithubBuilderActivity).apply {
+                text = usage
+                setPadding(50, 30, 50, 10)
+                contentDescription = usage.replace("\n", ". ")
+            }
+            AlertDialog.Builder(this@GithubBuilderActivity)
+                .setTitle("Pemakaian, Limit & Langganan")
+                .setView(tv)
+                .setPositiveButton("Lihat Paket & Upgrade") { _, _ -> showPlansDialog() }
+                .setNegativeButton("Tutup", null).show()
+        }
+    }
+
+    private fun showPlansDialog() {
+        val text = """
+            PILIHAN PAKET GITHUB (ringkasan; harga pasti & pembayaran ada di halaman penagihan GitHub):
+
+            • Free — $0. Untuk pribadi: repo publik tanpa batas, 2.000 menit Actions/bulan, penyimpanan artefak 500 MB.
+            • Pro — sekitar $4/bulan. 3.000 menit Actions/bulan, penyimpanan 1 GB, alat repo pribadi lebih lengkap.
+            • Team — sekitar $4/pengguna/bulan. Untuk tim: 3.000 menit Actions, aturan cabang & peninjau kode.
+            • Enterprise — mulai sekitar $21/pengguna/bulan. Keamanan & dukungan tingkat perusahaan, 50.000 menit Actions.
+
+            Catatan jujur: GitHub TIDAK menyediakan pembelian/upgrade langganan lewat API — tidak ada endpoint untuk membayar. Jadi tombol Upgrade di bawah membuka halaman penagihan resmi GitHub untuk langkah PEMBAYARAN saja (sama seperti membuat token: satu-satunya langkah yang memang wajib di luar aplikasi). Semua pengecekan pemakaian, limit, dan sisa kuota berjalan penuh di dalam aplikasi.
+        """.trimIndent()
+        AlertDialog.Builder(this)
+            .setTitle("Paket Langganan GitHub")
+            .setMessage(text)
+            .setPositiveButton("Upgrade di Halaman Penagihan GitHub") { _, _ ->
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/settings/billing")))
+            }
+            .setNegativeButton("Tutup", null).show()
     }
 }

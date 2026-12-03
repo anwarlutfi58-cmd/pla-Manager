@@ -606,6 +606,58 @@ object GithubApiHelper {
         sb.toString()
     }
 
+    /**
+     * Pemakaian & limit akun (setara halaman Billing situs):
+     * menit Actions terpakai/termasuk/sisa + penyimpanan bersama,
+     * dibaca dari API penagihan resmi GitHub (hanya-baca).
+     */
+    suspend fun getBillingUsage(token: String): String = withContext(Dispatchers.IO) {
+        val login = getMyLogin(token) ?: return@withContext "Tidak bisa membaca akun dari token."
+        val sb = StringBuilder()
+        try {
+            val userReq = Request.Builder().url("https://api.github.com/user").header("Authorization", "token $token").build()
+            val userRes = client.newCall(userReq).execute()
+            if (userRes.isSuccessful) {
+                val plan = JSONObject(userRes.body?.string() ?: "{}").optJSONObject("plan")
+                sb.append("Paket langganan saat ini: ${plan?.optString("name", "free") ?: "free"}\n\n")
+            }
+            val actReq = Request.Builder().url("https://api.github.com/users/$login/settings/billing/actions").header("Authorization", "token $token").build()
+            val actRes = client.newCall(actReq).execute()
+            if (actRes.isSuccessful) {
+                val o = JSONObject(actRes.body?.string() ?: "{}")
+                val used = o.optDouble("total_minutes_used", 0.0)
+                val included = o.optDouble("included_minutes", 0.0)
+                val paid = o.optDouble("total_paid_minutes_used", 0.0)
+                val remain = (included - used).coerceAtLeast(0.0)
+                val pct = if (included > 0) (used * 100 / included).toInt() else 0
+                sb.append("PEMAKAIAN GITHUB ACTIONS (build):\n")
+                sb.append("• Terpakai: ${used.toInt()} menit dari jatah ${included.toInt()} menit ($pct%)\n")
+                sb.append("• Sisa kuota: ${remain.toInt()} menit\n")
+                sb.append("• Menit berbayar (di luar jatah): ${paid.toInt()} menit\n")
+                sb.append(when {
+                    included <= 0.0 -> "• Status limit: paket ini tidak memberi jatah menit gratis.\n"
+                    used >= included -> "• Status limit: SUDAH MELEWATI batas jatah — build berikutnya bisa ditagih/dibatasi.\n"
+                    pct >= 80 -> "• Status limit: MENDEKATI batas (sudah $pct%).\n"
+                    else -> "• Status limit: aman, masih jauh dari batas.\n"
+                })
+            } else {
+                sb.append("Pemakaian Actions tidak terbaca (HTTP ${actRes.code}). Pada sebagian akun pribadi, GitHub hanya menampilkan angka ini di halaman Billing situs.\n")
+            }
+            val stReq = Request.Builder().url("https://api.github.com/users/$login/settings/billing/shared-storage").header("Authorization", "token $token").build()
+            val stRes = client.newCall(stReq).execute()
+            if (stRes.isSuccessful) {
+                val o = JSONObject(stRes.body?.string() ?: "{}")
+                val usedGb = o.optDouble("total_gigabytes_bandwidth_used", 0.0)
+                val inclGb = o.optDouble("included_gigabytes_bandwidth", 0.0)
+                val remainGb = (inclGb - usedGb).coerceAtLeast(0.0)
+                sb.append("\nPENYIMPANAN BERSAMA (artefak & rilis):\n")
+                sb.append("• Terpakai: ${String.format("%.2f", usedGb)} GB dari ${String.format("%.0f", inclGb)} GB\n")
+                sb.append("• Sisa: ${String.format("%.2f", remainGb)} GB\n")
+            }
+        } catch (e: Exception) { sb.append("Error: ${e.message}") }
+        sb.toString()
+    }
+
     /** Duplikat repositori (fork) ke akun sendiri. */
     suspend fun forkRepo(token: String, owner: String, repo: String): Boolean = withContext(Dispatchers.IO) {
         try {
