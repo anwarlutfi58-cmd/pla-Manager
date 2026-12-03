@@ -1316,6 +1316,7 @@ jobs:
 
     private fun showAiMenu() {
         val options = arrayOf(
+            "Pilih Model AI (saat ini: ${com.pla.manajer.util.AiHelper.selectedModel(this)})",
             "Perintah AI Langsung (ketik bahasa biasa)",
             "Perintah Suara",
             "Obrolan AI dalam Proyek",
@@ -1328,13 +1329,14 @@ jobs:
         )
         AlertDialog.Builder(this).setTitle("Asisten AI Proyek").setItems(options) { _, which ->
             when (which) {
-                0 -> {
+                0 -> showAiModelPicker()
+                1 -> {
                     val et = EditText(this).apply { hint = "Tulis perintahmu, mis. 'buatkan catatan rilis dari commit terakhir'"; contentDescription = "Perintah AI" }
                     AlertDialog.Builder(this).setTitle("Perintah AI Langsung").setView(et)
                         .setPositiveButton("Jalankan") { _, _ -> runAiCommand(et.text.toString()) }
                         .setNegativeButton("Batal", null).show()
                 }
-                1 -> {
+                2 -> {
                     try {
                         val intent = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                             putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -1344,13 +1346,13 @@ jobs:
                         voiceLauncher.launch(intent)
                     } catch (e: Exception) { Toast.makeText(this, "Perintah suara tidak tersedia di perangkat ini.", Toast.LENGTH_LONG).show() }
                 }
-                2 -> showAiChat()
-                3 -> aiBuildFromDescription()
-                4 -> aiFixBuildError()
-                5 -> aiWriteReleaseNotes()
-                6 -> aiReviewCode()
-                7 -> aiNameAndIcon()
-                8 -> aiTranslateApp()
+                3 -> showAiChat()
+                4 -> aiBuildFromDescription()
+                5 -> aiFixBuildError()
+                6 -> aiWriteReleaseNotes()
+                7 -> aiReviewCode()
+                8 -> aiNameAndIcon()
+                9 -> aiTranslateApp()
             }
         }.show()
     }
@@ -1359,7 +1361,7 @@ jobs:
         if (command.isBlank()) return
         Toast.makeText(this, "AI memproses perintah...", Toast.LENGTH_LONG).show()
         lifecycleScope.launch {
-            val result = com.pla.manajer.util.AiHelper.ask(token, aiSys(), "Perintah pengguna: $command\n\nJawab dengan penjelasan + langkah konkret memakai menu-menu PLA Manajer (menu bernomor di halaman repo). Bila perintahnya adalah membuat teks (nama, deskripsi, catatan), langsung tulis teksnya.")
+            val result = com.pla.manajer.util.AiHelper.ask(this@GithubRepoDetailActivity, token, aiSys(), "Perintah pengguna: $command\n\nJawab dengan penjelasan + langkah konkret memakai menu-menu PLA Manajer (menu bernomor di halaman repo). Bila perintahnya adalah membuat teks (nama, deskripsi, catatan), langsung tulis teksnya.")
             result.fold(
                 onSuccess = { answer ->
                     AlertDialog.Builder(this@GithubRepoDetailActivity).setTitle("Jawaban AI").setMessage(answer).setPositiveButton("Tutup", null).show()
@@ -1370,10 +1372,33 @@ jobs:
     }
 
     private fun showAiError(e: Throwable) {
+        // Penjelasan dibedakan per penyebab (jaringan ≠ token ≠ kuota),
+        // lihat AiHelper.explain — tidak lagi menyalahkan token untuk
+        // semua jenis kegagalan.
         AlertDialog.Builder(this)
             .setTitle("AI Belum Bisa Dipakai")
-            .setMessage("Pesan dari layanan: ${e.message}\n\nPenjelasan: fitur AI memakai GitHub Models dengan token GitHub milikmu sendiri (tanpa kunci tambahan). Bila ditolak, biasanya token belum punya akses GitHub Models atau batas gratis tercapai — coba lagi nanti; semua fitur non-AI tetap berjalan.")
+            .setMessage(com.pla.manajer.util.AiHelper.explain(e))
             .setPositiveButton("Tutup", null).show()
+    }
+
+    /** Pemilih model AI: daftar dari katalog resmi GitHub Models bila
+     *  bisa diambil (sama dengan situsnya), kalau tidak daftar bawaan. */
+    private fun showAiModelPicker() {
+        Toast.makeText(this, "Mengambil daftar model...", Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            val catalog = com.pla.manajer.util.AiHelper.fetchCatalog(token)
+            val models = catalog.getOrElse { com.pla.manajer.util.AiHelper.FALLBACK_MODELS }
+            val fromCatalog = catalog.isSuccess
+            val current = com.pla.manajer.util.AiHelper.selectedModel(this@GithubRepoDetailActivity)
+            val labels = models.map { if (it.id == current) "✓ ${it.label}" else it.label }.toTypedArray()
+            AlertDialog.Builder(this@GithubRepoDetailActivity)
+                .setTitle(if (fromCatalog) "Pilih Model AI (dari katalog GitHub Models)" else "Pilih Model AI (daftar bawaan — katalog daring gagal diambil)")
+                .setItems(labels) { _, which ->
+                    com.pla.manajer.util.Prefs(this@GithubRepoDetailActivity).aiModel = models[which].id
+                    Toast.makeText(this@GithubRepoDetailActivity, "Model AI: ${models[which].label}", Toast.LENGTH_LONG).show()
+                }
+                .setNegativeButton("Batal", null).show()
+        }
     }
 
     private fun showAiChat() {
@@ -1386,7 +1411,7 @@ jobs:
                 chatHistory.add(com.pla.manajer.util.AiHelper.Msg("user", text))
                 Toast.makeText(this, "AI menjawab...", Toast.LENGTH_SHORT).show()
                 lifecycleScope.launch {
-                    val result = com.pla.manajer.util.AiHelper.chat(token, chatHistory)
+                    val result = com.pla.manajer.util.AiHelper.chat(this@GithubRepoDetailActivity, token, chatHistory)
                     result.fold(
                         onSuccess = { answer ->
                             chatHistory.add(com.pla.manajer.util.AiHelper.Msg("assistant", answer))
@@ -1409,7 +1434,7 @@ jobs:
                 if (desc.isBlank()) return@setPositiveButton
                 Toast.makeText(this, "AI menyusun proyek...", Toast.LENGTH_LONG).show()
                 lifecycleScope.launch {
-                    val result = com.pla.manajer.util.AiHelper.ask(token, aiSys(),
+                    val result = com.pla.manajer.util.AiHelper.ask(this@GithubRepoDetailActivity, token, aiSys(),
                         "Deskripsi aplikasi: $desc\n\nBuat jawaban dengan format PERSIS:\nNAMA: <nama aplikasi>\nPAKET: <nama paket, mis. com.contoh.app>\nREADME:\n<isi README.md lengkap dalam markdown>")
                     result.fold(
                         onSuccess = { answer ->
@@ -1440,7 +1465,7 @@ jobs:
         Toast.makeText(this, "AI membaca log build terakhir...", Toast.LENGTH_LONG).show()
         lifecycleScope.launch {
             val log = GithubFeatureHelper.getLatestRunLog(token, repoOwner, repoName)
-            val result = com.pla.manajer.util.AiHelper.ask(token, aiSys(),
+            val result = com.pla.manajer.util.AiHelper.ask(this@GithubRepoDetailActivity, token, aiSys(),
                 "Ini log build yang gagal:\n${log.take(6000)}\n\nJelaskan penyebabnya dengan bahasa sederhana, lalu langkah perbaikannya satu per satu. Akhiri dengan baris: BERKAS: <path berkas yang paling mungkin salah, atau ->")
             result.fold(
                 onSuccess = { answer ->
@@ -1472,7 +1497,7 @@ jobs:
         lifecycleScope.launch {
             val commits = GithubApiHelper.getRepoCommitsFull(token, repoOwner, repoName) ?: emptyList()
             val commitText = commits.take(20).joinToString("\n") { "• ${it.message}" }
-            val result = com.pla.manajer.util.AiHelper.ask(token, aiSys(),
+            val result = com.pla.manajer.util.AiHelper.ask(this@GithubRepoDetailActivity, token, aiSys(),
                 "Tulis catatan rilis (release notes) Bahasa Indonesia yang rapi dari commit berikut:\n$commitText\n\nHanya tulis catatan rilisnya saja.")
             result.fold(
                 onSuccess = { notes ->
@@ -1508,7 +1533,7 @@ jobs:
                     lifecycleScope.launch {
                         val content = GithubApiHelper.getFileContentBase64(token, repoOwner, repoName, path)?.let { unb64(it) } ?: ""
                         if (content.isEmpty()) { Toast.makeText(this@GithubRepoDetailActivity, "Berkas tidak terbaca.", Toast.LENGTH_SHORT).show(); return@launch }
-                        val result = com.pla.manajer.util.AiHelper.ask(token, aiSys(),
+                        val result = com.pla.manajer.util.AiHelper.ask(this@GithubRepoDetailActivity, token, aiSys(),
                             "Periksa berkas kode $path berikut. Beri ringkasan fungsi, masalah yang ditemukan, dan saran perbaikan (Bahasa Indonesia sederhana):\n\n${content.take(6000)}")
                         result.fold(
                             onSuccess = { answer -> AlertDialog.Builder(this@GithubRepoDetailActivity).setTitle("Hasil Periksa AI — $path").setMessage(answer).setPositiveButton("Tutup", null).show() },
@@ -1528,7 +1553,7 @@ jobs:
                 if (theme.isBlank()) return@setPositiveButton
                 Toast.makeText(this, "AI memikirkan nama...", Toast.LENGTH_SHORT).show()
                 lifecycleScope.launch {
-                    val result = com.pla.manajer.util.AiHelper.ask(token, aiSys(),
+                    val result = com.pla.manajer.util.AiHelper.ask(this@GithubRepoDetailActivity, token, aiSys(),
                         "Tema aplikasi: $theme\n\nBeri 5 saran nama aplikasi (satu per baris, hanya namanya saja, tanpa nomor).")
                     result.fold(
                         onSuccess = { answer ->
@@ -1575,7 +1600,7 @@ jobs:
             val stringsB64 = GithubApiHelper.getFileContentBase64(token, repoOwner, repoName, "app/src/main/res/values/strings.xml")
             if (stringsB64 == null) { Toast.makeText(this@GithubRepoDetailActivity, "strings.xml tidak ditemukan.", Toast.LENGTH_LONG).show(); return@launch }
             val content = unb64(stringsB64)
-            val result = com.pla.manajer.util.AiHelper.ask(token, aiSys(),
+            val result = com.pla.manajer.util.AiHelper.ask(this@GithubRepoDetailActivity, token, aiSys(),
                 "Terjemahkan nilai teks di strings.xml Android berikut ke Bahasa Inggris. Keluarkan HANYA isi XML lengkapnya (mulai <resources>), tanpa penjelasan:\n\n${content.take(6000)}")
             result.fold(
                 onSuccess = { translated ->

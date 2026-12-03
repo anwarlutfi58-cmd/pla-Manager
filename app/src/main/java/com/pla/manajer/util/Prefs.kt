@@ -36,6 +36,17 @@ class Prefs(context: Context) {
         get() = prefs.getBoolean("show_hidden_files", false)
         set(value) = prefs.edit().putBoolean("show_hidden_files", value).apply()
 
+    // Model AI terpilih untuk Asisten AI (ID format penerbit/nama dari
+    // katalog GitHub Models). Kosong = bawaan AiHelper.DEFAULT_MODEL.
+    var aiModel: String
+        get() = prefs.getString("ai_model", "") ?: ""
+        set(value) = prefs.edit().putString("ai_model", value).apply()
+
+    // Penanda izin penyimpanan sudah pernah diminta (peluncuran pertama).
+    var storagePermRequested: Boolean
+        get() = prefs.getBoolean("storage_perm_requested", false)
+        set(value) = prefs.edit().putBoolean("storage_perm_requested", value).apply()
+
     // Pilihan ruangan mastering editor audio (indeks preset ruang).
     var masteringRoom: Int
         get() = prefs.getInt("mastering_room", 0)

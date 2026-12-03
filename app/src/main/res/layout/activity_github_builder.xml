@@ -85,9 +85,16 @@
             <Button android:id="@+id/btnMenu7" android:layout_width="match_parent" android:layout_height="60dp" android:text="7. Buat token di web" android:textAlignment="textStart" android:paddingStart="16dp" android:backgroundTint="#0D47A1" android:textColor="#FFFFFF" android:layout_marginBottom="8dp"/>
             <Button android:id="@+id/btnMenu8" android:layout_width="match_parent" android:layout_height="60dp" android:text="8. Pengaturan bangun APK" android:textAlignment="textStart" android:paddingStart="16dp" android:backgroundTint="#0D47A1" android:textColor="#FFFFFF" android:layout_marginBottom="8dp"/>
             <Button android:id="@+id/btnMenu9" android:layout_width="match_parent" android:layout_height="60dp" android:text="9. Tema tampilan" android:textAlignment="textStart" android:paddingStart="16dp" android:backgroundTint="#0D47A1" android:textColor="#FFFFFF" android:layout_marginBottom="8dp"/>
-            <Button android:id="@+id/btnMenu11" android:layout_width="match_parent" android:layout_height="60dp" android:text="11. Pusat Bantuan (luring, tanpa internet)" android:textAlignment="textStart" android:paddingStart="16dp" android:backgroundTint="#0D47A1" android:textColor="#FFFFFF" android:layout_marginBottom="8dp"/>
-            <Button android:id="@+id/btnMenu12" android:layout_width="match_parent" android:layout_height="60dp" android:text="12. Pengaturan: Pemakaian, Limit &amp; Langganan" android:textAlignment="textStart" android:paddingStart="16dp" android:backgroundTint="#0D47A1" android:textColor="#FFFFFF" android:layout_marginBottom="8dp"/>
-            <Button android:id="@+id/btnMenu10" android:layout_width="match_parent" android:layout_height="60dp" android:text="10. Keluar akun" android:textAlignment="textStart" android:paddingStart="16dp" android:backgroundTint="#B71C1C" android:textColor="#FFFFFF" android:layout_marginBottom="16dp"/>
+            <!-- Penomoran mengikuti URUTAN TAMPIL persis (ronde uji HP):
+                 sebelumnya Pusat Bantuan/Pemakaian bernomor 11/12 tampil
+                 SEBELUM Keluar akun bernomor 10, jadi nomor meloncat.
+                 Sekarang: 10 Pusat Bantuan, 11 Pemakaian, 12 Asisten AI
+                 (baru, juga ada di halaman utama ini), 13 Keluar akun
+                 (paling akhir, nomor terbesar). -->
+            <Button android:id="@+id/btnMenu11" android:layout_width="match_parent" android:layout_height="60dp" android:text="10. Pusat Bantuan (luring, tanpa internet)" android:textAlignment="textStart" android:paddingStart="16dp" android:backgroundTint="#0D47A1" android:textColor="#FFFFFF" android:layout_marginBottom="8dp"/>
+            <Button android:id="@+id/btnMenu12" android:layout_width="match_parent" android:layout_height="60dp" android:text="11. Pengaturan: Pemakaian, Limit &amp; Langganan" android:textAlignment="textStart" android:paddingStart="16dp" android:backgroundTint="#0D47A1" android:textColor="#FFFFFF" android:layout_marginBottom="8dp"/>
+            <Button android:id="@+id/btnMenu13" android:layout_width="match_parent" android:layout_height="60dp" android:text="12. Asisten AI (tanpa kunci API)" android:contentDescription="Asisten AI, menu nomor 12" android:textAlignment="textStart" android:paddingStart="16dp" android:backgroundTint="#0D47A1" android:textColor="#FFFFFF" android:layout_marginBottom="8dp"/>
+            <Button android:id="@+id/btnMenu10" android:layout_width="match_parent" android:layout_height="60dp" android:text="13. Keluar akun" android:textAlignment="textStart" android:paddingStart="16dp" android:backgroundTint="#B71C1C" android:textColor="#FFFFFF" android:layout_marginBottom="16dp"/>
         </LinearLayout>
 
         <Button android:id="@+id/btnBack" android:layout_width="match_parent" android:layout_height="60dp" android:text="Kembali" android:backgroundTint="#757575" android:textColor="#FFFFFF"/>

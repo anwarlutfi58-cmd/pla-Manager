@@ -122,6 +122,142 @@ class GithubBuilderActivity : AppCompatActivity() {
         }
         findViewById<Button>(R.id.btnMenu11).setOnClickListener { showOfflineHelp() }
         findViewById<Button>(R.id.btnMenu12).setOnClickListener { showUsageAndPlan() }
+        // MENU 12 (baru): Asisten AI juga di halaman utama Builder —
+        // sebelumnya hanya ada di halaman detail repo (menu 38), padahal
+        // membuat proyek baru dimulai dari halaman ini.
+        findViewById<Button>(R.id.btnMenu13).setOnClickListener { showAiMenuGeneral() }
+    }
+
+    // ===== ASISTEN AI UMUM (halaman utama Builder, tanpa repo terpilih) =====
+    private val aiChatHistory = mutableListOf<com.pla.manajer.util.AiHelper.Msg>()
+    private val aiVoiceLauncher = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { result ->
+        val text = result.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (!text.isNullOrEmpty()) runAiGeneral(text)
+        else Toast.makeText(this, "Perintah suara tidak terbaca.", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun aiSysGeneral() = "Kamu asisten di dalam aplikasi PLA Manajer (pembuat aplikasi berbasis GitHub). Jawab Bahasa Indonesia, singkat, jelas, ramah untuk pengguna tunanetra (tanpa tabel rumit)."
+
+    private fun showAiMenuGeneral() {
+        val options = arrayOf(
+            "Pilih Model AI (saat ini: ${com.pla.manajer.util.AiHelper.selectedModel(this)})",
+            "Perintah AI Langsung (ketik bahasa biasa)",
+            "Perintah Suara",
+            "Obrolan AI",
+            "AI Pembuat Aplikasi dari Deskripsi"
+        )
+        AlertDialog.Builder(this).setTitle("Asisten AI").setItems(options) { _, which ->
+            when (which) {
+                0 -> showAiModelPickerGeneral()
+                1 -> {
+                    val et = EditText(this).apply { hint = "Tulis perintahmu dengan bahasa biasa"; contentDescription = "Perintah AI" }
+                    AlertDialog.Builder(this).setTitle("Perintah AI Langsung").setView(et)
+                        .setPositiveButton("Jalankan") { _, _ -> runAiGeneral(et.text.toString()) }
+                        .setNegativeButton("Batal", null).show()
+                }
+                2 -> {
+                    try {
+                        val intent = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                            putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                            putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "id-ID")
+                            putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Ucapkan perintahmu")
+                        }
+                        aiVoiceLauncher.launch(intent)
+                    } catch (e: Exception) { Toast.makeText(this, "Perintah suara tidak tersedia di perangkat ini.", Toast.LENGTH_LONG).show() }
+                }
+                3 -> showAiChatGeneral()
+                4 -> aiBuildFromDescriptionGeneral()
+            }
+        }.show()
+    }
+
+    private fun showAiModelPickerGeneral() {
+        Toast.makeText(this, "Mengambil daftar model...", Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            val catalog = com.pla.manajer.util.AiHelper.fetchCatalog(token)
+            val models = catalog.getOrElse { com.pla.manajer.util.AiHelper.FALLBACK_MODELS }
+            val current = com.pla.manajer.util.AiHelper.selectedModel(this@GithubBuilderActivity)
+            val labels = models.map { if (it.id == current) "✓ ${it.label}" else it.label }.toTypedArray()
+            AlertDialog.Builder(this@GithubBuilderActivity)
+                .setTitle(if (catalog.isSuccess) "Pilih Model AI (dari katalog GitHub Models)" else "Pilih Model AI (daftar bawaan — katalog daring gagal diambil)")
+                .setItems(labels) { _, which ->
+                    com.pla.manajer.util.Prefs(this@GithubBuilderActivity).aiModel = models[which].id
+                    Toast.makeText(this@GithubBuilderActivity, "Model AI: ${models[which].label}", Toast.LENGTH_LONG).show()
+                }
+                .setNegativeButton("Batal", null).show()
+        }
+    }
+
+    private fun showAiErrorGeneral(e: Throwable) {
+        AlertDialog.Builder(this).setTitle("AI Belum Bisa Dipakai")
+            .setMessage(com.pla.manajer.util.AiHelper.explain(e))
+            .setPositiveButton("Tutup", null).show()
+    }
+
+    private fun runAiGeneral(command: String) {
+        if (command.isBlank()) return
+        Toast.makeText(this, "AI memproses perintah...", Toast.LENGTH_LONG).show()
+        lifecycleScope.launch {
+            val result = com.pla.manajer.util.AiHelper.ask(this@GithubBuilderActivity, token, aiSysGeneral(), "Perintah pengguna: $command\n\nJawab dengan penjelasan + langkah konkret memakai menu-menu PLA Manajer. Bila perintahnya membuat teks (nama, deskripsi, catatan), langsung tulis teksnya.")
+            result.fold(
+                onSuccess = { answer -> AlertDialog.Builder(this@GithubBuilderActivity).setTitle("Jawaban AI").setMessage(answer).setPositiveButton("Tutup", null).show() },
+                onFailure = { e -> showAiErrorGeneral(e) }
+            )
+        }
+    }
+
+    private fun showAiChatGeneral() {
+        val et = EditText(this).apply { hint = "Pesan untuk AI"; contentDescription = "Pesan obrolan AI" }
+        AlertDialog.Builder(this).setTitle("Obrolan AI").setView(et)
+            .setPositiveButton("Kirim") { _, _ ->
+                val text = et.text.toString()
+                if (text.isBlank()) return@setPositiveButton
+                if (aiChatHistory.isEmpty()) aiChatHistory.add(com.pla.manajer.util.AiHelper.Msg("system", aiSysGeneral()))
+                aiChatHistory.add(com.pla.manajer.util.AiHelper.Msg("user", text))
+                Toast.makeText(this, "AI menjawab...", Toast.LENGTH_SHORT).show()
+                lifecycleScope.launch {
+                    val result = com.pla.manajer.util.AiHelper.chat(this@GithubBuilderActivity, token, aiChatHistory)
+                    result.fold(
+                        onSuccess = { answer ->
+                            aiChatHistory.add(com.pla.manajer.util.AiHelper.Msg("assistant", answer))
+                            AlertDialog.Builder(this@GithubBuilderActivity).setTitle("AI").setMessage(answer)
+                                .setPositiveButton("Lanjut Mengobrol") { _, _ -> showAiChatGeneral() }
+                                .setNegativeButton("Tutup", null).show()
+                        },
+                        onFailure = { e -> showAiErrorGeneral(e) }
+                    )
+                }
+            }
+            .setNegativeButton("Tutup", null).show()
+    }
+
+    private fun aiBuildFromDescriptionGeneral() {
+        val et = EditText(this).apply { hint = "Jelaskan aplikasimu, mis. 'aplikasi catatan harian sederhana dengan pengingat'"; contentDescription = "Deskripsi aplikasi"; minLines = 3 }
+        AlertDialog.Builder(this).setTitle("AI Pembuat Aplikasi dari Deskripsi").setView(et)
+            .setPositiveButton("Buatkan") { _, _ ->
+                val desc = et.text.toString()
+                if (desc.isBlank()) return@setPositiveButton
+                Toast.makeText(this, "AI menyusun rancangan...", Toast.LENGTH_LONG).show()
+                lifecycleScope.launch {
+                    val result = com.pla.manajer.util.AiHelper.ask(this@GithubBuilderActivity, token, aiSysGeneral(),
+                        "Deskripsi aplikasi: $desc\n\nBuat jawaban dengan format PERSIS:\nNAMA: <nama aplikasi>\nREPO: <nama repositori, huruf kecil dan tanda hubung>\nREADME:\n<isi README.md lengkap dalam markdown>")
+                    result.fold(
+                        onSuccess = { answer ->
+                            val repoSlug = Regex("REPO:\\s*([A-Za-z0-9._-]+)").find(answer)?.groupValues?.get(1)?.trim() ?: ""
+                            val b = AlertDialog.Builder(this@GithubBuilderActivity)
+                                .setTitle("Rancangan dari AI")
+                                .setMessage(answer)
+                                .setNegativeButton("Tutup", null)
+                            if (repoSlug.isNotEmpty()) {
+                                b.setPositiveButton("Buat Repositori '$repoSlug'") { _, _ -> createRepo(repoSlug, desc) }
+                            }
+                            b.show()
+                        },
+                        onFailure = { e -> showAiErrorGeneral(e) }
+                    )
+                }
+            }
+            .setNegativeButton("Batal", null).show()
     }
 
     /** MENU 8: Pengaturan Build APK global */
