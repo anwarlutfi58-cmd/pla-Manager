@@ -100,7 +100,8 @@ androidComponents {
     onVariants { variant ->
         val abiName = if (variant.flavorName == "g32") "armeabi-v7a" else "arm64-v8a"
         variant.outputs.forEach { output ->
-            output.outputFileName.set("app-$abiName-${variant.buildType}.apk")
+            (output as com.android.build.api.variant.impl.VariantOutputImpl).outputFileName =
+                "app-$abiName-${variant.buildType}.apk"
         }
     }
 }
