@@ -58,10 +58,17 @@ object MediaBrowser {
                 }
                 // Abaikan folder sistem & aplikasi
                 if (path.contains("/Android/data/") || path.contains("/Android/obb/")) continue
+                // Saklar berkas tersembunyi (diawali titik): nonaktif = lewati
+                // berkas apa pun yang nama atau folder induknya diawali titik.
+                if (!Prefs(context).showHiddenFiles && isHiddenPath(path)) continue
                 out.add(File(path))
             }
         }
     }
+
+    /** true bila nama berkas atau salah satu folder induknya diawali titik. */
+    fun isHiddenPath(path: String): Boolean =
+        path.replace('\\', '/').split('/').any { it.length > 1 && it.startsWith(".") }
 
     /** Folder tingkat atas yang berisi media — dikelompokkan dari database, bukan scan manual */
     fun findMediaFolders(context: Context, type: String): List<File> {

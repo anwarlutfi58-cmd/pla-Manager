@@ -51,17 +51,29 @@
             </intent-filter>
         </activity>
 
-        <activity android:name=".ImageEditorActivity" android:label="PLA Edit Foto" android:exported="true">
+        <activity android:name=".ImageEditorActivity" android:label="PLA Gambar" android:exported="true">
             <intent-filter>
-                <action android:name="android.intent.action.SEND" /><action android:name="android.intent.action.EDIT" />
+                <action android:name="android.intent.action.SEND" /><action android:name="android.intent.action.EDIT" /><action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" /><data android:mimeType="image/*" />
             </intent-filter>
         </activity>
 
-        <activity android:name=".VideoEditorActivity" android:label="PLA Edit Video" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden">
+        <activity android:name=".VideoEditorActivity" android:label="PLA Video" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden">
             <intent-filter>
-                <action android:name="android.intent.action.SEND" /><action android:name="android.intent.action.EDIT" />
+                <action android:name="android.intent.action.SEND" /><action android:name="android.intent.action.EDIT" /><action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" /><data android:mimeType="video/*" />
+            </intent-filter>
+        </activity>
+
+        <!-- PLA Teks: editor teks bawaan. Hanya tipe teks yang benar-benar
+             bisa dibuka/disunting yang didaftarkan. -->
+        <activity android:name=".TextEditorActivity" android:label="PLA Teks" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" /><action android:name="android.intent.action.EDIT" /><action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/*" />
+                <data android:mimeType="application/json" />
+                <data android:mimeType="application/xml" />
             </intent-filter>
         </activity>
 
@@ -72,9 +84,9 @@
             </intent-filter>
         </activity>
 
-        <activity android:name=".AudioEditorActivity" android:label="PLA Edit Audio" android:exported="true">
+        <activity android:name=".AudioEditorActivity" android:label="PLA Audio" android:exported="true">
             <intent-filter>
-                <action android:name="android.intent.action.SEND" /><action android:name="android.intent.action.EDIT" />
+                <action android:name="android.intent.action.SEND" /><action android:name="android.intent.action.EDIT" /><action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" /><data android:mimeType="audio/*" />
             </intent-filter>
         </activity>

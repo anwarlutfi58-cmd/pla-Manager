@@ -29,6 +29,31 @@ class Prefs(context: Context) {
         get() = prefs.getInt("sort_mode", 0)
         set(value) = prefs.edit().putInt("sort_mode", value).apply()
 
+    // Saklar berkas tersembunyi (nama diawali titik). Bawaan NONAKTIF (false):
+    // berkas/folder bertanda titik tidak tampil dan tidak ikut terhitung,
+    // sama seperti perilaku bawaan File Manager+.
+    var showHiddenFiles: Boolean
+        get() = prefs.getBoolean("show_hidden_files", false)
+        set(value) = prefs.edit().putBoolean("show_hidden_files", value).apply()
+
+    // Pilihan ruangan mastering editor audio (indeks preset ruang).
+    var masteringRoom: Int
+        get() = prefs.getInt("mastering_room", 0)
+        set(value) = prefs.edit().putInt("mastering_room", value).apply()
+
+    // Pilihan tampilan editor teks PLA Teks (tersimpan antar pembukaan).
+    var textShowLineNumbers: Boolean
+        get() = prefs.getBoolean("text_show_line_numbers", true)
+        set(value) = prefs.edit().putBoolean("text_show_line_numbers", value).apply()
+
+    var textWordWrap: Boolean
+        get() = prefs.getBoolean("text_word_wrap", true)
+        set(value) = prefs.edit().putBoolean("text_word_wrap", value).apply()
+
+    var textFontSize: Int
+        get() = prefs.getInt("text_font_size", 16)
+        set(value) = prefs.edit().putInt("text_font_size", value).apply()
+
     // FIX: Default FALSE — user harus aktifkan manual di Pengaturan
     var showImageEditor: Boolean
         get() = prefs.getBoolean("show_image_editor", false)

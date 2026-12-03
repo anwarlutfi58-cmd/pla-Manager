@@ -90,9 +90,12 @@ object MediaScannerHelper {
             )?.use { cursor ->
                 val dataIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
                 val sizeIdx = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE)
+                val showHidden = Prefs(context).showHiddenFiles
                 while (cursor.moveToNext()) {
                     val path = if (dataIdx >= 0) cursor.getString(dataIdx) ?: "" else ""
                     if (isExcludedAppPath(path)) continue
+                    // Saklar berkas tersembunyi: nonaktif = berkas titik tidak terhitung.
+                    if (!showHidden && MediaBrowser.isHiddenPath(path)) continue
                     size += if (sizeIdx >= 0) cursor.getLong(sizeIdx) else 0L
                     count++
                 }
@@ -127,10 +130,12 @@ object MediaScannerHelper {
                 val nameIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
                 val mimeIdx = cursor.getColumnIndex(MediaStore.MediaColumns.MIME_TYPE)
                 val mediaTypeIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.MEDIA_TYPE)
+                val showHidden = Prefs(context).showHiddenFiles
                 while (cursor.moveToNext()) {
                     val size = if (sizeIdx >= 0) cursor.getLong(sizeIdx) else 0L
                     val path = if (dataIdx >= 0) cursor.getString(dataIdx) ?: "" else ""
                     if (isExcludedAppPath(path)) continue
+                    if (!showHidden && MediaBrowser.isHiddenPath(path)) continue
                     val name = if (nameIdx >= 0) cursor.getString(nameIdx) ?: "" else ""
                     val mime = if (mimeIdx >= 0) cursor.getString(mimeIdx) ?: "" else ""
                     val mediaType = if (mediaTypeIdx >= 0) cursor.getInt(mediaTypeIdx) else 0

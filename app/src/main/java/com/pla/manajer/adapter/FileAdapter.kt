@@ -26,6 +26,7 @@ class FileAdapter(
     var isSelectionMode = false
     var isRootMode = false
     var hideCheckboxAndMore = false
+    var showHiddenFiles = false
     val selectedFiles = mutableSetOf<File>()
     var fileCounts: Map<String, Int> = emptyMap()
 
@@ -39,20 +40,41 @@ class FileAdapter(
 
     override fun onBindViewHolder(h: VH, position: Int) {
         val f = items[position]
-        h.b.tvName.text = displayNames[f.absolutePath] ?: f.name
+        // Nama SELALU nama asli berkas/folder. Jumlah folder TIDAK lagi
+        // ditempel ke nama lalu diulang sebagai "N item" di baris bawah
+        // (tampilan lama dobel); sekarang pola File Manager+: nama di kiri,
+        // "(jumlah)" di kanan baris yang sama, tanpa baris pengulangan.
+        h.b.tvName.text = f.name
 
         val pattern = if (showDateTime) "dd MMM yyyy HH:mm" else "dd MMM yyyy"
         val dateStr = SimpleDateFormat(pattern, Locale.getDefault()).format(Date(f.lastModified()))
 
         if (f.isDirectory) {
-            val count = fileCounts[f.absolutePath] ?: (f.listFiles()?.size ?: 0)
-            h.b.tvMeta.text = "$count item"
+            val count = fileCounts[f.absolutePath]
+                ?: (f.listFiles()?.count { showHiddenFiles || !it.name.startsWith(".") } ?: 0)
+            h.b.tvCount.text = "($count)"
+            h.b.tvCount.visibility = View.VISIBLE
+            h.b.tvMeta.visibility = View.GONE
             h.b.ivIcon.setImageResource(R.drawable.ic_folder)
             h.b.ivIcon.contentDescription = "Folder"
+            h.b.root.contentDescription = buildString {
+                append("Folder "); append(f.name); append(", $count item")
+                if (selectedFiles.contains(f)) append(", ditandai")
+            }
         } else {
-            h.b.tvMeta.text = "${FileUtils.humanSize(f.length())} • $dateStr"
+            h.b.tvCount.visibility = View.GONE
+            h.b.tvMeta.visibility = View.VISIBLE
+            val format = f.extension.uppercase(Locale.getDefault())
+            h.b.tvMeta.text = if (format.isNotEmpty()) "${FileUtils.humanSize(f.length())} • $format • $dateStr" else "${FileUtils.humanSize(f.length())} • $dateStr"
             h.b.ivIcon.setImageResource(R.drawable.ic_file)
             h.b.ivIcon.contentDescription = "File ${f.extension}"
+            h.b.root.contentDescription = buildString {
+                append("File "); append(f.name)
+                append(", ${FileUtils.humanSize(f.length())}")
+                if (format.isNotEmpty()) append(", format $format")
+                append(", $dateStr")
+                if (selectedFiles.contains(f)) append(", ditandai")
+            }
         }
 
         // ATURAN: kategori media = tanpa centang & titik tiga. File manager = centang WAJIB.
@@ -70,14 +92,6 @@ class FileAdapter(
 
         if (isSelected) h.b.root.setBackgroundColor(Color.parseColor("#8090C0C0"))
         else h.b.root.setBackgroundColor(Color.TRANSPARENT)
-
-        // Deskripsi lengkap untuk TalkBack
-        h.b.root.contentDescription = buildString {
-            append(if (f.isDirectory) "Folder " else "File ")
-            append(f.name)
-            if (!f.isDirectory) append(", ${FileUtils.humanSize(f.length())}, $dateStr")
-            if (isSelected) append(", ditandai")
-        }
 
         h.b.cbSelect.setOnClickListener { onSelectToggle(f) }
         h.b.btnMore.setOnClickListener { onMoreOptions(f) }

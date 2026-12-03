@@ -35,6 +35,14 @@
                 android:textSize="18sp"
                 android:textStyle="bold" />
             <ImageButton
+                android:id="@+id/btnSearchTop"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:padding="12dp"
+                android:src="@android:drawable/ic_menu_search"
+                app:tint="?attr/colorOnPrimaryContainer"  android:contentDescription="Cari" />
+            <ImageButton
                 android:id="@+id/btnSort"
                 android:layout_width="40dp"
                 android:layout_height="40dp"

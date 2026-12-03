@@ -77,7 +77,17 @@ class FileManagerActivity : AppCompatActivity() {
         miniPlayer.setup { getAudioList() }
 
         b.btnSelectAllTop.visibility = View.GONE
+        b.tvSelectCount.visibility = View.GONE
         b.btnSelectAllTop.setOnClickListener { selectAll() }
+        b.btnSearchTop.setOnClickListener {
+            b.etSearch.visibility = if (b.etSearch.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            if (b.etSearch.visibility == View.VISIBLE) b.etSearch.requestFocus()
+        }
+        val initialQuery = intent.getStringExtra("search_query")
+        if (!initialQuery.isNullOrEmpty()) {
+            b.etSearch.visibility = View.VISIBLE
+            b.etSearch.setText(initialQuery)
+        }
         b.btnTopNew.setOnClickListener { showCreateDialog() }
         b.btnSort.setOnClickListener { showSortDialog() }
         b.btnTopBack.setOnClickListener { finish() }
@@ -104,19 +114,34 @@ class FileManagerActivity : AppCompatActivity() {
         currentSortedFiles.filter { it.isFile && it.extension.lowercase() in FileMenuHelper.audioExts }.map { it.absolutePath }
 
     // ===== SELEKSI =====
-    private fun selectAll() { adapter.isSelectionMode = true; adapter.selectedFiles.clear(); adapter.selectedFiles.addAll(currentSortedFiles); adapter.notifyDataSetChanged(); updateSelectionUi() }
+    // Tombol "Tandai Semua" bersifat SAKLAR: ketuk pertama memilih semua,
+    // ketuk tombol yang sama sekali lagi membatalkan semua (jumlah kembali 0).
+    private fun selectAll() {
+        adapter.isSelectionMode = true
+        val allSelected = currentSortedFiles.isNotEmpty() && adapter.selectedFiles.size == currentSortedFiles.size
+        adapter.selectedFiles.clear()
+        if (!allSelected) adapter.selectedFiles.addAll(currentSortedFiles)
+        adapter.notifyDataSetChanged(); updateSelectionUi()
+    }
     private fun enableSelectionMode(f: File) { adapter.isSelectionMode = true; adapter.selectedFiles.add(f); adapter.notifyDataSetChanged(); updateSelectionUi() }
     private fun toggleSelection(f: File) { if (adapter.selectedFiles.contains(f)) adapter.selectedFiles.remove(f) else adapter.selectedFiles.add(f); adapter.isSelectionMode = adapter.selectedFiles.isNotEmpty(); adapter.notifyDataSetChanged(); updateSelectionUi() }
     private fun closeSelectionMode() { adapter.isSelectionMode = false; adapter.selectedFiles.clear(); adapter.notifyDataSetChanged(); updateSelectionUi() }
 
     private fun updateSelectionUi() {
-        val active = adapter.selectedFiles.isNotEmpty(); val n = adapter.selectedFiles.size
+        // Tampilan mengikuti MODE penandaan (bukan hanya jumlah > 0), supaya
+        // setelah "Tandai Semua" diketuk dua kali jumlah (0) tetap terlihat.
+        val active = adapter.isSelectionMode; val n = adapter.selectedFiles.size
         b.selectionToolbar.visibility = if (active) View.VISIBLE else View.GONE
         b.btnSelectAllTop.visibility = if (active) View.VISIBLE else View.GONE
-        b.btnSelectAllTop.text = if (active) "Tandai Semua ($n)" else ""
+        b.btnSelectAllTop.text = "Tandai Semua"
+        // Jumlah yang ditandai tepat DI SEBELAH tombol Tandai Semua.
+        b.tvSelectCount.visibility = if (active) View.VISIBLE else View.GONE
+        b.tvSelectCount.text = "($n)"
+        b.tvSelectCount.contentDescription = "$n ditandai"
         b.btnTopNew.visibility = if (!active) View.VISIBLE else View.GONE
         b.btnSort.visibility = if (!active) View.VISIBLE else View.GONE
-        b.etSearch.visibility = if (!active) View.VISIBLE else View.GONE
+        b.btnSearchTop.visibility = if (!active) View.VISIBLE else View.GONE
+        if (active) b.etSearch.visibility = View.GONE
         b.tvStorageInfo.visibility = if (!active) View.VISIBLE else View.GONE
     }
 
@@ -141,6 +166,7 @@ class FileManagerActivity : AppCompatActivity() {
         if (f.isDirectory) { closeSelectionMode(); load(f); return }
         val ext = f.extension.lowercase()
         when {
+            ext in TextEditorActivity.TEXT_EXTS -> startActivity(Intent(this, TextEditorActivity::class.java).putExtra("path", f.absolutePath))
             ext in FileMenuHelper.codeExts -> startActivity(Intent(this, CodeEditorActivity::class.java).putExtra("path", f.absolutePath))
             ext in FileMenuHelper.audioExts -> miniPlayer.playViaService(f.absolutePath, getAudioList())
             else -> openWith(f)
@@ -216,7 +242,11 @@ class FileManagerActivity : AppCompatActivity() {
     private fun showSortDialog() { val options = arrayOf("Nama (A-Z)", "Nama (Z-A)", "Tanggal (Terbaru)", "Tanggal (Terlama)", "Ukuran (Terbesar)", "Ukuran (Terkecil)"); AlertDialog.Builder(this).setTitle("Sortir Berdasarkan").setSingleChoiceItems(options, prefs.sortMode) { dialog, which -> prefs.sortMode = which; refreshList(); dialog.dismiss() }.setNegativeButton("Batal", null).show() }
 
     private fun refreshList() {
-        val q = b.etSearch.text?.toString()?.lowercase() ?: ""; val visibleFiles = allFiles.filter { !it.name.startsWith(".") }; val filtered = if (q.isEmpty()) visibleFiles else visibleFiles.filter { it.name.lowercase().contains(q) }
+        adapter.showHiddenFiles = prefs.showHiddenFiles
+        val q = b.etSearch.text?.toString()?.lowercase() ?: ""
+        // Saklar berkas tersembunyi: nonaktif = nama diawali titik disembunyikan.
+        val visibleFiles = if (prefs.showHiddenFiles) allFiles else allFiles.filter { !it.name.startsWith(".") }
+        val filtered = if (q.isEmpty()) visibleFiles else visibleFiles.filter { it.name.lowercase().contains(q) }
         // Logika mengikuti arti kanonis di atas persis (folder tetap di depan).
         // Cara lama salah arah untuk beberapa mode: mode 1 (Nama Z-A) jatuh ke
         // nama A-Z, mode 2/3 arah tanggalnya tertukar dengan labelnya, dan

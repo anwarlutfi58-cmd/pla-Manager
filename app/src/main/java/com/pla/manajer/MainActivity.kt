@@ -60,6 +60,27 @@ class MainActivity : AppCompatActivity() {
         b.cardEditVideo.setOnClickListener { startActivity(Intent(this, VideoEditorActivity::class.java)) }
         b.cardGlobalEq.setOnClickListener { startActivity(Intent(this, GlobalEqualizerActivity::class.java)) }
 
+        // Tombol cari Beranda: dialog kata kunci lalu cari di File Manager
+        // (memori internal), hasil langsung tersaring di kolom cari di sana.
+        b.btnSearchMain.setOnClickListener {
+            val input = android.widget.EditText(this).apply {
+                hint = "Cari berkas..."
+                contentDescription = "Cari berkas"
+                setSingleLine()
+            }
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Cari Berkas")
+                .setView(input)
+                .setPositiveButton("Cari") { _, _ ->
+                    val q = input.text.toString().trim()
+                    startActivity(Intent(this, FileManagerActivity::class.java).apply {
+                        putExtra("initial_path", Environment.getExternalStorageDirectory().absolutePath)
+                        if (q.isNotEmpty()) putExtra("search_query", q)
+                    })
+                }
+                .setNegativeButton("Batal", null).show()
+        }
+
         refreshStorageInfo()
         loadCategoryStats()
     }

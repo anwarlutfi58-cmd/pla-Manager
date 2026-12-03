@@ -11,6 +11,33 @@
         android:orientation="vertical"
         android:padding="16dp">
 
+        <!-- BILAH ATAS BERANDA: judul + tombol cari (posisi, ukuran 48dp, ikon,
+             dan label "Cari" sama persis dengan halaman Gambar/Audio/Video
+             dan halaman berkas memori telepon/kartu SD) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:layout_marginBottom="8dp">
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="PLA Manajer"
+                android:textSize="20sp"
+                android:textStyle="bold"
+                android:textColor="#333333" />
+            <ImageButton
+                android:id="@+id/btnSearchMain"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:padding="12dp"
+                android:src="@android:drawable/ic_menu_search"
+                android:contentDescription="Cari" />
+        </LinearLayout>
+
         <!-- BAGIAN 1: STATISTIK PENYIMPANAN -->
         <TextView
             android:layout_width="wrap_content"

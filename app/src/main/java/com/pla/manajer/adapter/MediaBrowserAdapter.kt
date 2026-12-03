@@ -44,6 +44,8 @@ class MediaBrowserAdapter(
         val row = rows[position]
         h.b.tvName.text = row.file.name
         h.b.tvCount.text = if (row.isDir) "(${row.count})" else ""
+        // Satu butir = satu pengumuman utuh untuk TalkBack (nama + jumlah).
+        h.b.root.contentDescription = if (row.isDir) "Folder ${row.file.name}, ${row.count} item" else "File ${row.file.name}"
         h.b.ivThumb.tag = row.file.absolutePath
         h.b.ivThumb.setImageDrawable(null)
 

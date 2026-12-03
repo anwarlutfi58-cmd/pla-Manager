@@ -43,6 +43,7 @@ class MediaManagerActivity : AppCompatActivity() {
     private lateinit var searchBar: EditText
     private lateinit var btnSearchTop: ImageButton
     private lateinit var tvSelectCount: TextView
+    private lateinit var tvSelCount: TextView
 
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
@@ -51,7 +52,7 @@ class MediaManagerActivity : AppCompatActivity() {
         mediaType = intent.getStringExtra("media_type") ?: "AUDIO"
         b.tvTitle.text = when (mediaType) { "AUDIO" -> "Audio"; "VIDEO" -> "Video"; "IMAGE" -> "Gambar"; "DOC" -> "Dokumen"; else -> "Media" }
 
-        adapter = FileAdapter(onOpen = { f -> if (!adapter.isSelectionMode) open(f) }, onLong = { enableSelection(it) }, onSelectToggle = { toggleSelection(it) }, onMoreOptions = {}).apply { setDateTimeMode(prefs.showDateTime); hideCheckboxAndMore = true }
+        adapter = FileAdapter(onOpen = { f -> if (!adapter.isSelectionMode) open(f) }, onLong = { enableSelection(it) }, onSelectToggle = { toggleSelection(it) }, onMoreOptions = {}).apply { setDateTimeMode(prefs.showDateTime); hideCheckboxAndMore = true; showHiddenFiles = prefs.showHiddenFiles }
         b.recyclerMedia.layoutManager = LinearLayoutManager(this); b.recyclerMedia.adapter = adapter
         b.selectionToolbar.visibility = View.GONE; b.miniPlayerLayout.visibility = View.GONE
 
@@ -68,10 +69,14 @@ class MediaManagerActivity : AppCompatActivity() {
         val parent = b.recyclerMedia.parent as LinearLayout; parent.addView(crumbBar, 1)
         searchBar = EditText(this).apply { hint = "Cari..."; setSingleLine(); textSize = 14f; setPadding(32, 12, 32, 12); visibility = View.GONE; addTextChangedListener(object : android.text.TextWatcher { override fun beforeTextChanged(s: CharSequence?, a: Int, c: Int, d: Int) {}; override fun onTextChanged(s: CharSequence?, a: Int, c: Int, d: Int) { searchQuery = s?.toString() ?: ""; applyFilter() }; override fun afterTextChanged(s: android.text.Editable?) {} }) }
         parent.addView(searchBar, 2)
-        btnSearchTop = ImageButton(this).apply { setImageResource(android.R.drawable.ic_menu_search); setBackgroundColor(Color.TRANSPARENT); layoutParams = LinearLayout.LayoutParams(100, 100); contentDescription = "Cari"; setOnClickListener { searchBar.visibility = if (searchBar.visibility == View.VISIBLE) View.GONE else View.VISIBLE } }
-        (b.btnSort.parent as LinearLayout).addView(btnSearchTop, 2)
-        tvSelectCount = TextView(this).apply { textSize = 13f; setTextColor(Color.parseColor("#00BFA5")); setPadding(16, 0, 16, 0); gravity = Gravity.CENTER; visibility = View.GONE; setOnClickListener { selectAll() } }
+        // Tombol cari kini dari layout (btnSearchTop): posisi, ukuran 48dp,
+        // ikon, dan label "Cari" sama persis dengan Beranda & File Manager.
+        btnSearchTop = b.btnSearchTop
+        btnSearchTop.setOnClickListener { searchBar.visibility = if (searchBar.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
+        tvSelectCount = TextView(this).apply { textSize = 13f; setTextColor(Color.parseColor("#00BFA5")); setPadding(16, 0, 4, 0); gravity = Gravity.CENTER; visibility = View.GONE; contentDescription = "Tandai Semua"; setOnClickListener { selectAll() } }
         (b.btnSort.parent as LinearLayout).addView(tvSelectCount, 2)
+        tvSelCount = TextView(this).apply { textSize = 13f; setTextColor(Color.parseColor("#00BFA5")); setPadding(0, 0, 16, 0); gravity = Gravity.CENTER; visibility = View.GONE }
+        (b.btnSort.parent as LinearLayout).addView(tvSelCount, 3)
 
         b.btnTopBack.setOnClickListener { handleBack() }; b.btnSort.setOnClickListener { showSortDialog() }
         loadRoots()
@@ -97,18 +102,38 @@ class MediaManagerActivity : AppCompatActivity() {
 
     // ===== NAVIGASI =====
     private fun updateCrumb() { crumbBar.removeAllViews(); crumbBar.addView(TextView(this).apply { text = "🏠"; textSize = 20f; contentDescription = "Beranda"; setOnClickListener { loadRoots() } }); val dir = currentDir ?: return; crumbBar.addView(TextView(this).apply { text = "  ›  "; textSize = 18f; setTextColor(Color.GRAY) }); crumbBar.addView(TextView(this).apply { text = "📁 ${dir.name}"; textSize = 15f; setTextColor(Color.parseColor("#00BFA5")) }) }
-    private fun loadRoots() { currentDir = null; closeSelection(); searchQuery = ""; searchBar.setText(""); updateCrumb(); lifecycleScope.launch { allMediaFiles = withContext(Dispatchers.IO) { MediaBrowser.queryAllMediaFiles(this@MediaManagerActivity, mediaType) }; val (folders, counts) = withContext(Dispatchers.IO) { val map = LinkedHashMap<String, File>(); val cnt = HashMap<String, Int>(); val latest = HashMap<String, Long>(); val sizes = HashMap<String, Long>(); for (f in allMediaFiles) { val p = f.parentFile ?: continue; if (p.name.startsWith(".")) continue; if (!map.containsKey(p.absolutePath)) map[p.absolutePath] = p; cnt[p.absolutePath] = (cnt[p.absolutePath] ?: 0) + 1; val key = p.absolutePath; if (f.lastModified() > (latest[key] ?: 0L)) latest[key] = f.lastModified(); sizes[key] = (sizes[key] ?: 0L) + f.length() }; folderLatest = latest; folderSizes = sizes; Pair(map.values.sortedBy { it.name.lowercase() }, cnt) }; currentItems = folders; adapter.fileCounts = counts; adapter.displayNames = folders.associate { it.absolutePath to "${it.name} (${counts[it.absolutePath] ?: 0})" }; applyFilter() } }
-    private fun loadDir(dir: File) { currentDir = dir; closeSelection(); searchQuery = ""; searchBar.setText(""); updateCrumb(); lifecycleScope.launch { currentItems = withContext(Dispatchers.IO) { allMediaFiles.filter { it.parentFile?.absolutePath == dir.absolutePath } }; adapter.fileCounts = emptyMap(); adapter.displayNames = emptyMap(); applyFilter() } }
+    private fun loadRoots() { currentDir = null; closeSelection(); searchQuery = ""; searchBar.setText(""); updateCrumb(); lifecycleScope.launch { allMediaFiles = withContext(Dispatchers.IO) { MediaBrowser.queryAllMediaFiles(this@MediaManagerActivity, mediaType) }; val (folders, counts) = withContext(Dispatchers.IO) { val map = LinkedHashMap<String, File>(); val cnt = HashMap<String, Int>(); val latest = HashMap<String, Long>(); val sizes = HashMap<String, Long>(); for (f in allMediaFiles) { val p = f.parentFile ?: continue; if (!prefs.showHiddenFiles && (p.name.startsWith(".") || f.name.startsWith("."))) continue; if (!map.containsKey(p.absolutePath)) map[p.absolutePath] = p; cnt[p.absolutePath] = (cnt[p.absolutePath] ?: 0) + 1; val key = p.absolutePath; if (f.lastModified() > (latest[key] ?: 0L)) latest[key] = f.lastModified(); sizes[key] = (sizes[key] ?: 0L) + f.length() }; folderLatest = latest; folderSizes = sizes; Pair(map.values.sortedBy { it.name.lowercase() }, cnt) }; currentItems = folders; adapter.fileCounts = counts; adapter.displayNames = folders.associate { it.absolutePath to "${it.name} (${counts[it.absolutePath] ?: 0})" }; applyFilter() } }
+    private fun loadDir(dir: File) { currentDir = dir; closeSelection(); searchQuery = ""; searchBar.setText(""); updateCrumb(); lifecycleScope.launch { currentItems = withContext(Dispatchers.IO) { allMediaFiles.filter { it.parentFile?.absolutePath == dir.absolutePath && (prefs.showHiddenFiles || !it.name.startsWith(".")) } }; adapter.fileCounts = emptyMap(); adapter.displayNames = emptyMap(); applyFilter() } }
     private fun applyFilter() { val q = searchQuery.lowercase(); val filtered = if (q.isEmpty()) currentItems else currentItems.filter { it.name.lowercase().contains(q) }; val sorted = if (currentDir == null) { // Daftar folder kategori dikelompokkan per FOLDER ASAL (path lengkap — folder bernama sama dari lokasi berbeda tetap entri terpisah). Untuk urutan tanggal/ukuran, yang dipakai adalah ISI folder (file terbaru / total ukuran isinya), meniru urutan grup folder File Manager+; tanggal folder itu sendiri tidak mewakili isinya.
         when (prefs.sortMode) { 1 -> filtered.sortedByDescending { it.name.lowercase() }; 2 -> filtered.sortedByDescending { folderLatest[it.absolutePath] ?: it.lastModified() }; 3 -> filtered.sortedBy { folderLatest[it.absolutePath] ?: it.lastModified() }; 4 -> filtered.sortedByDescending { folderSizes[it.absolutePath] ?: 0L }; 5 -> filtered.sortedBy { folderSizes[it.absolutePath] ?: 0L }; else -> filtered.sortedBy { it.name.lowercase() } } } else sortByPref(filtered); adapter.submit(sorted) }
     private fun showSortDialog() { val opts = arrayOf("Nama (A-Z)", "Nama (Z-A)", "Tanggal (Terbaru)", "Tanggal (Terlama)", "Ukuran (Terbesar)", "Ukuran (Terkecil)"); AlertDialog.Builder(this).setTitle("Urutkan").setSingleChoiceItems(opts, prefs.sortMode) { d, w -> prefs.sortMode = w; applyFilter(); d.dismiss() }.setNegativeButton("Batal", null).show() }
 
     // ===== SELEKSI =====
-    private fun selectAll() { adapter.isSelectionMode = true; adapter.selectedFiles.clear(); adapter.selectedFiles.addAll(currentItems.filter { !it.isDirectory }); adapter.notifyDataSetChanged(); updateSelectionUi() }
+    // "Tandai Semua" bersifat SAKLAR: ketuk pertama memilih semua berkas,
+    // ketuk tombol yang sama sekali lagi membatalkan semua (jumlah kembali 0).
+    private fun selectAll() {
+        val selectable = currentItems.filter { !it.isDirectory }
+        val allSelected = selectable.isNotEmpty() && adapter.selectedFiles.size == selectable.size
+        adapter.isSelectionMode = true
+        adapter.selectedFiles.clear()
+        if (!allSelected) adapter.selectedFiles.addAll(selectable)
+        adapter.notifyDataSetChanged(); updateSelectionUi()
+    }
     private fun enableSelection(f: File) { if (f.isDirectory) return; adapter.isSelectionMode = true; adapter.selectedFiles.add(f); adapter.notifyDataSetChanged(); updateSelectionUi() }
     private fun toggleSelection(f: File) { if (f.isDirectory) return; if (adapter.selectedFiles.contains(f)) adapter.selectedFiles.remove(f) else adapter.selectedFiles.add(f); adapter.isSelectionMode = adapter.selectedFiles.isNotEmpty(); adapter.notifyDataSetChanged(); updateSelectionUi() }
     private fun closeSelection() { adapter.isSelectionMode = false; adapter.selectedFiles.clear(); adapter.notifyDataSetChanged(); updateSelectionUi() }
-    private fun updateSelectionUi() { val active = adapter.selectedFiles.isNotEmpty(); b.selectionToolbar.visibility = if (active) View.VISIBLE else View.GONE; btnSearchTop.visibility = if (!active) View.VISIBLE else View.GONE; b.btnSort.visibility = if (!active) View.VISIBLE else View.GONE; tvSelectCount.visibility = if (active) View.VISIBLE else View.GONE; tvSelectCount.text = if (active) "Tandai Semua (${adapter.selectedFiles.size})" else "" }
+    private fun updateSelectionUi() {
+        val active = adapter.isSelectionMode; val n = adapter.selectedFiles.size
+        b.selectionToolbar.visibility = if (active) View.VISIBLE else View.GONE
+        btnSearchTop.visibility = if (!active) View.VISIBLE else View.GONE
+        b.btnSort.visibility = if (!active) View.VISIBLE else View.GONE
+        // Jumlah ditandai tepat DI SEBELAH tombol Tandai Semua.
+        tvSelectCount.visibility = if (active) View.VISIBLE else View.GONE
+        tvSelectCount.text = if (active) "Tandai Semua" else ""
+        tvSelCount.visibility = if (active) View.VISIBLE else View.GONE
+        tvSelCount.text = if (active) "($n)" else ""
+        tvSelCount.contentDescription = "$n ditandai"
+    }
 
     // ===== MENU & BUKA FILE =====
     private fun showSmartMenu(f: File) { FileMenuHelper.showMenu(this, f, onPlayAudio = { miniPlayer.playViaService(it.absolutePath, getAudioList()) }, onRename = { FileActionsHelper.rename(this, it) { refresh() } }, onCopy = {}, onMove = {}, onDelete = { FileActionsHelper.confirmDelete(this, listOf(it), notif) { refresh() } }, onZip = { FileActionsHelper.zipOne(this, it, notif) { refresh() } }, onUnzip = { FileActionsHelper.unzip(this, it, notif) { refresh() } }, onViewZip = { FileActionsHelper.showZipContents(this, it) }, onCloseSelection = { closeSelection() }) }

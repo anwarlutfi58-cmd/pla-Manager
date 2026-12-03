@@ -118,6 +118,22 @@
                 android:textSize="14sp" />
 
             <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/swShowHidden"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="Tampilkan berkas tersembunyi (nama diawali titik)"
+                android:textSize="14sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="Jika nonaktif, berkas dan folder tersembunyi yang namanya diawali titik tidak tampil dan tidak ikut terhitung di Beranda, Gambar, Audio, Video, Dokumen, dan Unduhan."
+                android:textColor="?android:attr/textColorSecondary"
+                android:textSize="12sp" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
                 android:id="@+id/switchDateTime"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

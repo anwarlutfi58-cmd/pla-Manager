@@ -49,6 +49,9 @@ class SettingsActivity : AppCompatActivity() {
         b.swShowVideoEditor.setOnCheckedChangeListener { _, isChecked -> prefs.showVideoEditor = isChecked }
         b.swShowGithubBuilder.setOnCheckedChangeListener { _, isChecked -> prefs.showGithubBuilder = isChecked }
 
+        b.swShowHidden.isChecked = prefs.showHiddenFiles
+        b.swShowHidden.setOnCheckedChangeListener { _, isChecked -> prefs.showHiddenFiles = isChecked }
+
         b.switchDateTime.isChecked = prefs.showDateTime
         b.switchDateTime.setOnCheckedChangeListener { _, isChecked -> prefs.showDateTime = isChecked }
 
