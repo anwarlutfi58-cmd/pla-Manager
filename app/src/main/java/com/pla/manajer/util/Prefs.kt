@@ -101,4 +101,24 @@ class Prefs(context: Context) {
     fun getEqLevel(bandIndex: Int): Int {
         return prefs.getInt("eq_band_$bandIndex", 0)
     }
+
+    // ===== Crossover 4-Way (editor audio) — pilihan tersimpan =====
+    var xoEnabled: Boolean
+        get() = prefs.getBoolean("xo_enabled", false)
+        set(value) = prefs.edit().putBoolean("xo_enabled", value).apply()
+
+    fun getXoGain(way: Int): Int = prefs.getInt("xo_gain_$way", 0)
+    fun setXoGain(way: Int, db: Int) {
+        prefs.edit().putInt("xo_gain_$way", db.coerceIn(-15, 15)).apply()
+    }
+
+    fun getXoMute(way: Int): Boolean = prefs.getBoolean("xo_mute_$way", false)
+    fun setXoMute(way: Int, muted: Boolean) {
+        prefs.edit().putBoolean("xo_mute_$way", muted).apply()
+    }
+
+    fun getXoCutoff(key: String, def: Int): Int = prefs.getInt("xo_cut_$key", def)
+    fun setXoCutoff(key: String, hz: Int) {
+        prefs.edit().putInt("xo_cut_$key", hz).apply()
+    }
 }

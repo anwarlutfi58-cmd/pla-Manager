@@ -39,6 +39,7 @@ object AudioProcessHelper {
         simpleFilters: List<String>,
         hasMb: Boolean,
         mbIntensity: Int,
+        xoConfig: com.pla.manajer.logic.audio.CrossoverConfig? = null,
         isTrim: Boolean,
         startTime: String,
         endTime: String,
@@ -55,9 +56,11 @@ object AudioProcessHelper {
         if (isTrim && endTime != "00:00:00") cmd.append("-ss $startTime -to $endTime ")
         cmd.append("-i \"${inputFile.absolutePath}\" ")
         
-        // Grafik multiband memakai implementasi yang SAMA dengan pratinjau
-        // (AudioFilterBuilder) agar hasil simpan = yang didengar.
-        if (hasMb) cmd.append("-filter_complex \"${com.pla.manajer.logic.audio.AudioFilterBuilder.buildMultibandFilterGraph(simpleFilters, mbIntensity)}\" -map \"[mb_out]\" ")
+        // Grafik multiband/crossover memakai implementasi yang SAMA
+        // dengan pratinjau (AudioFilterBuilder) agar hasil simpan =
+        // yang didengar. Crossover aktif menggantikan grafik multiband.
+        if (xoConfig != null) cmd.append("-filter_complex \"${com.pla.manajer.logic.audio.AudioFilterBuilder.buildCrossoverFilterGraph(simpleFilters, xoConfig)}\" -map \"[xo_out]\" ")
+        else if (hasMb) cmd.append("-filter_complex \"${com.pla.manajer.logic.audio.AudioFilterBuilder.buildMultibandFilterGraph(simpleFilters, mbIntensity)}\" -map \"[mb_out]\" ")
         else if (simpleFilters.isNotEmpty()) cmd.append("-filter_complex \"[0:a]${simpleFilters.joinToString(",")}[out]\" -map \"[out]\" ")
 
         // Mutu keluaran (persen): untuk format terkompresi, bitrate efektif

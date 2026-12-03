@@ -249,6 +249,40 @@ object AudioFilterBuilder {
      * hasil simpan bisa berbeda dari pratinjau; sekarang SATU implementasi
      * ini dipakai keduanya.
      */
+    /**
+     * Grafik Crossover 4-Way. Sinyal (sesudah filter sederhana lain)
+     * dipecah 4 way dengan kaskade lowpass/highpass Butterworth: setiap
+     * tepi potong memakai DUA biquad yang sama berurutan (orde 4,
+     * -6 dB tepat di titik potong, fase saling meniadakan saat
+     * dicampur) — itulah perilaku Linkwitz-Riley. Tiap way lalu diberi
+     * gain/bisu sendiri dan semuanya dicampur kembali dengan amix.
+     *
+     * Cara ini dipakai di KEDUA build FFmpeg (8.1 arm64 dan 4.4 32-bit)
+     * karena hanya memakai asplit/lowpass/highpass/volume/amix yang
+     * terbukti ada di keduanya. Filter `acrossover` sebenarnya juga ada
+     * di kedua build (terverifikasi dari libavfilter.so masing-masing),
+     * tetapi ia mempartisi pita tanpa tumpang tindih dan tidak memberi
+     * tepi bebas per way seperti spesifikasi (Way 1 sampai 150 Hz
+     * sementara Way 2 mulai 60 Hz), jadi tidak dipakai.
+     *
+     * Bila crossover nonaktif, fungsi ini tidak dipanggil sama sekali
+     * dan rantai audio persis seperti sebelumnya.
+     */
+    fun buildCrossoverFilterGraph(simpleFilters: List<String>, cfg: CrossoverConfig): String {
+        fun vol(way: Int): String = when {
+            cfg.mutes[way] -> ",volume=0"
+            cfg.gainsDb[way] != 0 -> ",volume=${cfg.gainsDb[way]}dB"
+            else -> ""
+        }
+        val prefix = if (simpleFilters.isEmpty()) "" else simpleFilters.joinToString(",") + ","
+        return "[0:a]${prefix}asplit=4[x1][x2][x3][x4];" +
+            "[x1]highpass=f=20,lowpass=f=${cfg.subTop},lowpass=f=${cfg.subTop}${vol(0)}[xo1];" +
+            "[x2]highpass=f=${cfg.bassLow},highpass=f=${cfg.bassLow},lowpass=f=${cfg.bassTop},lowpass=f=${cfg.bassTop}${vol(1)}[xo2];" +
+            "[x3]highpass=f=${cfg.midLow},highpass=f=${cfg.midLow},lowpass=f=${cfg.midTop},lowpass=f=${cfg.midTop}${vol(2)}[xo3];" +
+            "[x4]highpass=f=${cfg.trebleLow},highpass=f=${cfg.trebleLow},lowpass=f=16000${vol(3)}[xo4];" +
+            "[xo1][xo2][xo3][xo4]amix=inputs=4[xo_out]"
+    }
+
     fun buildMultibandFilterGraph(simpleFilters: List<String>, intensity: Int): String {
         val th = (0.3 - (intensity / 100.0) * 0.25).coerceAtLeast(0.05)
         val comp = "acompressor=threshold=$th:ratio=4:attack=20:release=250"

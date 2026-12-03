@@ -13,6 +13,7 @@ import com.google.android.material.tabs.TabLayout
 import com.pla.manajer.databinding.ActivityAudioEditorBinding
 import com.pla.manajer.logic.audio.AudioPreviewManager
 import com.pla.manajer.logic.audio.AudioFilterBuilder
+import com.pla.manajer.logic.audio.CrossoverConfig
 import com.pla.manajer.util.audio.AudioUiSetupHelper
 import com.pla.manajer.util.audio.AudioProMenuHelper
 import com.pla.manajer.ui.audio.tabs.Spatial3dTabFragment
@@ -110,7 +111,8 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
                 hasFilter = { hasAnyFilter() },
                 getFilters = { getFilters() },
                 needMultiband = { needMultiband() },
-                mbIntensity = { b.seekMbIntensity.progress }
+                mbIntensity = { b.seekMbIntensity.progress },
+                xoConfig = { crossoverConfig() }
             )
         }
         b.btnProcess.setOnClickListener { processAudio() }
@@ -162,7 +164,12 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
 
     private fun getFilters() = AudioFilterBuilder.buildFilters(b, sourceSampleRate, customEffectFilter + if(spatialFilter.isNotEmpty()) ",$spatialFilter" else "", Prefs(this).masteringRoom)
     private fun needMultiband() = b.cbTabDinamika.isChecked && b.cbMultiband.isChecked
-    private fun hasAnyFilter() = getFilters().isNotEmpty() || needMultiband() || customEffectFilter.isNotEmpty() || spatialFilter.isNotEmpty()
+    /** Konfigurasi Crossover 4-Way bila alatnya dinyalakan; null = nonaktif (rantai seperti biasa). */
+    private fun crossoverConfig(): CrossoverConfig? {
+        val prefs = Prefs(this)
+        return if (prefs.xoEnabled) CrossoverConfig.load(prefs) else null
+    }
+    private fun hasAnyFilter() = getFilters().isNotEmpty() || needMultiband() || customEffectFilter.isNotEmpty() || spatialFilter.isNotEmpty() || crossoverConfig() != null
 
     private fun detectSampleRate() {
         lifecycleScope.launch(Dispatchers.IO) {
@@ -198,15 +205,133 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
         val options = arrayOf(
             "Gabung Berkas Audio (jeda hening / pudar silang)",
             "Penanda Titik Waktu",
-            "Jadikan Nada Dering (dengan semua efek aktif)"
+            "Jadikan Nada Dering (dengan semua efek aktif)",
+            "Crossover 4-Way"
         )
         AlertDialog.Builder(this).setTitle("Alat Tambahan Audio").setItems(options) { _, which ->
             when (which) {
                 0 -> mergePicker.launch(arrayOf("audio/*"))
                 1 -> showMarkersDialog()
                 2 -> makeRingtone()
+                3 -> showCrossoverDialog()
             }
         }.show()
+    }
+
+    /**
+     * Dialog Crossover 4-Way: saklar utama + per way (gain ±15 dB,
+     * saklar bisu, titik potong dalam rentang way-nya). Semua pilihan
+     * langsung tersimpan di Prefs dan pratinjau dinyatakan tidak berlaku
+     * agar putaran berikutnya memakai setelan baru — jalur yang sama
+     * dipakai ekspor/simpan, jadi hasil simpan = yang didengar.
+     */
+    private fun showCrossoverDialog() {
+        val prefs = Prefs(this)
+        val scroll = android.widget.ScrollView(this)
+        val layout = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(40, 24, 40, 24)
+        }
+        scroll.addView(layout)
+
+        fun label(text: String, size: Float = 14f): android.widget.TextView =
+            android.widget.TextView(this).apply {
+                this.text = text
+                textSize = size
+                setPadding(0, 18, 0, 4)
+            }
+
+        fun cutoffSlider(title: String, key: String, def: Int, minHz: Int, maxHz: Int) {
+            val current = prefs.getXoCutoff(key, def)
+            val lbl = label("$title: $current Hz")
+            layout.addView(lbl)
+            layout.addView(android.widget.SeekBar(this).apply {
+                max = maxHz - minHz
+                progress = current - minHz
+                contentDescription = "$title, $current hertz"
+                setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(sb: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
+                        if (fromUser) {
+                            val hz = minHz + progress
+                            prefs.setXoCutoff(key, hz)
+                            lbl.text = "$title: $hz Hz"
+                            contentDescription = "$title, $hz hertz"
+                            previewMgr.invalidatePreview()
+                        }
+                    }
+                    override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
+                    override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {}
+                })
+            })
+        }
+
+        val master = android.widget.Switch(this).apply {
+            text = "Aktifkan Crossover 4-Way"
+            contentDescription = "Saklar Crossover 4-Way"
+            isChecked = prefs.xoEnabled
+            setOnCheckedChangeListener { _, checked ->
+                prefs.xoEnabled = checked
+                previewMgr.invalidatePreview()
+                Toast.makeText(this@AudioEditorActivity, if (checked) "Crossover 4-Way AKTIF" else "Crossover 4-Way MATI", Toast.LENGTH_SHORT).show()
+            }
+        }
+        layout.addView(master)
+        layout.addView(label("Selama aktif, crossover menggantikan grafik multiband. Nonaktif = suara persis seperti sebelumnya.", 12f))
+
+        val ranges = listOf(
+            "20 Hz – 150 Hz", "60 Hz – 250 Hz", "300 Hz – 3 kHz", "4 kHz – 16 kHz"
+        )
+        for (way in 0..3) {
+            val name = CrossoverConfig.WAY_NAMES[way]
+            layout.addView(label("$name (${ranges[way]})", 16f))
+            val gainLbl = label("Gain $name: ${prefs.getXoGain(way)} dB")
+            layout.addView(gainLbl)
+            layout.addView(android.widget.SeekBar(this).apply {
+                max = 30
+                progress = prefs.getXoGain(way) + 15
+                contentDescription = "Gain $name, ${prefs.getXoGain(way)} desibel"
+                setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(sb: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
+                        if (fromUser) {
+                            val db = progress - 15
+                            prefs.setXoGain(way, db)
+                            gainLbl.text = "Gain $name: $db dB"
+                            contentDescription = "Gain $name, $db desibel"
+                            previewMgr.invalidatePreview()
+                        }
+                    }
+                    override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
+                    override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {}
+                })
+            })
+            layout.addView(android.widget.Switch(this).apply {
+                text = "Bisu $name"
+                contentDescription = "Saklar bisu $name"
+                isChecked = prefs.getXoMute(way)
+                setOnCheckedChangeListener { _, checked ->
+                    prefs.setXoMute(way, checked)
+                    previewMgr.invalidatePreview()
+                }
+            })
+            when (way) {
+                0 -> cutoffSlider("Titik potong atas Way 1 Subwoofer", "sub_top", 150, 20, 150)
+                1 -> {
+                    cutoffSlider("Titik potong bawah Way 2 Bass", "bass_low", 60, 60, 150)
+                    cutoffSlider("Titik potong atas Way 2 Bass", "bass_top", 250, 150, 250)
+                }
+                2 -> {
+                    cutoffSlider("Titik potong bawah Way 3 Menengah", "mid_low", 300, 300, 1000)
+                    cutoffSlider("Titik potong atas Way 3 Menengah", "mid_top", 3000, 1000, 3000)
+                }
+                3 -> cutoffSlider("Titik potong bawah Way 4 Tinggi", "treble_low", 4000, 4000, 8000)
+            }
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("Crossover 4-Way")
+            .setView(scroll)
+            .setPositiveButton("Selesai", null)
+            .show()
     }
 
     private fun showMergeModeDialog(uris: List<android.net.Uri>) {
@@ -309,7 +434,7 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
         Toast.makeText(this, "Membuat nada dering...", Toast.LENGTH_LONG).show()
         AudioProcessHelper.renderAudio(
             context = this, inputFile = inputFile, outputFile = outFile,
-            simpleFilters = getFilters(), hasMb = needMultiband(), mbIntensity = b.seekMbIntensity.progress,
+            simpleFilters = getFilters(), hasMb = needMultiband(), mbIntensity = b.seekMbIntensity.progress, xoConfig = crossoverConfig(),
             isTrim = b.cbTabTrim.isChecked, startTime = startTime, endTime = endTime,
             format = "mp3", bitDepth = "16-bit", qualityPercent = b.seekQuality.progress.coerceIn(10, 100),
             bitrate = "192k", sampleRate = "44100", removeMeta = false,
@@ -348,7 +473,7 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
         try {
             AudioProcessHelper.renderAudio(
             context = this, inputFile = inputFile, outputFile = outFile,
-            simpleFilters = getFilters(), hasMb = needMultiband(), mbIntensity = b.seekMbIntensity.progress,
+            simpleFilters = getFilters(), hasMb = needMultiband(), mbIntensity = b.seekMbIntensity.progress, xoConfig = crossoverConfig(),
             isTrim = b.cbTabTrim.isChecked, startTime = startTime, endTime = endTime,
             format = fmt, bitDepth = b.spinnerBitDepth.selectedItem.toString(), qualityPercent = b.seekQuality.progress.coerceIn(10, 100),
             bitrate = b.spinnerBitrate.selectedItem.toString(), sampleRate = b.spinnerSampleRate.selectedItem.toString(),

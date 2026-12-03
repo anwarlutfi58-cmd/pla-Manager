@@ -19,7 +19,7 @@ class AudioPreviewManager(
     private var isPreparing = false
     private var previewFile: File? = null
     
-    fun playPause(hasFilter: () -> Boolean, getFilters: () -> List<String>, needMultiband: () -> Boolean, mbIntensity: () -> Int = { 50 }) {
+    fun playPause(hasFilter: () -> Boolean, getFilters: () -> List<String>, needMultiband: () -> Boolean, mbIntensity: () -> Int = { 50 }, xoConfig: () -> CrossoverConfig? = { null }) {
         if (isPlaying) {
             player?.pause(); isPlaying = false
             onStateChange(false, "Putar", android.R.drawable.ic_media_play)
@@ -31,7 +31,7 @@ class AudioPreviewManager(
             previewFile?.delete(); previewFile = null
             playRaw(inputFile)
         } else if (previewFile == null || !previewFile!!.exists()) {
-            buildPreview(getFilters(), needMultiband(), mbIntensity())
+            buildPreview(getFilters(), needMultiband(), mbIntensity(), xoConfig())
         } else {
             playRaw(previewFile!!)
         }
@@ -55,12 +55,13 @@ class AudioPreviewManager(
         }
     }
     
-    private fun buildPreview(filters: List<String>, hasMb: Boolean, mbIntensity: Int = 50) {
+    private fun buildPreview(filters: List<String>, hasMb: Boolean, mbIntensity: Int = 50, xoConfig: CrossoverConfig? = null) {
         isPreparing = true; onStateChange(false, "Menyiapkan...", 0)
         notif.showEdit("Menyiapkan Preview", inputFile.name)
         val outFile = File(context.cacheDir, "preview_${System.currentTimeMillis()}.m4a")
         val cmd = StringBuilder("-y -i \"${inputFile.absolutePath}\" ")
-        if (hasMb) cmd.append("-filter_complex \"${AudioFilterBuilder.buildMultibandFilterGraph(filters, mbIntensity)}\" -map \"[mb_out]\" ")
+        if (xoConfig != null) cmd.append("-filter_complex \"${AudioFilterBuilder.buildCrossoverFilterGraph(filters, xoConfig)}\" -map \"[xo_out]\" ")
+        else if (hasMb) cmd.append("-filter_complex \"${AudioFilterBuilder.buildMultibandFilterGraph(filters, mbIntensity)}\" -map \"[mb_out]\" ")
         else if (filters.isNotEmpty()) cmd.append("-filter_complex \"[0:a]${filters.joinToString(",")}[out]\" -map \"[out]\" ")
         cmd.append("-b:a 192k \"${outFile.absolutePath}\"")
         
