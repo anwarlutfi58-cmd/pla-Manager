@@ -9,8 +9,10 @@ object AudioProHelper {
     // Spectral Delay (Echo Lembut)
     fun getSpectralDelayFilter(): String = "aecho=0.8:0.88:1000:0.5"
 
-    // Auto-Tune Ringan (Rubberband)
+    // Auto-Tune Ringan (Rubberband). pitch=1.0 = nada tidak digeser;
+    // di varian 32-bit (FFmpeg 4.4 tanpa rubberband) setara anull.
     fun getAutoTuneFilter(strength: Int): String {
-        return "rubberband=pitch=1.0:formant=preserved:transients=smooth"
+        return if (FfmpegCaps.RUBBERBAND) "rubberband=pitch=1.0:formant=preserved:transients=smooth"
+        else "anull"
     }
 }

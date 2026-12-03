@@ -6,8 +6,27 @@ object AudioScienceHelper {
     fun getFourierFilter(): String = "afftfilt=\"real='hypot(re,im)':imag='0'" // Contoh sederhana Fourier
     fun getConvolutionReverb(irPath: String): String = "afir=dry=10:wet=10"
     fun getSpectralSubtraction(noiseProfile: String): String = "anlmdn=s=1:p=0.002:r=0.002" // Mirip spectral subtract
-    fun getPhaseVocoder(speed: Float): String = "rubberband=tempo=$speed:pitch=1:transients=smooth"
-    fun getHPSS(): String = "asubcut=cutoff=200,asubboost=cutoff=200"
+    // rubberband TIDAK ADA di FFmpeg 4.4 varian 32-bit (terbukti dari AAR
+    // MobileFFmpeg); di sana tempo diganti atempo (WSOLA) yang setara
+    // fungsinya. Di 64-bit tetap rubberband seperti sebelumnya.
+    fun getPhaseVocoder(speed: Float): String =
+        if (FfmpegCaps.RUBBERBAND) "rubberband=tempo=$speed:pitch=1:transients=smooth"
+        else atempoChain(speed)
+    // asubcut baru ada sejak FFmpeg 5.0; di 32-bit diganti highpass yang
+    // perannya sama (memotong sub-bass di bawah 200 Hz).
+    fun getHPSS(): String =
+        if (FfmpegCaps.ASUBCUT) "asubcut=cutoff=200,asubboost=cutoff=200"
+        else "highpass=f=200,asubboost=cutoff=200"
+
+    /** Rantai atempo untuk faktor di luar rentang tunggal 0.5–2.0. */
+    private fun atempoChain(speed: Float): String {
+        var remaining = speed.toDouble()
+        val parts = mutableListOf<String>()
+        while (remaining > 2.0) { parts.add("atempo=2.0"); remaining /= 2.0 }
+        while (remaining < 0.5) { parts.add("atempo=0.5"); remaining *= 2.0 }
+        parts.add("atempo=$remaining")
+        return parts.joinToString(",")
+    }
     fun getSubBandCompression(): String = "acompressor=threshold=0.1:ratio=4:attack=20:release=250"
     fun getDynamicEq(): String = "superequalizer=1b=1.5:2b=1.2:3b=1.0" // Contoh simulasi
     fun getMidSideEq(): String = "stereotools=mlev=1.2:slev=0.8"
@@ -35,11 +54,19 @@ object AudioScienceHelper {
     fun getCrackleRepair(): String = "adeclick=w=55:o=75"
     fun getSilenceTrim(): String = "silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.1"
     fun getNoiseGateAdvanced(): String = "agate=threshold=0.02:ratio=4:range=0.01:attack=5:release=150"
-    fun getFormantShifting(): String = "rubberband=pitch=1.2:formant=preserved"
+    // Di 32-bit (tanpa rubberband): geser nada 1.2x lewat laju sampel
+    // 44100 (dasar paling umum berkas musik) + atempo pemulih durasi.
+    fun getFormantShifting(): String =
+        if (FfmpegCaps.RUBBERBAND) "rubberband=pitch=1.2:formant=preserved"
+        else "asetrate=52920,atempo=0.833333,aresample=44100"
     // Koreksi pitch memakai filter rubberband yang BENAR-BENAR ada di
     // FFmpeg. Sebelumnya fungsi ini mengembalikan "autotalent" — nama itu
     // BUKAN filter FFmpeg (tidak ada di libavfilter), sehingga saat ekspor
     // grafik -filter_complex gagal diurai di tingkat native dan proses
     // aplikasi bisa mati mendadak alih-alih sekadar mengembalikan error.
-    fun getPitchCorrection(): String = "rubberband=pitch=1.0:formant=preserved:transients=smooth"
+    // pitch=1.0 berarti nada TIDAK digeser; di 32-bit tanpa rubberband
+    // koreksi ini setara lewati-saja (anull) — tidak ada nada yang diubah.
+    fun getPitchCorrection(): String =
+        if (FfmpegCaps.RUBBERBAND) "rubberband=pitch=1.0:formant=preserved:transients=smooth"
+        else "anull"
 }

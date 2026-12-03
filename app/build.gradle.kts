@@ -15,30 +15,35 @@ android {
         versionCode = 14
         versionName = "1.3.2"
 
-        // CATATAN: ndk abiFilters TIDAK boleh dipakai bersama splits ABI
-        // (AGP menolak konfigurasi yang bentrok). Pilihan ABI kini diatur
-        // sepenuhnya oleh blok splits di bawah.
     }
 
-    // APK terpisah per ABI. Latar belakang: pustaka FFmpeg yang dipakai
-    // (ffmpeg-kit-full-gpl, ffmpegkit-maintained) HANYA menyediakan
-    // pustaka native 64-bit (arm64-v8a + x86_64) di semua lini rilisnya —
-    // tidak ada armeabi-v7a. Akibatnya APK universal sebelumnya hanya
-    // berisi lib/arm64-v8a, dan HP yang Android-nya 32-bit (mis. Realme
-    // C30, Android 11 Go) MENOLAK pemasangan (tidak ada ABI yang cocok).
-    // Dengan splits:
-    // - app-arm64-v8a-release.apk  : berisi FFmpeg penuh (HP 64-bit).
-    // - app-armeabi-v7a-release.apk: tanpa pustaka native sama sekali,
-    //   sehingga BISA DIPASANG di HP 32-bit; fitur non-FFmpeg (pengelola
-    //   berkas, editor teks/foto, pembuat aplikasi GitHub) berjalan
-    //   normal, sedangkan halaman berbasis FFmpeg ditutup rapi oleh
-    //   FfmpegSupport dengan pesan penjelasan.
-    splits {
-        abi {
-            isEnable = true
-            reset()
-            include("arm64-v8a", "armeabi-v7a")
-            isUniversalApk = false
+    // Dua varian mesin (flavor) — latar belakang:
+    // Pustaka FFmpeg utama (ffmpeg-kit-full-gpl, ffmpegkit-maintained)
+    // HANYA menyediakan pustaka native 64-bit (arm64-v8a + x86_64) di
+    // semua lini rilisnya — tidak ada armeabi-v7a, sehingga HP yang
+    // Android-nya 32-bit (mis. Realme C30, Android 11 Go) menolak
+    // pemasangan. Ronde sebelumnya varian 32-bit dikemas TANPA pustaka
+    // native (bisa dipasang, tetapi editor audio/video tidak jalan).
+    // Sekarang varian 32-bit diberi mesin FFmpeg 32-bit SUNGGUHAN:
+    // - flavor g64: ffmpeg-kit 8.1.9 seperti sebelumnya (perilaku tidak
+    //   berubah sama sekali), APK hanya berisi lib/arm64-v8a.
+    // - flavor g32: MobileFFmpeg 4.4.LTS full-gpl (FFmpeg 4.4, menyediakan
+    //   armeabi-v7a siap pakai) di balik kelas jembatan dengan paket &
+    //   antarmuka yang sama seperti FFmpegKit (source-set g32), sehingga
+    //   kode editor tidak ditulis dua kali. APK hanya berisi
+    //   lib/armeabi-v7a.
+    // Nama berkas keluaran disamakan dengan pola lama lewat
+    // androidComponents di bawah: app-arm64-v8a-release.apk dan
+    // app-armeabi-v7a-release.apk.
+    flavorDimensions += "engine"
+    productFlavors {
+        create("g64") {
+            dimension = "engine"
+            ndk { abiFilters += "arm64-v8a" }
+        }
+        create("g32") {
+            dimension = "engine"
+            ndk { abiFilters += "armeabi-v7a" }
         }
     }
 
@@ -89,6 +94,17 @@ android {
     }
 }
 
+// Samakan nama berkas APK dengan pola ronde sebelumnya:
+// app-arm64-v8a-release.apk (g64) & app-armeabi-v7a-release.apk (g32).
+androidComponents {
+    onVariants { variant ->
+        val abiName = if (variant.flavorName == "g32") "armeabi-v7a" else "arm64-v8a"
+        variant.outputs.forEach { output ->
+            output.outputFileName.set("app-$abiName-${variant.buildType}.apk")
+        }
+    }
+}
+
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
@@ -102,7 +118,9 @@ dependencies {
     implementation("androidx.room:room-ktx:2.6.1")
     ksp("androidx.room:room-compiler:2.6.1")
     implementation("androidx.media:media:1.7.0")
-    implementation("dev.ffmpegkit-maintained:ffmpeg-kit-full-gpl:8.1.9")
+    // Mesin FFmpeg per varian (lihat blok productFlavors di atas).
+    "g64Implementation"("dev.ffmpegkit-maintained:ffmpeg-kit-full-gpl:8.1.9")
+    "g32Implementation"("com.arthenica:mobile-ffmpeg-full-gpl:4.4.LTS")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.code.gson:gson:2.10.1")
 }

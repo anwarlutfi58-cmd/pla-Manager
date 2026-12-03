@@ -4,34 +4,34 @@ import android.app.Activity
 import android.widget.Toast
 
 /**
- * Penjaga ketersediaan FFmpeg (pustaka native libffmpegkit).
+ * Penjaga ketersediaan FFmpeg (pustaka native).
  *
- * Pustaka FFmpeg yang dipakai aplikasi (ffmpeg-kit-full-gpl dari
- * ffmpegkit-maintained) HANYA menyediakan varian 64-bit (arm64-v8a dan
- * x86_64) — tidak ada varian 32-bit (armeabi-v7a) di semua lini rilisnya.
- * Karena itu APK dipaketkan sebagai split per-ABI: APK arm64-v8a berisi
- * pustaka FFmpeg penuh, sedangkan APK armeabi-v7a (untuk HP 32-bit seperti
- * Android Go) tidak berisi pustaka native sama sekali agar tetap bisa
- * DIPASANG. Di varian 32-bit, fitur berbasis FFmpeg (editor audio/video)
- * tidak dapat berjalan; penjaga ini mendeteksi keadaan itu sejak awal dan
- * menutup halaman terkait dengan pesan yang jelas, bukan membiarkan
- * aplikasi tertutup mendadak karena UnsatisfiedLinkError.
+ * Kedua varian aplikasi kini punya mesin FFmpeg sungguhan:
+ * - 64-bit: libffmpegkit dari ffmpeg-kit 8.1.9 (ffmpegkit-maintained).
+ * - 32-bit: libmobileffmpeg dari MobileFFmpeg 4.4.LTS full-gpl, dipanggil
+ *   lewat kelas jembatan FFmpegKit di source-set g32.
+ * Penjaga ini hanya menutup halaman bila pustaka native BENAR-BENAR
+ * gagal dimuat di perangkat (ABI tidak cocok / berkas rusak), dengan
+ * pesan yang jelas — bukan lagi penolakan umum untuk semua HP 32-bit.
  */
 object FfmpegSupport {
 
     @Volatile
     private var cachedAvailable: Boolean? = null
 
-    /** True bila pustaka native FFmpeg bisa dimuat di proses ini. */
+    /** True bila pustaka native FFmpeg (varian mana pun) bisa dimuat. */
     fun isAvailable(): Boolean {
         cachedAvailable?.let { return it }
         val result = try {
             System.loadLibrary("ffmpegkit")
             true
         } catch (t: Throwable) {
-            // UnsatisfiedLinkError (Error, bukan Exception) bila ABI proses
-            // tidak punya pustaka FFmpeg — misalnya proses 32-bit.
-            false
+            try {
+                System.loadLibrary("mobileffmpeg")
+                true
+            } catch (t2: Throwable) {
+                false
+            }
         }
         cachedAvailable = result
         return result
@@ -47,9 +47,8 @@ object FfmpegSupport {
         if (isAvailable()) return true
         Toast.makeText(
             activity,
-            "Fitur ini memakai FFmpeg yang hanya tersedia untuk HP 64-bit. " +
-                "Di HP ini (32-bit) fitur editor audio/video tidak dapat dibuka, " +
-                "tetapi fitur lain tetap bisa dipakai.",
+            "Fitur ini memakai FFmpeg, tetapi pustaka FFmpeg tidak dapat dimuat di HP ini. " +
+                "Fitur lain tetap bisa dipakai.",
             Toast.LENGTH_LONG
         ).show()
         activity.finish()

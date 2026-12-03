@@ -48,20 +48,46 @@ object AudioFilterBuilder {
             val tempo = (b.seekTempo.progress + 50) / 100f
             filters.add("atempo=$tempo")
             val semis = (b.seekPitch.progress - 50) / 10f
-            if (semis != 0f) filters.add("rubberband=pitch=${Math.pow(2.0, semis / 12.0)}")
+            if (semis != 0f) {
+                val factor = Math.pow(2.0, semis / 12.0)
+                if (com.pla.manajer.util.FfmpegCaps.RUBBERBAND) {
+                    filters.add("rubberband=pitch=$factor")
+                } else {
+                    // Padanan 32-bit (FFmpeg 4.4 tanpa rubberband): geser
+                    // nada lewat laju sampel lalu pulihkan durasi dengan
+                    // atempo — karakter hasil setara untuk rentang kecil.
+                    val shiftedRate = (sourceSampleRate * factor).toInt().coerceAtLeast(1000)
+                    filters.add("asetrate=$shiftedRate,atempo=${1.0 / factor},aresample=$sourceSampleRate")
+                }
+            }
         }
 
         if (b.cbTabEq.isChecked) {
             val vol = b.seekVolume.progress / 100f
             if (vol != 1f) filters.add("volume=$vol")
-            // EQ: rentang diperlebar dari +/-10 dB menjadi +/-15 dB agar
-            // perubahan jelas terasa; pita yang gain-nya 0 dilewati.
+            // EQ PROFESIONAL (penalaan ulang): sebelumnya setiap pita
+            // memakai width_type=h width=2 — lebar pita 2 Hz! Itu lonjakan
+            // resonansi sangat sempit (Q belasan di pita bass) sehingga
+            // bass terasa kasar dan menonjol tidak wajar. Sekarang lebar
+            // pita dinyatakan sebagai Q per pita sesuai karakter
+            // frekuensinya: pita terendah paling lebar & lembut (31 Hz
+            // untuk rumble panjang bergetar, Q 0.7), 44 Hz Q 0.85
+            // (memanjangkan bass), 60 Hz Q 1.0 (halus sedikit panjang),
+            // naik bertahap ke tengah lalu melandai lagi di atas —
+            // transisi antar pita tumpang tindih mulus tanpa lompatan.
+            // Gain kini (progress-15) x 1 dB: rentang tetap +/-15 dB
+            // tetapi langkahnya 1 dB (sebelumnya 1,5 dB) agar perubahan
+            // bertahap halus di seluruh rentang penggeser (penggeser di
+            // layout kini max=30, tengah=15).
             val eqFreqs = intArrayOf(31, 44, 60, 80, 150, 250, 360, 460, 700, 900, 1500, 2500, 4000, 6000, 8000, 12000)
+            val eqQ = floatArrayOf(0.7f, 0.85f, 1.0f, 1.1f, 1.2f, 1.3f, 1.4f, 1.4f, 1.4f, 1.4f, 1.3f, 1.2f, 1.1f, 1.0f, 1.0f, 0.9f)
             val eqBars = arrayOf(b.eq31, b.eq44, b.eq60, b.eq80, b.eq150, b.eq250, b.eq360, b.eq460, b.eq700, b.eq900, b.eq1500, b.eq2500, b.eq4000, b.eq6000, b.eq8000, b.eq12000)
             val eqParts = mutableListOf<String>()
+            var anyEqBoost = false
             for (i in eqFreqs.indices) {
-                val gain = (eqBars[i].progress - 10) * 1.5f
-                if (gain != 0f) eqParts.add("equalizer=f=${eqFreqs[i]}:width_type=h:width=2:g=$gain")
+                val gain = (eqBars[i].progress - 15) * 1.0f
+                if (gain > 0f) anyEqBoost = true
+                if (gain != 0f) eqParts.add("equalizer=f=${eqFreqs[i]}:width_type=q:width=${eqQ[i]}:g=$gain")
             }
             if (eqParts.isNotEmpty()) filters.add(eqParts.joinToString(","))
 
@@ -88,6 +114,15 @@ object AudioFilterBuilder {
             if (limiter > 0) {
                 val limit = 0.99 - (limiter / 100f) * 0.29   // 0.99 .. 0.70
                 filters.add("alimiter=limit=$limit:attack=5:release=50")
+            } else if (anyEqBoost || b.seekMaster.progress > 0 || vol > 1f) {
+                // PERLINDUNGAN UJUNG RANTAI OTOMATIS: bila ada dorongan
+                // gain (EQ/mastering/volume) tetapi penggeser limiter
+                // pengguna di nol, pasang limiter pengaman lembut
+                // (0.95, attack cepat, release halus) agar bass yang
+                // didorong tinggi tetap panjang dan halus — tidak pecah
+                // dan tidak terpotong kasar. Bila pengguna mengatur
+                // limiternya sendiri, limiter itulah perlindungannya.
+                filters.add("alimiter=limit=0.95:attack=5:release=80:level=false")
             }
         }
 
