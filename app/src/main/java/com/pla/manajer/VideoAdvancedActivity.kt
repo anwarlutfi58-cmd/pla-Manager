@@ -56,6 +56,10 @@ class VideoAdvancedActivity : AppCompatActivity() {
         setContentView(b.root)
         notif = NotificationHelper(this)
 
+        // Halaman ini memakai FFmpeg (pustaka native 64-bit); di HP 32-bit
+        // tutup dengan penjelasan, bukan tertutup mendadak.
+        if (!com.pla.manajer.util.FfmpegSupport.guard(this)) return
+
         b.btnBack.setOnClickListener { finish() }
 
         b.spinnerTransisi.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,

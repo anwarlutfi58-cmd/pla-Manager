@@ -53,6 +53,12 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
         setContentView(b.root)
         notif = NotificationHelper(this)
 
+        // Editor audio bergantung penuh pada FFmpeg (pustaka native 64-bit).
+        // Di HP 32-bit (mis. Android Go) pustaka itu tidak ada di APK varian
+        // 32-bit: tutup dengan penjelasan, jangan sampai aplikasi tertutup
+        // mendadak saat FFmpeg pertama kali dipanggil.
+        if (!FfmpegSupport.guard(this)) return
+
         // Load File Input
         var path = intent.getStringExtra("file_path")
         if (path == null && intent?.action == Intent.ACTION_SEND) {
@@ -329,15 +335,18 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
     }
 
     private fun processAudio() {
-        previewMgr.release()
+        try {
+            previewMgr.release()
+        } catch (_: Throwable) {}
         val idx = b.spinnerFormat.selectedItemPosition
         val fmt = com.pla.manajer.data.audio.AudioFormatConfig.FORMAT_IDS[idx.coerceIn(0, com.pla.manajer.data.audio.AudioFormatConfig.FORMAT_IDS.size - 1)]
         val ext = when (fmt) { "wav24" -> "wav"; "mp3vbr" -> "mp3"; "flac12" -> "flac"; else -> fmt }
         val outFile = AudioSystemHelper.getOutputFile(ext)
-        
+
         b.btnProcess.isEnabled = false; b.tvProgress.text = "Sedang memproses... Mohon tunggu."
-        
-        AudioProcessHelper.renderAudio(
+
+        try {
+            AudioProcessHelper.renderAudio(
             context = this, inputFile = inputFile, outputFile = outFile,
             simpleFilters = getFilters(), hasMb = needMultiband(), mbIntensity = b.seekMbIntensity.progress,
             isTrim = b.cbTabTrim.isChecked, startTime = startTime, endTime = endTime,
@@ -346,7 +355,15 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
             removeMeta = b.cbRemoveMetadata.isChecked,
             onSuccess = { file -> runOnUiThread { b.btnProcess.isEnabled = true; notif.hideEdit(); AudioSystemHelper.registerToMediaStore(this, file, ext); b.tvProgress.text = "Berhasil disimpan di:\nPlaProjects/Edit_Audio/${file.name}"; Toast.makeText(this, "Audio berhasil diproses!", Toast.LENGTH_LONG).show() } },
             onError = { err -> runOnUiThread { b.btnProcess.isEnabled = true; notif.hideEdit(); b.tvProgress.text = "Gagal memproses audio."; Toast.makeText(this, "Gagal: $err", Toast.LENGTH_LONG).show() } }
-        )
+            )
+        } catch (t: Throwable) {
+            // Ekspor tidak boleh menutup aplikasi: kegagalan apa pun —
+            // termasuk Error dari pustaka native — menjadi pesan error.
+            b.btnProcess.isEnabled = true
+            notif.hideEdit()
+            b.tvProgress.text = "Gagal memproses audio."
+            Toast.makeText(this, "Gagal memulai ekspor: ${t.message ?: "kesalahan tak terduga"}", Toast.LENGTH_LONG).show()
+        }
     }
 
     override fun onDestroy() { super.onDestroy(); previewMgr.release(); notif.hideEdit() }

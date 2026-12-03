@@ -20,6 +20,28 @@ android {
         }
     }
 
+    // APK terpisah per ABI. Latar belakang: pustaka FFmpeg yang dipakai
+    // (ffmpeg-kit-full-gpl, ffmpegkit-maintained) HANYA menyediakan
+    // pustaka native 64-bit (arm64-v8a + x86_64) di semua lini rilisnya —
+    // tidak ada armeabi-v7a. Akibatnya APK universal sebelumnya hanya
+    // berisi lib/arm64-v8a, dan HP yang Android-nya 32-bit (mis. Realme
+    // C30, Android 11 Go) MENOLAK pemasangan (tidak ada ABI yang cocok).
+    // Dengan splits:
+    // - app-arm64-v8a-release.apk  : berisi FFmpeg penuh (HP 64-bit).
+    // - app-armeabi-v7a-release.apk: tanpa pustaka native sama sekali,
+    //   sehingga BISA DIPASANG di HP 32-bit; fitur non-FFmpeg (pengelola
+    //   berkas, editor teks/foto, pembuat aplikasi GitHub) berjalan
+    //   normal, sedangkan halaman berbasis FFmpeg ditutup rapi oleh
+    //   FfmpegSupport dengan pesan penjelasan.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a")
+            isUniversalApk = false
+        }
+    }
+
     signingConfigs {
         getByName("debug") {
             enableV1Signing = true
