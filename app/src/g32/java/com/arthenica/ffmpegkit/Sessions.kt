@@ -44,7 +44,8 @@ fun interface StatisticsCallback {
 
 class FFmpegSession(
     val returnCode: ReturnCode?,
-    val allLogsAsString: String? = null
+    val allLogsAsString: String? = null,
+    val failStackTrace: String? = null
 )
 
 class StreamInformation(

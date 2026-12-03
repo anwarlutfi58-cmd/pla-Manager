@@ -48,14 +48,29 @@ object GlobalFxEngine {
         var dp: DynamicsProcessing? = null
         var eq: Equalizer? = null
         var bass: BassBoost? = null
+        // DynamicsProcessing di Android TIDAK menyediakan pengubah pita
+        // pada efek yang sudah hidup — konfigurasinya hanya bisa diberi
+        // saat konstruksi (terverifikasi dari sumber AOSP API 34: kelas
+        // efek hanya mengekspos konstruktor + getConfig()). Karena itu
+        // perubahan setelan diterapkan dengan membuat ulang efeknya;
+        // kunci setelan terakhir dipakai agar pembuatan ulang hanya
+        // terjadi bila setelan benar-benar berubah, dan dijadwalkan
+        // dengan jeda singkat agar geseran penggeser tidak membuat
+        // efek dibuat ulang berkali-kali.
+        var dpKey: String? = null
+        var dpRecreate: Runnable? = null
         fun hasAny(): Boolean = dp != null || eq != null || bass != null
         fun release() {
+            dpRecreate?.let { mainHandler.removeCallbacks(it) }
+            dpRecreate = null
             try { dp?.release() } catch (_: Throwable) {}
             try { eq?.release() } catch (_: Throwable) {}
             try { bass?.release() } catch (_: Throwable) {}
             dp = null; eq = null; bass = null
         }
     }
+
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
 
     private val sessions = LinkedHashMap<Int, SessionFx>()
     private val sessionPackages = HashMap<Int, String>()
@@ -99,6 +114,7 @@ object GlobalFxEngine {
         val fx = SessionFx(sessionId)
         if (usesDynamicsProcessing()) {
             fx.dp = tryCreateDynamicsProcessing(sessionId)
+            if (fx.dp != null) fx.dpKey = dpSettingsKey()
         }
         if (fx.dp == null) {
             fx.eq = try {
@@ -120,12 +136,12 @@ object GlobalFxEngine {
 
     private fun tryCreateDynamicsProcessing(sessionId: Int): DynamicsProcessing? {
         return try {
-            val preEq = DynamicsProcessing.Eq(true, true, 0f)
+            val preEq = DynamicsProcessing.Eq(true, true, ISO_FREQS.size)
             ISO_FREQS.forEachIndexed { i, freq ->
                 preEq.setBand(i, DynamicsProcessing.EqBand(true, freq.toFloat(), gainForDb(freq)))
             }
             val builder = DynamicsProcessing.Config.Builder(
-                DynamicsProcessing.VARIANT_FAVORABLE_FREQUENCY_RESOLUTION,
+                DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
                 2,
                 true, ISO_FREQS.size,
                 false, 1,
@@ -144,6 +160,12 @@ object GlobalFxEngine {
         }
     }
 
+    /** Kunci setelan yang menentukan isi konfigurasi DP. */
+    private fun dpSettingsKey(): String {
+        val p = prefs ?: return ""
+        return ISO_FREQS.joinToString(",") { gainForDb(it).toString() } + "|" + p.bassBoost
+    }
+
     @Synchronized
     fun applyAll() {
         sessions.values.forEach { applyTo(it) }
@@ -154,18 +176,32 @@ object GlobalFxEngine {
         val enabled = p.eqEnabled
         try {
             fx.dp?.let { dp ->
-                dp.setEnabled(enabled)
-                if (enabled) {
-                    ISO_FREQS.forEachIndexed { i, freq ->
-                        try {
-                            dp.setPreEqBandAllChannelsTo(
-                                i,
-                                DynamicsProcessing.EqBand(true, freq.toFloat(), gainForDb(freq))
-                            )
-                        } catch (_: Throwable) {
+                val key = dpSettingsKey()
+                if (fx.dpKey != key) {
+                    // Setelan berubah: jadwalkan pembuatan ulang efek
+                    // (satu-satunya cara mengubah pita DP yang hidup),
+                    // digabung dalam jeda 150 ms agar geseran penggeser
+                    // yang cepat tidak memicu pembuatan beruntun.
+                    fx.dpRecreate?.let { mainHandler.removeCallbacks(it) }
+                    val sessionId = fx.sessionId
+                    val task = Runnable {
+                        synchronized(GlobalFxEngine) {
+                            if (sessions[sessionId] === fx) {
+                                try { fx.dp?.release() } catch (_: Throwable) {}
+                                fx.dp = tryCreateDynamicsProcessing(sessionId)
+                                fx.dpKey = dpSettingsKey()
+                                try { fx.dp?.setEnabled(prefs?.eqEnabled == true) } catch (_: Throwable) {}
+                                if (fx.dp == null && fx.eq == null) {
+                                    fx.eq = try { Equalizer(0, sessionId) } catch (_: Throwable) { null }
+                                    applyTo(fx)
+                                }
+                            }
                         }
                     }
+                    fx.dpRecreate = task
+                    mainHandler.postDelayed(task, 150)
                 }
+                try { dp.setEnabled(enabled) } catch (_: Throwable) {}
             }
         } catch (_: Throwable) {
         }
