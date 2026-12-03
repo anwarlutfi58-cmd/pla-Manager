@@ -44,6 +44,16 @@ object AudioUiSetupHelper {
         b.spinnerSaveAs.adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, arrayOf("Simpan Normal", "Nada Dering", "Alarm", "Notifikasi"))
         b.spinnerBitDepth.adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, arrayOf("16-bit", "24-bit", "32-bit"))
         b.spinnerBitDepth.setSelection(1)
+
+        // Pilihan ruangan mastering (butir 10b): tersimpan di Prefs.
+        b.spinnerMasterRoom.adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, com.pla.manajer.logic.audio.AudioFilterBuilder.MASTERING_ROOMS)
+        b.spinnerMasterRoom.setSelection(com.pla.manajer.util.Prefs(activity).masteringRoom.coerceIn(0, com.pla.manajer.logic.audio.AudioFilterBuilder.MASTERING_ROOMS.size - 1))
+        b.spinnerMasterRoom.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, pos: Int, id: Long) {
+                com.pla.manajer.util.Prefs(activity).masteringRoom = pos
+            }
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+        }
     }
 
     fun resetAllCheckboxes(b: ActivityAudioEditorBinding) {
@@ -56,7 +66,7 @@ object AudioUiSetupHelper {
             b.cbStereoWidener, b.cbVocalDoubler, b.cbWhisper, b.cbBreathControl, b.cbDeEsser, 
             b.cbChorus, b.cbRobotVoice, b.cbChipmunk, b.cbDeepVoice, b.cbTelephone, b.cbRadio, 
             b.cb8DAudio, b.cbTapeStop, b.cbVinylCrackle, b.cbNoiseReduction, b.cbHighPass, 
-            b.cbDeClick, b.cbSilenceRemove
+            b.cbDeClick, b.cbSilenceRemove, b.cbEchoAktif, b.cbReverbAktif, b.cbGate, b.cbKaraoke, b.cbSwapChannels
         )
         allCbs.forEach { it.isChecked = false }
     }
@@ -70,7 +80,7 @@ object AudioUiSetupHelper {
         val seekBars = listOf(b.seekTempo, b.seekPitch, b.seekVolume, b.seekMaster, b.seekLimiter, 
                b.seekPanning, b.seekStereo, b.seekMbIntensity, b.seekEnhancerIntensity,
                b.seekWidenerMid, b.seekWidenerSide, b.seekEchoDelay, b.seekEchoFeedback,
-               b.seekReverbRoom, b.seekReverbDamping, b.seekFadeIn, b.seekFadeOut, b.seekAutoTune)
+               b.seekReverbRoom, b.seekReverbDamping, b.seekFadeIn, b.seekFadeOut, b.seekAutoTune, b.seekQuality)
         seekBars.forEach { it.setOnSeekBarChangeListener(listener) }
         
         val eqBars = listOf(b.eq31, b.eq44, b.eq60, b.eq80, b.eq150, b.eq250, b.eq360, b.eq460, 
@@ -86,7 +96,7 @@ object AudioUiSetupHelper {
             b.cbStereoWidener, b.cbVocalDoubler, b.cbWhisper, b.cbBreathControl, b.cbDeEsser, 
             b.cbChorus, b.cbRobotVoice, b.cbChipmunk, b.cbDeepVoice, b.cbTelephone, b.cbRadio, 
             b.cb8DAudio, b.cbTapeStop, b.cbVinylCrackle, b.cbNoiseReduction, b.cbHighPass, 
-            b.cbDeClick, b.cbSilenceRemove
+            b.cbDeClick, b.cbSilenceRemove, b.cbEchoAktif, b.cbReverbAktif, b.cbGate, b.cbKaraoke, b.cbSwapChannels
         )
         allCbs.forEach { it.setOnClickListener { onDirty() } }
     }

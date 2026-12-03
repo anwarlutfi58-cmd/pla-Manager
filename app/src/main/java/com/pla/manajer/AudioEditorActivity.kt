@@ -79,6 +79,12 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
         AudioUiSetupHelper.resetAllCheckboxes(b)
         AudioUiSetupHelper.bindSlidersToDirtyPreview(b) { previewMgr.invalidatePreview() }
 
+        b.seekQuality.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: android.widget.SeekBar?, p: Int, fromUser: Boolean) { b.tvQualityLabel.text = "Mutu Keluaran: $p%"; previewMgr.invalidatePreview() }
+            override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
+            override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {}
+        })
+
         // Setup Tab & Load Konten Awal
         setupTabs()
         loadTabContent(0) // Muat Tab Pertama (Potong) saat dibuka
@@ -96,7 +102,8 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
             previewMgr.playPause(
                 hasFilter = { hasAnyFilter() },
                 getFilters = { getFilters() },
-                needMultiband = { needMultiband() }
+                needMultiband = { needMultiband() },
+                mbIntensity = { b.seekMbIntensity.progress }
             )
         }
         b.btnProcess.setOnClickListener { processAudio() }
@@ -145,7 +152,7 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
         previewMgr.invalidatePreview()
     }
 
-    private fun getFilters() = AudioFilterBuilder.buildFilters(b, sourceSampleRate, customEffectFilter + if(spatialFilter.isNotEmpty()) ",$spatialFilter" else "")
+    private fun getFilters() = AudioFilterBuilder.buildFilters(b, sourceSampleRate, customEffectFilter + if(spatialFilter.isNotEmpty()) ",$spatialFilter" else "", Prefs(this).masteringRoom)
     private fun needMultiband() = b.cbTabDinamika.isChecked && b.cbMultiband.isChecked
     private fun hasAnyFilter() = getFilters().isNotEmpty() || needMultiband() || customEffectFilter.isNotEmpty() || spatialFilter.isNotEmpty()
 
@@ -186,7 +193,7 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
             context = this, inputFile = inputFile, outputFile = outFile,
             simpleFilters = getFilters(), hasMb = needMultiband(), mbIntensity = b.seekMbIntensity.progress,
             isTrim = b.cbTabTrim.isChecked, startTime = startTime, endTime = endTime,
-            format = fmt, bitDepth = b.spinnerBitDepth.selectedItem.toString(),
+            format = fmt, bitDepth = b.spinnerBitDepth.selectedItem.toString(), qualityPercent = b.seekQuality.progress.coerceIn(10, 100),
             bitrate = b.spinnerBitrate.selectedItem.toString(), sampleRate = b.spinnerSampleRate.selectedItem.toString(),
             removeMeta = b.cbRemoveMetadata.isChecked,
             onSuccess = { file -> runOnUiThread { b.btnProcess.isEnabled = true; notif.hideEdit(); AudioSystemHelper.registerToMediaStore(this, file, ext); b.tvProgress.text = "Berhasil disimpan di:\nPlaProjects/Edit_Audio/${file.name}"; Toast.makeText(this, "Audio berhasil diproses!", Toast.LENGTH_LONG).show() } },

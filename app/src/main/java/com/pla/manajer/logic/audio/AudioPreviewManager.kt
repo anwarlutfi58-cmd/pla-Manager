@@ -19,7 +19,7 @@ class AudioPreviewManager(
     private var isPreparing = false
     private var previewFile: File? = null
     
-    fun playPause(hasFilter: () -> Boolean, getFilters: () -> List<String>, needMultiband: () -> Boolean) {
+    fun playPause(hasFilter: () -> Boolean, getFilters: () -> List<String>, needMultiband: () -> Boolean, mbIntensity: () -> Int = { 50 }) {
         if (isPlaying) {
             player?.pause(); isPlaying = false
             onStateChange(false, "Putar", android.R.drawable.ic_media_play)
@@ -31,7 +31,7 @@ class AudioPreviewManager(
             previewFile?.delete(); previewFile = null
             playRaw(inputFile)
         } else if (previewFile == null || !previewFile!!.exists()) {
-            buildPreview(getFilters(), needMultiband())
+            buildPreview(getFilters(), needMultiband(), mbIntensity())
         } else {
             playRaw(previewFile!!)
         }
@@ -55,12 +55,12 @@ class AudioPreviewManager(
         }
     }
     
-    private fun buildPreview(filters: List<String>, hasMb: Boolean) {
+    private fun buildPreview(filters: List<String>, hasMb: Boolean, mbIntensity: Int = 50) {
         isPreparing = true; onStateChange(false, "Menyiapkan...", 0)
         notif.showEdit("Menyiapkan Preview", inputFile.name)
         val outFile = File(context.cacheDir, "preview_${System.currentTimeMillis()}.m4a")
         val cmd = StringBuilder("-y -i \"${inputFile.absolutePath}\" ")
-        if (hasMb) cmd.append("-filter_complex \"${AudioFilterBuilder.buildMultibandFilterGraph(filters, 50)}\" -map \"[mb_out]\" ")
+        if (hasMb) cmd.append("-filter_complex \"${AudioFilterBuilder.buildMultibandFilterGraph(filters, mbIntensity)}\" -map \"[mb_out]\" ")
         else if (filters.isNotEmpty()) cmd.append("-filter_complex \"[0:a]${filters.joinToString(",")}[out]\" -map \"[out]\" ")
         cmd.append("-b:a 192k \"${outFile.absolutePath}\"")
         

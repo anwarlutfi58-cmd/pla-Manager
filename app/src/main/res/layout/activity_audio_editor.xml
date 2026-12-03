@@ -101,6 +101,8 @@
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="8dp">
                     <Spinner android:id="@+id/spinnerSampleRate" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1"/>
                     <Spinner android:id="@+id/spinnerQuality" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:layout_marginStart="8dp"/>
+                <TextView android:id="@+id/tvQualityLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Mutu Keluaran: 100%" android:textColor="#FFFFFF" android:textStyle="bold" android:layout_marginTop="8dp"/>
+                <SeekBar android:id="@+id/seekQuality" android:layout_width="match_parent" android:layout_height="48dp" android:max="100" android:progress="100" android:splitTrack="false" android:paddingHorizontal="16dp" android:contentDescription="Mutu keluaran dalam persen"/>
                 </LinearLayout>
                 <Spinner android:id="@+id/spinnerSaveAs" android:layout_width="match_parent" android:layout_height="40dp" android:layout_marginTop="8dp"/>
                 <CheckBox android:id="@+id/cbRemoveWatermark" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Hapus Watermark Suno (Lowpass)" android:textColor="#FFFFFF"/>
@@ -160,6 +162,8 @@
                 <SeekBar android:id="@+id/seekMaster" android:layout_width="match_parent" android:layout_height="48dp" android:max="100" android:progress="0" android:splitTrack="false" android:paddingHorizontal="16dp"/>
                 <TextView android:id="@+id/tvLimiterLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Limiter: 0%" android:textColor="#FFFFFF" android:textStyle="bold"/>
                 <SeekBar android:id="@+id/seekLimiter" android:layout_width="match_parent" android:layout_height="48dp" android:max="100" android:progress="0" android:splitTrack="false" android:paddingHorizontal="16dp"/>
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Ruangan Mastering:" android:textColor="#FFFFFF" android:textStyle="bold" android:layout_marginTop="8dp"/>
+                <Spinner android:id="@+id/spinnerMasterRoom" android:layout_width="match_parent" android:layout_height="48dp" android:contentDescription="Pilihan ruangan mastering"/>
             </LinearLayout>
         </ScrollView>
 
@@ -173,6 +177,7 @@
                 <SeekBar android:id="@+id/seekPanning" android:layout_width="match_parent" android:layout_height="48dp" android:max="200" android:progress="100" android:layout_marginBottom="16dp" android:splitTrack="false" android:paddingHorizontal="16dp"/>
                 <TextView android:id="@+id/tvStereoLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Stereo Width (Pelebaran): 0%" android:textColor="#FFFFFF" android:textStyle="bold"/>
                 <SeekBar android:id="@+id/seekStereo" android:layout_width="match_parent" android:layout_height="48dp" android:max="200" android:progress="0" android:layout_marginBottom="16dp" android:splitTrack="false" android:paddingHorizontal="16dp"/>
+                <CheckBox android:id="@+id/cbSwapChannels" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Tukar Kanal Kiri-Kanan (alat baru)" android:textColor="#FFFFFF"/>
             </LinearLayout>
         </ScrollView>
 
@@ -207,6 +212,7 @@
                 <TextView android:id="@+id/tvCompReleaseLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Release: 500 ms" android:textColor="#FFFFFF"/>
                 <SeekBar android:id="@+id/seekCompRelease" android:layout_width="match_parent" android:layout_height="48dp" android:max="100" android:progress="50" android:splitTrack="false" android:paddingHorizontal="16dp"/>
                 <CheckBox android:id="@+id/cbMultiband" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Multiband Compressor (3-band)" android:textColor="#FFFFFF" android:textStyle="bold" android:layout_marginTop="16dp"/>
+                <CheckBox android:id="@+id/cbGate" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Noise Gate (Gerbang Kebisingan — alat baru)" android:textColor="#FFFFFF"/>
                 <TextView android:id="@+id/tvMbIntensityLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Intensitas: 50%" android:textColor="#FFFFFF"/>
                 <SeekBar android:id="@+id/seekMbIntensity" android:layout_width="match_parent" android:layout_height="48dp" android:max="100" android:progress="50" android:splitTrack="false" android:paddingHorizontal="16dp"/>
             </LinearLayout>
@@ -254,6 +260,7 @@
                 <CheckBox android:id="@+id/cbBreathControl" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Breath Control (Kurangi Suara Napas)" android:textColor="#FFFFFF"/>
                 <CheckBox android:id="@+id/cbDeEsser" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="De-esser (Hilangkan Suara 'Sss' Menusuk)" android:textColor="#FFFFFF"/>
                 <CheckBox android:id="@+id/cbChorus" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Chorus (Suara Bergema Lembut)" android:textColor="#FFFFFF"/>
+                <CheckBox android:id="@+id/cbKaraoke" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Karaoke (Kurangi Vokal — alat baru)" android:textColor="#FFFFFF"/>
                 <TextView android:id="@+id/tvAutoTuneLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Auto-Tune Ringan: 0%" android:textColor="#FFFFFF" android:textStyle="bold" android:layout_marginTop="16dp"/>
                 <SeekBar android:id="@+id/seekAutoTune" android:layout_width="match_parent" android:layout_height="48dp" android:max="100" android:progress="0" android:splitTrack="false" android:paddingHorizontal="16dp"/>
             </LinearLayout>
@@ -282,12 +289,14 @@
                 xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:paddingHorizontal="16dp" android:paddingTop="16dp">
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
                 <CheckBox android:id="@+id/cbTabEchoReverb" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Aktifkan Tab Echo &amp; Reverb" android:textColor="#FFFFFF" android:checked="true"/>
+                <CheckBox android:id="@+id/cbEchoAktif" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Aktifkan Eko (tombol Eko sendiri)" android:textColor="#FFFFFF" android:checked="true"/>
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="--- ECHO (Mengulang) ---" android:textColor="#4CAF50" android:textStyle="bold" android:layout_marginTop="8dp"/>
                 <TextView android:id="@+id/tvEchoDelayLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Delay (Jeda): 1000 ms" android:textColor="#FFFFFF"/>
                 <SeekBar android:id="@+id/seekEchoDelay" android:layout_width="match_parent" android:layout_height="48dp" android:max="2000" android:progress="1000" android:splitTrack="false" android:paddingHorizontal="16dp"/>
                 <TextView android:id="@+id/tvEchoFeedbackLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Feedback (Ulangan): 0%" android:textColor="#FFFFFF"/>
                 <SeekBar android:id="@+id/seekEchoFeedback" android:layout_width="match_parent" android:layout_height="48dp" android:max="100" android:progress="0" android:splitTrack="false" android:paddingHorizontal="16dp"/>
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="--- REVERB (Gema Ruangan) ---" android:textColor="#2196F3" android:textStyle="bold" android:layout_marginTop="16dp"/>
+                <CheckBox android:id="@+id/cbReverbAktif" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Aktifkan Gema / Reverb (tombol Gema sendiri, terpisah dari Eko)" android:textColor="#FFFFFF" android:layout_marginTop="16dp"/>
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="--- REVERB (Gema Ruangan) ---" android:textColor="#2196F3" android:textStyle="bold" android:layout_marginTop="8dp"/>
                 <TextView android:id="@+id/tvReverbRoomLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Ukuran Ruangan: 50%" android:textColor="#FFFFFF"/>
                 <SeekBar android:id="@+id/seekReverbRoom" android:layout_width="match_parent" android:layout_height="48dp" android:max="100" android:progress="50" android:splitTrack="false" android:paddingHorizontal="16dp"/>
                 <TextView android:id="@+id/tvReverbDampingLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Kelembutan Gema: 50%" android:textColor="#FFFFFF"/>

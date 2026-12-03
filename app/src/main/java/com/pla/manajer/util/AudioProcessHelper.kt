@@ -24,6 +24,7 @@ object AudioProcessHelper {
         bitDepth: String,
         bitrate: String,
         sampleRate: String,
+        qualityPercent: Int = 100,
         removeMeta: Boolean,
         onSuccess: (File) -> Unit,
         onError: (String) -> Unit
@@ -32,24 +33,34 @@ object AudioProcessHelper {
         if (isTrim && endTime != "00:00:00") cmd.append("-ss $startTime -to $endTime ")
         cmd.append("-i \"${inputFile.absolutePath}\" ")
         
-        if (hasMb) cmd.append("-filter_complex \"${AudioEngineHelper.buildMultibandFilterGraph(simpleFilters, mbIntensity)}\" -map \"[mb_out]\" ")
+        // Grafik multiband memakai implementasi yang SAMA dengan pratinjau
+        // (AudioFilterBuilder) agar hasil simpan = yang didengar.
+        if (hasMb) cmd.append("-filter_complex \"${com.pla.manajer.logic.audio.AudioFilterBuilder.buildMultibandFilterGraph(simpleFilters, mbIntensity)}\" -map \"[mb_out]\" ")
         else if (simpleFilters.isNotEmpty()) cmd.append("-filter_complex \"[0:a]${simpleFilters.joinToString(",")}[out]\" -map \"[out]\" ")
 
+        // Mutu keluaran (persen): untuk format terkompresi, bitrate efektif
+        // diskalakan oleh persen mutu; MP3 VBR memakai skala -q:a.
+        val kbps = bitrate.replace("k", "").toIntOrNull() ?: 192
+        val effKbps = (kbps * qualityPercent / 100).coerceIn(32, 320)
+        val effBitrate = "${effKbps}k"
         when (format) {
-            "flac" -> cmd.append("-c:a flac -compression_level 8 " + if (bitDepth == "16-bit") "-sample_fmt s16 " else "-sample_fmt s32 ")
+            "flac" -> cmd.append("-c:a flac -compression_level ${(qualityPercent * 12 / 100)} " + if (bitDepth == "16-bit") "-sample_fmt s16 " else "-sample_fmt s32 ")
             "flac12" -> cmd.append("-c:a flac -compression_level 12 " + if (bitDepth == "16-bit") "-sample_fmt s16 " else "-sample_fmt s32 ")
-            "wav" -> cmd.append("-c:a pcm_s16le ")
+            // WAV kini menghormati pilihan kedalaman bit 16/24/32 bit.
+            "wav" -> cmd.append(when (bitDepth) { "24-bit" -> "-c:a pcm_s24le "; "32-bit" -> "-c:a pcm_s32le "; else -> "-c:a pcm_s16le " })
             "wav24" -> cmd.append("-c:a pcm_s24le ")
             "aiff" -> cmd.append(when (bitDepth) { "16-bit" -> "-c:a pcm_s16be "; "32-bit" -> "-c:a pcm_s32be "; else -> "-c:a pcm_s24be " })
-            "mp3vbr" -> cmd.append("-c:a libmp3lame -q:a 2 ")
-            "mp3" -> cmd.append("-c:a libmp3lame -b:a $bitrate ")
-            "aac" -> cmd.append("-c:a aac -b:a $bitrate ")
-            "m4a" -> cmd.append("-c:a aac -b:a $bitrate ")
-            "opus" -> cmd.append("-c:a libopus -b:a $bitrate ")
-            else -> cmd.append("-b:a $bitrate ")
+            "mp3vbr" -> cmd.append("-c:a libmp3lame -q:a ${(9 - qualityPercent * 9 / 100).coerceIn(0, 9)} ")
+            "mp3" -> cmd.append("-c:a libmp3lame -b:a $effBitrate ")
+            "aac" -> cmd.append("-c:a aac -b:a $effBitrate ")
+            "m4a" -> cmd.append("-c:a aac -b:a $effBitrate ")
+            "opus" -> cmd.append("-c:a libopus -b:a $effBitrate ")
+            else -> cmd.append("-b:a $effBitrate ")
         }
-        
-        if (format in listOf("mp3", "aac", "m4a", "mp3vbr")) cmd.append("-ar $sampleRate ")
+
+        // Laju sampel pilihan pengguna berlaku untuk SEMUA format
+        // (sebelumnya hanya mp3/aac/m4a/vbr).
+        cmd.append("-ar $sampleRate ")
         if (removeMeta) cmd.append("-map_metadata -1 ")
         cmd.append("\"${outputFile.absolutePath}\"")
 
