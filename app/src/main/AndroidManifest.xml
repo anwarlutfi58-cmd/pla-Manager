@@ -130,5 +130,8 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+            <receiver
+            android:name=".BuildScheduleReceiver"
+            android:exported="false" />
     </application>
 </manifest>

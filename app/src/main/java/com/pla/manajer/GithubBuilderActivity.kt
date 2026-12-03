@@ -358,7 +358,22 @@ class GithubBuilderActivity : AppCompatActivity() {
                     client.newCall(request).execute().isSuccessful
                 } catch (e: Exception) { false }
             }
-            if (success) Toast.makeText(this@GithubBuilderActivity, "Repositori '$name' berhasil dibuat!", Toast.LENGTH_LONG).show()
+            if (success) {
+                Toast.makeText(this@GithubBuilderActivity, "Repositori '$name' berhasil dibuat!", Toast.LENGTH_LONG).show()
+                val owner = com.pla.manajer.util.GithubApiHelper.getMyLogin(token) ?: ""
+                if (owner.isNotEmpty()) {
+                    AlertDialog.Builder(this@GithubBuilderActivity)
+                        .setTitle("Proyek Baru dari Nol")
+                        .setMessage("Pasang template pembangunan APK sekarang agar proyek '$name' langsung bisa dibangun dari aplikasi?")
+                        .setPositiveButton("Pasang Template") { _, _ ->
+                            lifecycleScope.launch {
+                                val ok = com.pla.manajer.util.ApkBuilderHelper.setupBuildWorkflow(token, owner, name, true)
+                                Toast.makeText(this@GithubBuilderActivity, if (ok) "Template terpasang & build pertama dipicu." else "Gagal memasang template.", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                        .setNegativeButton("Nanti Saja", null).show()
+                }
+            }
             else Toast.makeText(this@GithubBuilderActivity, "Gagal membuat repositori", Toast.LENGTH_SHORT).show()
         }
     }

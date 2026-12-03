@@ -365,7 +365,7 @@ object GithubApiHelper {
     // ===== TAMBAHAN: semua berjalan DI DALAM aplikasi lewat API (tanpa browser) =====
 
     data class AssetInfo(val id: Long, val name: String, val sizeBytes: Long, val downloadCount: Int, val apiUrl: String)
-    data class ReleaseFull(val id: Long, val tag: String, val name: String, val body: String, val htmlUrl: String, val assets: List<AssetInfo>)
+    data class ReleaseFull(val id: Long, val tag: String, val name: String, val body: String, val htmlUrl: String, val assets: List<AssetInfo>, val uploadUrl: String = "")
     data class RunState(val id: Long, val status: String, val conclusion: String?, val createdAt: String, val updatedAt: String, val branch: String)
 
     /** Rilis lengkap: keterangan/isi rilis + daftar aset yang bisa diunduh di aplikasi. */
@@ -384,7 +384,7 @@ object GithubApiHelper {
                     val a = aArr.getJSONObject(j)
                     assets.add(AssetInfo(a.getLong("id"), a.optString("name", ""), a.optLong("size", 0), a.optInt("download_count", 0), a.optString("url", "")))
                 }
-                list.add(ReleaseFull(o.getLong("id"), o.optString("tag_name", ""), o.optString("name", ""), o.optString("body", ""), o.optString("html_url", ""), assets))
+                list.add(ReleaseFull(o.getLong("id"), o.optString("tag_name", ""), o.optString("name", ""), o.optString("body", ""), o.optString("html_url", ""), assets, o.optString("upload_url", "").substringBefore("{")))
             }
             list
         } catch (e: Exception) { null }
@@ -500,5 +500,109 @@ object GithubApiHelper {
                 branch = o.optString("head_branch", "")
             )
         } catch (e: Exception) { null }
+    }
+
+    // ===== TAMBAHAN SARAN: fork, cabang, rerun/cancel, aset rilis, upsert, dispatch =====
+
+    /** Buat/ubah berkas: sha dicari otomatis; berkas baru dibuat tanpa sha. */
+    suspend fun upsertFile(token: String, owner: String, repo: String, path: String, contentBase64: String, message: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            var sha: String? = null
+            val getReq = Request.Builder().url("https://api.github.com/repos/$owner/$repo/contents/$path").header("Authorization", "token $token").build()
+            val getRes = client.newCall(getReq).execute()
+            if (getRes.isSuccessful) sha = JSONObject(getRes.body?.string() ?: "{}").optString("sha", null)
+            val json = JSONObject().apply {
+                put("message", message)
+                put("content", contentBase64)
+                if (sha != null) put("sha", sha)
+            }
+            val body = json.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+            val req = Request.Builder().url("https://api.github.com/repos/$owner/$repo/contents/$path").header("Authorization", "token $token").put(body).build()
+            client.newCall(req).execute().isSuccessful
+        } catch (e: Exception) { false }
+    }
+
+    /** Login pengguna dari token (untuk pemilik repo baru). */
+    suspend fun getMyLogin(token: String): String? = withContext(Dispatchers.IO) {
+        try {
+            val req = Request.Builder().url("https://api.github.com/user").header("Authorization", "token $token").build()
+            val res = client.newCall(req).execute()
+            if (res.isSuccessful) JSONObject(res.body?.string() ?: "{}").optString("login", null) else null
+        } catch (e: Exception) { null }
+    }
+
+    /** Duplikat repositori (fork) ke akun sendiri. */
+    suspend fun forkRepo(token: String, owner: String, repo: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val body = "{}".toRequestBody("application/json; charset=utf-8".toMediaType())
+            val req = Request.Builder().url("https://api.github.com/repos/$owner/$repo/forks").header("Authorization", "token $token").post(body).build()
+            val code = client.newCall(req).execute().code
+            code == 202 || code == 200
+        } catch (e: Exception) { false }
+    }
+
+    /** Daftar cabang (branch). */
+    suspend fun getBranches(token: String, owner: String, repo: String): List<String>? = withContext(Dispatchers.IO) {
+        try {
+            val req = Request.Builder().url("https://api.github.com/repos/$owner/$repo/branches?per_page=100").header("Authorization", "token $token").build()
+            val res = client.newCall(req).execute()
+            if (!res.isSuccessful) return@withContext null
+            val arr = JSONArray(res.body?.string() ?: "[]")
+            val list = mutableListOf<String>()
+            for (i in 0 until arr.length()) list.add(arr.getJSONObject(i).optString("name"))
+            list
+        } catch (e: Exception) { null }
+    }
+
+    /** Jalankan ulang sebuah run build. */
+    suspend fun rerunRun(token: String, owner: String, repo: String, runId: Long): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val body = "{}".toRequestBody("application/json; charset=utf-8".toMediaType())
+            val req = Request.Builder().url("https://api.github.com/repos/$owner/$repo/actions/runs/$runId/rerun").header("Authorization", "token $token").post(body).build()
+            client.newCall(req).execute().code == 201
+        } catch (e: Exception) { false }
+    }
+
+    /** Batalkan sebuah run build yang sedang berjalan. */
+    suspend fun cancelRun(token: String, owner: String, repo: String, runId: Long): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val body = "{}".toRequestBody("application/json; charset=utf-8".toMediaType())
+            val req = Request.Builder().url("https://api.github.com/repos/$owner/$repo/actions/runs/$runId/cancel").header("Authorization", "token $token").post(body).build()
+            client.newCall(req).execute().code == 202
+        } catch (e: Exception) { false }
+    }
+
+    /** Hapus satu aset rilis (untuk mengganti berkas rilis). */
+    suspend fun deleteReleaseAsset(token: String, owner: String, repo: String, assetId: Long): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val req = Request.Builder().url("https://api.github.com/repos/$owner/$repo/releases/assets/$assetId").header("Authorization", "token $token").delete().build()
+            client.newCall(req).execute().isSuccessful
+        } catch (e: Exception) { false }
+    }
+
+    /** Unggah berkas ke sebuah rilis lewat upload_url-nya. */
+    suspend fun uploadAssetToRelease(token: String, uploadUrl: String, fileName: String, bytes: ByteArray): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val url = "$uploadUrl?name=${java.net.URLEncoder.encode(fileName, "UTF-8")}"
+            val body = bytes.toRequestBody("application/octet-stream".toMediaType())
+            val req = Request.Builder().url(url).header("Authorization", "token $token").post(body).build()
+            client.newCall(req).execute().isSuccessful
+        } catch (e: Exception) { false }
+    }
+
+    /** Picu workflow pertama repo (untuk pembuatan terjadwal). */
+    suspend fun dispatchFirstWorkflow(token: String, owner: String, repo: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val listReq = Request.Builder().url("https://api.github.com/repos/$owner/$repo/actions/workflows?per_page=5").header("Authorization", "token $token").build()
+            val listRes = client.newCall(listReq).execute()
+            if (!listRes.isSuccessful) return@withContext false
+            val arr = JSONObject(listRes.body?.string() ?: "{}").optJSONArray("workflows") ?: return@withContext false
+            if (arr.length() == 0) return@withContext false
+            val wfId = arr.getJSONObject(0).getLong("id")
+            val json = JSONObject().apply { put("ref", "main") }
+            val body = json.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+            val req = Request.Builder().url("https://api.github.com/repos/$owner/$repo/actions/workflows/$wfId/dispatches").header("Authorization", "token $token").post(body).build()
+            client.newCall(req).execute().code == 204
+        } catch (e: Exception) { false }
     }
 }

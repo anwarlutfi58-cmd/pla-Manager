@@ -54,6 +54,18 @@
         <Button android:id="@+id/btn23" android:layout_width="match_parent" android:layout_height="60dp" android:text="23. Tautan repositori (lihat &amp; salin)" android:backgroundTint="#0D47A1" android:textColor="#FFFFFF" android:layout_marginBottom="8dp"/>
         <Button android:id="@+id/btn24" android:layout_width="match_parent" android:layout_height="60dp" android:text="24. Hapus repositori" android:backgroundTint="#B71C1C" android:textColor="#FFFFFF" android:layout_marginBottom="16dp"/>
 
+
+        <Button android:id="@+id/btn25" android:layout_width="match_parent" android:layout_height="60dp" android:text="25. Duplikat repositori (fork)" android:layout_marginBottom="8dp"/>
+        <Button android:id="@+id/btn26" android:layout_width="match_parent" android:layout_height="60dp" android:text="26. Pratinjau ikon &amp; nama aplikasi" android:layout_marginBottom="8dp"/>
+        <Button android:id="@+id/btn27" android:layout_width="match_parent" android:layout_height="60dp" android:text="27. Pulihkan proyek dari ZIP cadangan" android:layout_marginBottom="8dp"/>
+        <Button android:id="@+id/btn28" android:layout_width="match_parent" android:layout_height="60dp" android:text="28. Antrean pembuatan" android:layout_marginBottom="8dp"/>
+        <Button android:id="@+id/btn29" android:layout_width="match_parent" android:layout_height="60dp" android:text="29. Atur nama paket &amp; versi aplikasi" android:layout_marginBottom="8dp"/>
+        <Button android:id="@+id/btn30" android:layout_width="match_parent" android:layout_height="60dp" android:text="30. Unggah &amp; potong ikon aplikasi" android:layout_marginBottom="8dp"/>
+        <Button android:id="@+id/btn31" android:layout_width="match_parent" android:layout_height="60dp" android:text="31. Atur izin aplikasi" android:layout_marginBottom="8dp"/>
+        <Button android:id="@+id/btn32" android:layout_width="match_parent" android:layout_height="60dp" android:text="32. Daftar cabang (branch)" android:layout_marginBottom="8dp"/>
+        <Button android:id="@+id/btn33" android:layout_width="match_parent" android:layout_height="60dp" android:text="33. Tanda tangan aplikasi (status)" android:layout_marginBottom="8dp"/>
+        <Button android:id="@+id/btn34" android:layout_width="match_parent" android:layout_height="60dp" android:text="34. Jadwalkan pembuatan" android:layout_marginBottom="16dp"/>
+
         <Button android:id="@+id/btnBack" android:layout_width="match_parent" android:layout_height="60dp" android:text="Kembali" android:backgroundTint="#757575" android:textColor="#FFFFFF"/>
     </LinearLayout>
 </ScrollView>

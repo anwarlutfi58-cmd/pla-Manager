@@ -17,7 +17,9 @@ import com.pla.manajer.util.ApkBuilderHelper
 import com.pla.manajer.util.GithubApiHelper
 import com.pla.manajer.util.GithubFeatureHelper
 import com.pla.manajer.util.NotificationHelper
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -139,6 +141,18 @@ class GithubRepoDetailActivity : AppCompatActivity() {
 
         // 24. HAPUS REPOSITORI
         findViewById<Button>(R.id.btn24).setOnClickListener { showDeleteConfirm() }
+
+        // ===== MENU TAMBAHAN (saran Lutfi, semua di dalam aplikasi) =====
+        findViewById<Button>(R.id.btn25).setOnClickListener { forkThisRepo() }
+        findViewById<Button>(R.id.btn26).setOnClickListener { showAppPreview() }
+        findViewById<Button>(R.id.btn27).setOnClickListener { restorePicker.launch(arrayOf("application/zip", "application/x-zip-compressed")) }
+        findViewById<Button>(R.id.btn28).setOnClickListener { showBuildQueue() }
+        findViewById<Button>(R.id.btn29).setOnClickListener { showPackageVersionDialog() }
+        findViewById<Button>(R.id.btn30).setOnClickListener { iconPicker.launch("image/*") }
+        findViewById<Button>(R.id.btn31).setOnClickListener { showPermissionsDialog() }
+        findViewById<Button>(R.id.btn32).setOnClickListener { showBranches() }
+        findViewById<Button>(R.id.btn33).setOnClickListener { showSignatureStatus() }
+        findViewById<Button>(R.id.btn34).setOnClickListener { showScheduleDialog() }
     }
 
     // ==========================================
@@ -201,11 +215,17 @@ class GithubRepoDetailActivity : AppCompatActivity() {
             Toast.makeText(this@GithubRepoDetailActivity, "Mengunduh ${apkArtifact.name}...", Toast.LENGTH_SHORT).show()
             val apkFile = GithubFeatureHelper.downloadArtifactApk(this@GithubRepoDetailActivity, token, apkArtifact.downloadUrl, apkArtifact.name)
             if (apkFile != null) {
+                val acts = arrayOf("Instal APK", "Bagikan APK", "Periksa Isi APK", "Tutup")
                 AlertDialog.Builder(this@GithubRepoDetailActivity)
                     .setTitle("APK Berhasil Diunduh!")
-                    .setMessage("Lokasi: ${apkFile.absolutePath}\n\nBuka atau instal sekarang?")
-                    .setPositiveButton("Instal APK") { _, _ -> installApk(apkFile) }
-                    .setNegativeButton("Tutup", null).show()
+                    .setMessage("Lokasi: ${apkFile.absolutePath}")
+                    .setItems(acts) { _, which ->
+                        when (which) {
+                            0 -> installApk(apkFile)
+                            1 -> shareApk(apkFile)
+                            2 -> inspectApk(apkFile)
+                        }
+                    }.show()
             } else {
                 Toast.makeText(this@GithubRepoDetailActivity, "Gagal mengunduh APK.", Toast.LENGTH_LONG).show()
             }
@@ -219,9 +239,10 @@ class GithubRepoDetailActivity : AppCompatActivity() {
         Toast.makeText(this, "Mengambil log build...", Toast.LENGTH_LONG).show()
         lifecycleScope.launch {
             val log = GithubFeatureHelper.getLatestRunLog(token, repoOwner, repoName)
+            val explain = explainBuildLog(log)
             AlertDialog.Builder(this@GithubRepoDetailActivity)
                 .setTitle("Log Build Terakhir")
-                .setMessage(log)
+                .setMessage(if (explain.isEmpty()) log else "$explain\n\n----- LOG ASLI -----\n$log")
                 .setPositiveButton("Tutup", null).show()
         }
     }
@@ -327,6 +348,7 @@ class GithubRepoDetailActivity : AppCompatActivity() {
             val success = ApkBuilderHelper.setupBuildWorkflow(token, repoOwner, repoName, true)
             if (success) {
                 Toast.makeText(this@GithubRepoDetailActivity, "Workflow dipasang! Memantau build sampai selesai.", Toast.LENGTH_LONG).show()
+                enqueueBuild()
                 watchBuildProgress()
             } else {
                 Toast.makeText(this@GithubRepoDetailActivity, "Gagal memasang workflow.", Toast.LENGTH_SHORT).show()
@@ -564,6 +586,290 @@ class GithubRepoDetailActivity : AppCompatActivity() {
         startActivity(Intent.createChooser(share, "Bagikan via"))
     }
 
+
+    // ===== FUNGSI MENU TAMBAHAN 25-34 + antrean + penjelasan log =====
+
+    private val restorePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) restoreProjectFromZip(uri)
+    }
+    private val iconPicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) uploadCroppedIcon(uri)
+    }
+    private var pendingReplaceRelease: GithubApiHelper.ReleaseFull? = null
+    private var pendingReplaceAsset: GithubApiHelper.AssetInfo? = null
+    private val replaceAssetPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val rel = pendingReplaceRelease; val asset = pendingReplaceAsset
+        if (uri != null && rel != null && asset != null) replaceReleaseAsset(rel, asset, uri)
+        pendingReplaceRelease = null; pendingReplaceAsset = null
+    }
+
+    private fun b64(bytes: ByteArray): String = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+    private fun unb64(text: String): String = String(android.util.Base64.decode(text, android.util.Base64.DEFAULT), Charsets.UTF_8)
+
+    private fun forkThisRepo() {
+        AlertDialog.Builder(this).setTitle("Duplikat Repositori")
+            .setMessage("Buat salinan (fork) repo $repoName ke akunmu sendiri?")
+            .setPositiveButton("Duplikat") { _, _ ->
+                lifecycleScope.launch {
+                    val ok = GithubApiHelper.forkRepo(token, repoOwner, repoName)
+                    Toast.makeText(this@GithubRepoDetailActivity, if (ok) "Fork dibuat. Tunggu beberapa saat lalu cek daftar repo." else "Gagal membuat fork.", Toast.LENGTH_LONG).show()
+                }
+            }.setNegativeButton("Batal", null).show()
+    }
+
+    private fun showAppPreview() {
+        Toast.makeText(this, "Memuat pratinjau...", Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            val stringsB64 = GithubApiHelper.getFileContentBase64(token, repoOwner, repoName, "app/src/main/res/values/strings.xml")
+            val appName = stringsB64?.let {
+                Regex("<string name=\"app_name\">([^<]+)</string>").find(unb64(it))?.groupValues?.get(1)
+            } ?: "(app_name tidak ditemukan di strings.xml)"
+            val icons = GithubApiHelper.getRepoContents(token, repoOwner, repoName, "app/src/main/res")
+                ?.filter { it.name.startsWith("mipmap") }?.map { it.name } ?: emptyList()
+            AlertDialog.Builder(this@GithubRepoDetailActivity)
+                .setTitle("Pratinjau Aplikasi")
+                .setMessage("Nama aplikasi: $appName\nRepo: $repoOwner/$repoName\n\nFolder ikon: ${if (icons.isEmpty()) "tidak ditemukan" else icons.joinToString(", ")}\n\nIkon yang dipakai bernama ic_launcher di folder mipmap. Ganti lewat menu 30 (Unggah & Potong Ikon).")
+                .setPositiveButton("Tutup", null).show()
+        }
+    }
+
+    private fun restoreProjectFromZip(uri: Uri) {
+        Toast.makeText(this, "Memulihkan proyek dari ZIP... ini bisa lama.", Toast.LENGTH_LONG).show()
+        lifecycleScope.launch(Dispatchers.IO) {
+            var okCount = 0; var failCount = 0
+            try {
+                contentResolver.openInputStream(uri)?.use { stream ->
+                    val zip = java.util.zip.ZipInputStream(stream)
+                    var entry = zip.nextEntry
+                    while (entry != null) {
+                        if (!entry.isDirectory) {
+                            val rawPath = entry.name
+                            // Buang folder akar tunggal dari ZIP GitHub (nama-repo-cabang/)
+                            val parts = rawPath.split("/")
+                            val path = if (parts.size > 1 && !rawPath.contains("/src/") && false) rawPath else if (parts.size > 1 && parts[0].contains("-")) parts.drop(1).joinToString("/") else rawPath
+                            if (path.isNotEmpty() && !path.startsWith(".git")) {
+                                val bytes = zip.readBytes()
+                                val ok = GithubApiHelper.upsertFile(token, repoOwner, repoName, path, b64(bytes), "Pulihkan proyek dari cadangan ZIP")
+                                if (ok) okCount++ else failCount++
+                            }
+                        }
+                        zip.closeEntry(); entry = zip.nextEntry
+                    }
+                }
+            } catch (e: Exception) { }
+            withContext(Dispatchers.Main) {
+                Toast.makeText(this@GithubRepoDetailActivity, "Pemulihan selesai: $okCount berkas terunggah, $failCount gagal.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun enqueueBuild() {
+        val prefs = getSharedPreferences("build_queue", MODE_PRIVATE)
+        val set = (prefs.getStringSet("queue", emptySet()) ?: emptySet()).toMutableSet()
+        set.add("$repoOwner/$repoName")
+        prefs.edit().putStringSet("queue", set).apply()
+    }
+
+    private fun showBuildQueue() {
+        val prefs = getSharedPreferences("build_queue", MODE_PRIVATE)
+        val set = prefs.getStringSet("queue", emptySet()) ?: emptySet()
+        if (set.isEmpty()) {
+            AlertDialog.Builder(this).setTitle("Antrean Pembuatan").setMessage("Antrean kosong. Bangun APK dari menu 4 untuk menambahkan.").setPositiveButton("Tutup", null).show()
+            return
+        }
+        Toast.makeText(this, "Memeriksa antrean...", Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            val sb = StringBuilder()
+            for (item in set) {
+                val pr = item.split("/")
+                if (pr.size == 2) {
+                    val st = GithubApiHelper.getLatestRunState(token, pr[0], pr[1])
+                    sb.append("• $item: ${st?.status ?: "tidak diketahui"}${st?.conclusion?.let { " ($it)" } ?: ""}\n")
+                }
+            }
+            AlertDialog.Builder(this@GithubRepoDetailActivity)
+                .setTitle("Antrean Pembuatan")
+                .setMessage(sb.toString())
+                .setPositiveButton("Tutup", null)
+                .setNeutralButton("Bersihkan Antrean") { _, _ -> prefs.edit().remove("queue").apply() }
+                .show()
+        }
+    }
+
+    private fun showPackageVersionDialog() {
+        Toast.makeText(this, "Memuat build.gradle...", Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            var path = "app/build.gradle"
+            var b64 = GithubApiHelper.getFileContentBase64(token, repoOwner, repoName, path)
+            if (b64 == null) { path = "app/build.gradle.kts"; b64 = GithubApiHelper.getFileContentBase64(token, repoOwner, repoName, path) }
+            if (b64 == null) { Toast.makeText(this@GithubRepoDetailActivity, "app/build.gradle tidak ditemukan.", Toast.LENGTH_LONG).show(); return@launch }
+            val text = unb64(b64)
+            val appId = Regex("applicationId\\s*=?\\s*\"([^\"]+)\"").find(text)?.groupValues?.get(1) ?: ""
+            val vCode = Regex("versionCode\\s*=?\\s*(\\d+)").find(text)?.groupValues?.get(1) ?: "1"
+            val vName = Regex("versionName\\s*=?\\s*\"([^\"]+)\"").find(text)?.groupValues?.get(1) ?: "1.0"
+            val layout = android.widget.LinearLayout(this@GithubRepoDetailActivity).apply { orientation = android.widget.LinearLayout.VERTICAL; setPadding(50, 20, 50, 0) }
+            val etId = EditText(this@GithubRepoDetailActivity).apply { setText(appId); hint = "Nama paket (applicationId)"; contentDescription = "Nama paket aplikasi" }
+            val etCode = EditText(this@GithubRepoDetailActivity).apply { setText(vCode); hint = "Kode versi (angka)"; inputType = android.text.InputType.TYPE_CLASS_NUMBER; contentDescription = "Kode versi" }
+            val etName = EditText(this@GithubRepoDetailActivity).apply { setText(vName); hint = "Nama versi (mis. 1.1)"; contentDescription = "Nama versi" }
+            layout.addView(etId); layout.addView(etCode); layout.addView(etName)
+            AlertDialog.Builder(this@GithubRepoDetailActivity)
+                .setTitle("Nama Paket & Versi")
+                .setView(layout)
+                .setPositiveButton("Simpan") { _, _ ->
+                    var nt = text
+                    if (appId.isNotEmpty()) nt = nt.replace(appId, etId.text.toString().trim())
+                    nt = Regex("(versionCode\\s*=?\\s*)\\d+").replace(nt, "$1${etCode.text.toString().trim()}")
+                    nt = Regex("(versionName\\s*=?\\s*\")[^\"]*(\")").replace(nt, "$1${etName.text.toString().trim()}$2")
+                    lifecycleScope.launch {
+                        val ok = GithubApiHelper.upsertFile(token, repoOwner, repoName, path, b64(nt.toByteArray(Charsets.UTF_8)), "Atur nama paket & versi dari PLA Manajer")
+                        Toast.makeText(this@GithubRepoDetailActivity, if (ok) "Nama paket & versi disimpan." else "Gagal menyimpan.", Toast.LENGTH_LONG).show()
+                    }
+                }
+                .setNegativeButton("Batal", null).show()
+        }
+    }
+
+    private fun uploadCroppedIcon(uri: Uri) {
+        Toast.makeText(this, "Memproses ikon (potong persegi)...", Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                val bmp = contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it) }
+                    ?: throw Exception("gambar tidak terbaca")
+                val side = minOf(bmp.width, bmp.height)
+                val cropped = android.graphics.Bitmap.createBitmap(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side)
+                val scaled = android.graphics.Bitmap.createScaledBitmap(cropped, 512, 512, true)
+                val stream = java.io.ByteArrayOutputStream()
+                scaled.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, stream)
+                val bytes = stream.toByteArray()
+                val ok1 = GithubApiHelper.upsertFile(token, repoOwner, repoName, "app/src/main/res/mipmap-xxxhdpi/ic_launcher.png", b64(bytes), "Ganti ikon aplikasi dari PLA Manajer")
+                val ok2 = GithubApiHelper.upsertFile(token, repoOwner, repoName, "app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png", b64(bytes), "Ganti ikon bulat aplikasi dari PLA Manajer")
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(this@GithubRepoDetailActivity, if (ok1 || ok2) "Ikon terunggah (terpotong persegi 512x512)." else "Gagal mengunggah ikon.", Toast.LENGTH_LONG).show()
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { Toast.makeText(this@GithubRepoDetailActivity, "Gagal: ${e.message}", Toast.LENGTH_LONG).show() }
+            }
+        }
+    }
+
+    private fun showPermissionsDialog() {
+        Toast.makeText(this, "Memuat AndroidManifest...", Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            val b64 = GithubApiHelper.getFileContentBase64(token, repoOwner, repoName, "app/src/main/AndroidManifest.xml")
+            if (b64 == null) { Toast.makeText(this@GithubRepoDetailActivity, "AndroidManifest.xml tidak ditemukan.", Toast.LENGTH_LONG).show(); return@launch }
+            val text = unb64(b64)
+            val all = listOf(
+                "android.permission.INTERNET" to "Internet",
+                "android.permission.ACCESS_NETWORK_STATE" to "Status jaringan",
+                "android.permission.CAMERA" to "Kamera",
+                "android.permission.RECORD_AUDIO" to "Rekam suara (mikrofon)",
+                "android.permission.READ_EXTERNAL_STORAGE" to "Baca penyimpanan",
+                "android.permission.WRITE_EXTERNAL_STORAGE" to "Tulis penyimpanan",
+                "android.permission.ACCESS_FINE_LOCATION" to "Lokasi presisi",
+                "android.permission.VIBRATE" to "Getar",
+                "android.permission.WAKE_LOCK" to "Cegah layar tidur",
+                "android.permission.FOREGROUND_SERVICE" to "Layanan latar depan",
+                "android.permission.POST_NOTIFICATIONS" to "Notifikasi"
+            )
+            val labels = all.map { it.second }.toTypedArray()
+            val checked = BooleanArray(all.size) { i -> text.contains(all[i].first) }
+            AlertDialog.Builder(this@GithubRepoDetailActivity)
+                .setTitle("Atur Izin Aplikasi")
+                .setMultiChoiceItems(labels, checked) { _, which, isChecked -> checked[which] = isChecked }
+                .setPositiveButton("Simpan") { _, _ ->
+                    var nt = text
+                    for ((perm, _) in all) {
+                        nt = nt.replace(Regex("\\s*<uses-permission[^>]*${Regex.escape(perm)}[^>]*/>"), "")
+                    }
+                    val insert = all.filterIndexed { i, _ -> checked[i] }.joinToString("\n    ") { "<uses-permission android:name=\"${it.first}\" />" }
+                    nt = if (insert.isEmpty()) nt else nt.replace("<application", "    $insert\n    <application")
+                    lifecycleScope.launch {
+                        val ok = GithubApiHelper.upsertFile(token, repoOwner, repoName, "app/src/main/AndroidManifest.xml", b64(nt.toByteArray(Charsets.UTF_8)), "Atur izin aplikasi dari PLA Manajer")
+                        Toast.makeText(this@GithubRepoDetailActivity, if (ok) "Izin aplikasi disimpan." else "Gagal menyimpan izin.", Toast.LENGTH_LONG).show()
+                    }
+                }
+                .setNegativeButton("Batal", null).show()
+        }
+    }
+
+    private fun showBranches() {
+        Toast.makeText(this, "Memuat cabang...", Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            val branches = GithubApiHelper.getBranches(token, repoOwner, repoName)
+            AlertDialog.Builder(this@GithubRepoDetailActivity)
+                .setTitle("Daftar Cabang (Branch)")
+                .setMessage(if (branches.isNullOrEmpty()) "Tidak ada data cabang." else branches.mapIndexed { i, br -> "${i + 1}. $br" }.joinToString("\n"))
+                .setPositiveButton("Tutup", null).show()
+        }
+    }
+
+    private fun showSignatureStatus() {
+        Toast.makeText(this, "Memeriksa status tanda tangan...", Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            val text = GithubApiHelper.getSecretsAndVariables(token, repoOwner, repoName)
+            val hasKeystore = text.contains("KEYSTORE", true) || text.contains("SIGNING", true) || text.contains("KEY_", true)
+            val msg = "Status tanda tangan repo ini: ${if (hasKeystore) "keystore/rahasia penandatanganan TERDETEKSI di Secrets." else "belum ada rahasia keystore terdeteksi."}\n\nMenu 10 melindungi aplikasi dari tanda tangan ulang dan menu 11 mengunci aplikasi ke satu tanda tangan — keduanya mengelola sisi GitHub-nya dari dalam aplikasi.\n\nCatatan jujur: membuat berkas keystore BARU dari nol di HP tidak bisa dilakukan di dalam aplikasi ini karena Android tidak menyediakan alat pembuat sertifikat (keytool) dan proyek ini tidak membawa pustaka kriptografi sertifikat; keystore dibuat sekali di komputer/GitHub Actions, sesudah itu seluruh pengelolaannya berjalan di aplikasi.\n\n$text"
+            AlertDialog.Builder(this@GithubRepoDetailActivity)
+                .setTitle("Tanda Tangan Aplikasi")
+                .setMessage(msg)
+                .setPositiveButton("Tutup", null).show()
+        }
+    }
+
+    private fun showScheduleDialog() {
+        val options = arrayOf("1 jam lagi", "6 jam lagi", "Besok pukul 07.00")
+        AlertDialog.Builder(this).setTitle("Jadwalkan Pembuatan").setItems(options) { _, which ->
+            val now = System.currentTimeMillis()
+            val trigger = when (which) {
+                0 -> now + 3600_000L
+                1 -> now + 6 * 3600_000L
+                else -> {
+                    val cal = java.util.Calendar.getInstance().apply { add(java.util.Calendar.DAY_OF_YEAR, 1); set(java.util.Calendar.HOUR_OF_DAY, 7); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0) }
+                    cal.timeInMillis
+                }
+            }
+            getSharedPreferences("pla_builder", MODE_PRIVATE).edit().putString("token", token).apply()
+            val intent = Intent(this, BuildScheduleReceiver::class.java).apply {
+                putExtra("owner", repoOwner); putExtra("repo", repoName)
+            }
+            val pi = android.app.PendingIntent.getBroadcast(this, (repoOwner + repoName).hashCode(), intent, android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
+            val am = getSystemService(ALARM_SERVICE) as android.app.AlarmManager
+            am.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, trigger, pi)
+            val fmt = SimpleDateFormat("dd MMM yyyy HH:mm", Locale("id"))
+            Toast.makeText(this, "Pembuatan dijadwalkan: ${fmt.format(java.util.Date(trigger))}. Aplikasi akan memicu build GitHub pada jam itu.", Toast.LENGTH_LONG).show()
+        }.show()
+    }
+
+    private fun replaceReleaseAsset(rel: GithubApiHelper.ReleaseFull, asset: GithubApiHelper.AssetInfo, uri: Uri) {
+        Toast.makeText(this, "Mengganti berkas rilis...", Toast.LENGTH_LONG).show()
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw Exception("berkas tidak terbaca")
+                val name = asset.name
+                val del = GithubApiHelper.deleteReleaseAsset(token, repoOwner, repoName, asset.id)
+                val up = if (del) GithubApiHelper.uploadAssetToRelease(token, rel.uploadUrl, name, bytes) else false
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(this@GithubRepoDetailActivity, if (up) "Berkas rilis '$name' berhasil diganti." else "Gagal mengganti berkas rilis.", Toast.LENGTH_LONG).show()
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { Toast.makeText(this@GithubRepoDetailActivity, "Gagal: ${e.message}", Toast.LENGTH_LONG).show() }
+            }
+        }
+    }
+
+    private fun explainBuildLog(log: String): String {
+        val hints = mutableListOf<String>()
+        val low = log.lowercase()
+        when {
+            low.contains("compilation error") || low.contains("e: file:") -> hints.add("Penjelasan sederhana: ada KESALAHAN DI KODE program sehingga build berhenti. Baris yang diawali 'e: file:' menunjukkan berkas dan baris yang salah.")
+            low.contains("could not resolve") || low.contains("failed to resolve") -> hints.add("Penjelasan sederhana: ada PUSTAKA (dependency) yang gagal diunduh — biasanya internet server atau nama pustaka salah tulis di build.gradle.")
+            low.contains("aapt") || low.contains("resource linking failed") -> hints.add("Penjelasan sederhana: ada masalah pada BERKAS TAMPILAN (layout/gambar) — nama berkas atau isi XML ada yang tidak cocok.")
+            low.contains("keystore") || low.contains("signing") -> hints.add("Penjelasan sederhana: masalah pada TANDA TANGAN aplikasi (keystore) — periksa menu 10/11 dan Secrets.")
+            low.contains("success") -> hints.add("Penjelasan sederhana: build terakhir BERHASIL. Hasilnya ada di menu 7 (Unduh APK terbaru).")
+        }
+        return if (hints.isEmpty()) "" else "📖 " + hints.joinToString("\n")
+    }
+
     private fun openPages() {
         Toast.makeText(this, "Memuat status Pages...", Toast.LENGTH_SHORT).show()
         lifecycleScope.launch {
@@ -614,7 +920,48 @@ class GithubRepoDetailActivity : AppCompatActivity() {
         AlertDialog.Builder(this)
             .setTitle(r.name)
             .setMessage("Status: ${r.status}\nHasil: ${r.conclusion ?: "masih berjalan"}\nDibuat: ${r.createdAt}\n\nDetail lengkap langkah build ada di menu 8 (Lihat workflow dan log) — semua di dalam aplikasi.")
-            .setPositiveButton("Tutup", null).show()
+            .setPositiveButton("Jalankan Ulang") { _, _ ->
+                lifecycleScope.launch {
+                    val ok = GithubApiHelper.rerunRun(token, repoOwner, repoName, r.id)
+                    Toast.makeText(this@GithubRepoDetailActivity, if (ok) "Build dijalankan ulang." else "Gagal menjalankan ulang.", Toast.LENGTH_LONG).show()
+                    if (ok) watchBuildProgress()
+                }
+            }
+            .setNeutralButton("Batalkan Build") { _, _ ->
+                lifecycleScope.launch {
+                    val ok = GithubApiHelper.cancelRun(token, repoOwner, repoName, r.id)
+                    Toast.makeText(this@GithubRepoDetailActivity, if (ok) "Permintaan batal dikirim." else "Gagal membatalkan (mungkin sudah selesai).", Toast.LENGTH_LONG).show()
+                }
+            }
+            .setNegativeButton("Tutup", null).show()
+    }
+
+    private fun shareApk(apkFile: File) {
+        try {
+            val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.provider", apkFile)
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "application/vnd.android.package-archive"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(send, "Bagikan APK"))
+        } catch (e: Exception) { Toast.makeText(this, "Gagal membagikan: ${e.message}", Toast.LENGTH_LONG).show() }
+    }
+
+    private fun inspectApk(apkFile: File) {
+        lifecycleScope.launch(Dispatchers.IO) {
+            val text = try {
+                val zip = java.util.zip.ZipFile(apkFile)
+                val names = zip.entries().toList().map { it.name }
+                val dex = names.count { it.startsWith("classes") && it.endsWith(".dex") }
+                val libs = names.filter { it.startsWith("lib/") }.map { it.split("/").getOrNull(1) }.distinct()
+                val resCount = names.count { it.startsWith("res/") }
+                "Isi APK ${apkFile.name}:\n\n• Total berkas: ${names.size}\n• Berkas kode (dex): $dex\n• Pustaka native: ${if (libs.isEmpty()) "tidak ada" else libs.joinToString(", ")}\n• Berkas tampilan (res): $resCount\n• AndroidManifest.xml: ${if (names.contains("AndroidManifest.xml")) "ada" else "tidak ada"}\n• Ukuran: ${apkFile.length() / 1024} KB"
+            } catch (e: Exception) { "Gagal memeriksa APK: ${e.message}" }
+            withContext(Dispatchers.Main) {
+                AlertDialog.Builder(this@GithubRepoDetailActivity).setTitle("Isi APK").setMessage(text).setPositiveButton("Tutup", null).show()
+            }
+        }
     }
 
     private fun showReleaseDetail(r: GithubApiHelper.ReleaseInfo) {
@@ -638,23 +985,44 @@ class GithubRepoDetailActivity : AppCompatActivity() {
                     .setMessage("$bodyText\n\nKetuk aset untuk mengunduh di dalam aplikasi:")
                     .setItems(labels) { _, which ->
                         val asset = full.assets[which]
-                        Toast.makeText(this@GithubRepoDetailActivity, "Mengunduh ${asset.name}...", Toast.LENGTH_LONG).show()
-                        lifecycleScope.launch {
-                            val f = GithubApiHelper.downloadReleaseAsset(this@GithubRepoDetailActivity, token, asset)
-                            if (f != null) {
-                                NotificationHelper(this@GithubRepoDetailActivity).showFile("Unduhan selesai", f.name, 0)
-                                val isApk = f.name.endsWith(".apk", true)
-                                val dlg = AlertDialog.Builder(this@GithubRepoDetailActivity)
-                                    .setTitle("Berhasil Diunduh")
-                                    .setMessage("Lokasi: ${f.absolutePath}")
-                                    .setNegativeButton("Tutup", null)
-                                if (isApk) dlg.setPositiveButton("Instal APK") { _, _ -> installApk(f) }
-                                dlg.show()
-                            } else Toast.makeText(this@GithubRepoDetailActivity, "Gagal mengunduh aset.", Toast.LENGTH_LONG).show()
-                        }
+                        val acts = arrayOf("Unduh berkas ini", "Ganti berkas ini", "Hapus berkas ini")
+                        AlertDialog.Builder(this@GithubRepoDetailActivity)
+                            .setTitle(asset.name)
+                            .setItems(acts) { _, ai ->
+                                when (ai) {
+                                    0 -> downloadAssetFile(asset)
+                                    1 -> { pendingReplaceRelease = full; pendingReplaceAsset = asset; replaceAssetPicker.launch(arrayOf("*/*")) }
+                                    2 -> lifecycleScope.launch {
+                                        val ok = GithubApiHelper.deleteReleaseAsset(token, repoOwner, repoName, asset.id)
+                                        Toast.makeText(this@GithubRepoDetailActivity, if (ok) "Berkas dihapus dari rilis." else "Gagal menghapus berkas.", Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            }.show()
                     }
                     .setPositiveButton("Tutup", null).show()
             }
+        }
+    }
+
+    private fun downloadAssetFile(asset: GithubApiHelper.AssetInfo) {
+        Toast.makeText(this, "Mengunduh ${asset.name}...", Toast.LENGTH_LONG).show()
+        lifecycleScope.launch {
+            val f = GithubApiHelper.downloadReleaseAsset(this@GithubRepoDetailActivity, token, asset)
+            if (f != null) {
+                NotificationHelper(this@GithubRepoDetailActivity).showFile("Unduhan selesai", f.name, 0)
+                val isApk = f.name.endsWith(".apk", true)
+                val acts = arrayOf("Instal APK", "Bagikan APK", "Periksa Isi APK", "Tutup")
+                AlertDialog.Builder(this@GithubRepoDetailActivity)
+                    .setTitle("Berhasil Diunduh")
+                    .setMessage("Lokasi: ${f.absolutePath}")
+                    .setItems(if (isApk) acts else arrayOf("Tutup")) { _, which ->
+                        when (which) {
+                            0 -> if (isApk) installApk(f)
+                            1 -> shareApk(f)
+                            2 -> inspectApk(f)
+                        }
+                    }.show()
+            } else Toast.makeText(this@GithubRepoDetailActivity, "Gagal mengunduh aset.", Toast.LENGTH_LONG).show()
         }
     }
 
