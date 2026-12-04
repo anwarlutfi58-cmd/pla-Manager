@@ -179,6 +179,15 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
         tabPages.forEachIndexed { i, page ->
             page.visibility = if (i == position) View.VISIBLE else View.GONE
         }
+        if (position == 1) {
+            // Halaman Format ditampilkan: pastikan daftar Kedalaman
+            // Bit, Bitrate, dan Laju Sampel yang terlihat BENAR-BENAR
+            // sesuai format yang terpilih saat ini (mis. WAV = 8/16/
+            // 24/32 bit + float dan laju sampai 192000), bukan daftar
+            // format sebelumnya — jaring pemulihan bila callback
+            // spinner Format tidak terpicu di perangkat pengguna.
+            AudioUiSetupHelper.refreshFormatRules(this, b)
+        }
         if (position == 2) {
             // Halaman Nada & Kecepatan dibuka: beri tahu pengguna mesin
             // nada mana yang dipakai, dengan kata sehari-hari, dan
@@ -538,6 +547,11 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
         try {
             previewMgr.release()
         } catch (_: Throwable) {}
+        // Jalur simpan membaca ketiga spinner pilihan format: pastikan
+        // isinya sinkron dengan format terpilih sebelum dibaca (bila
+        // belum sinkron, aturan format diterapkan sekarang; pilihan
+        // pengguna di dalam format yang sama tidak ditimpa).
+        AudioUiSetupHelper.refreshFormatRules(this, b)
         val idx = b.spinnerFormat.selectedItemPosition
         val fmt = com.pla.manajer.data.audio.AudioFormatConfig.FORMAT_IDS[idx.coerceIn(0, com.pla.manajer.data.audio.AudioFormatConfig.FORMAT_IDS.size - 1)]
         val ext = when (fmt) { "wav24" -> "wav"; "mp3vbr" -> "mp3"; "flac12" -> "flac"; else -> fmt }

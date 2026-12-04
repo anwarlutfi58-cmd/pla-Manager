@@ -131,6 +131,8 @@
                 <TextView android:id="@+id/tvQualityLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Mutu Keluaran: 100%" android:textColor="#FFFFFF" android:textStyle="bold" android:layout_marginTop="8dp"/>
                 <SeekBar android:id="@+id/seekQuality" android:layout_width="match_parent" android:layout_height="48dp" android:max="100" android:progress="100" android:splitTrack="false" android:paddingHorizontal="16dp" android:contentDescription="Mutu keluaran dalam persen"/>
                 </LinearLayout>
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Kedalaman Bit:" android:textColor="#FFFFFF" android:textStyle="bold" android:layout_marginTop="8dp"/>
+                <Spinner android:id="@+id/spinnerBitDepth" android:layout_width="match_parent" android:layout_height="40dp"/>
                 <Spinner android:id="@+id/spinnerSaveAs" android:layout_width="match_parent" android:layout_height="40dp" android:layout_marginTop="8dp"/>
                 <CheckBox android:id="@+id/cbRemoveWatermark" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Hapus Watermark Suno (Lowpass)" android:textColor="#FFFFFF"/>
                 <CheckBox android:id="@+id/cbRemoveMetadata" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Hapus Metadata Privasi" android:textColor="#FFFFFF"/>
@@ -264,8 +266,6 @@
                 <CheckBox android:id="@+id/cbSoxResample" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Gunakan SoX High Quality Resampler" android:textColor="#FFFFFF"/>
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Target Sample Rate:" android:textColor="#FFFFFF" android:textStyle="bold" android:layout_marginTop="16dp"/>
                 <Spinner android:id="@+id/spinnerResampleRate" android:layout_width="match_parent" android:layout_height="40dp"/>
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Bit Depth (untuk WAV/FLAC/AIFF):" android:textColor="#FFFFFF" android:textStyle="bold" android:layout_marginTop="16dp"/>
-                <Spinner android:id="@+id/spinnerBitDepth" android:layout_width="match_parent" android:layout_height="40dp"/>
             </LinearLayout>
         </ScrollView>
 

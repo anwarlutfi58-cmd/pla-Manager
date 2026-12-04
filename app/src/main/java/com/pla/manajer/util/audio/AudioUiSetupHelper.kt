@@ -18,6 +18,16 @@ object AudioUiSetupHelper {
     var knownSourceSampleRate: Int = 44100
 
     /**
+     * Format terakhir yang aturannya benar-benar sudah diterapkan ke
+     * ketiga spinner oleh applyFormatRules. Dipakai refreshFormatRules
+     * untuk mendeteksi keadaan tidak sinkron (spinner Format sudah
+     * berpindah tetapi callback-nya tidak terpicu) tanpa menimpa
+     * pilihan kedalaman/bitrate/laju yang sudah diatur pengguna di
+     * dalam format yang sama.
+     */
+    private var appliedFormatId: String? = null
+
+    /**
      * Terapkan daftar pilihan satu format ke spinner Kedalaman Bit,
      * Bitrate, dan Laju Sampel: pasang adapter + pilih bawaan yang
      * aman. Dipakai saat penyiapan awal (format bawaan) dan setiap
@@ -84,6 +94,31 @@ object AudioUiSetupHelper {
         b.spinnerSampleRate.adapter = spinnerAdapter(arrayOf(AudioFormatConfig.SOURCE_RATE_LABEL) + rates)
         b.spinnerSampleRate.setSelection(0)
         b.spinnerSampleRate.contentDescription = "Laju sampel. Bawaan mengikuti laju berkas sumber, tanpa mengubah laju."
+
+        appliedFormatId = fmtId
+    }
+
+    /**
+     * Sinkronkan ulang ketiga spinner (Kedalaman Bit, Bitrate, Laju
+     * Sampel) dengan format yang SEDANG TERPILIH di spinner Format —
+     * tetapi hanya bila aturan yang terpasang belum sesuai format itu.
+     *
+     * SEBAB DIPERLUKAN (laporan pengguna 2026-12-04): memilih WAV di
+     * spinner Format tidak mengubah daftar kedalaman/laju yang tampil.
+     * Pengisian daftar selama ini bergantung pada SATU picu saja —
+     * onItemSelected spinner Format — tanpa jalan pemulihan bila picu
+     * itu tidak terjadi pada pemakaian nyata di perangkat tertentu.
+     * Kini halaman Format yang ditampilkan dan jalur simpan sama-sama
+     * memanggil fungsi ini lebih dulu: bila format terpilih berbeda
+     * dari format yang aturannya terpasang, aturan diterapkan saat itu
+     * juga; bila sudah sama, pilihan pengguna di dalam format itu
+     * TIDAK ditimpa.
+     */
+    fun refreshFormatRules(activity: AppCompatActivity, b: ActivityAudioEditorBinding) {
+        val pos = b.spinnerFormat.selectedItemPosition
+        if (pos < 0) return
+        val fmtId = AudioFormatConfig.FORMAT_IDS[pos.coerceIn(0, AudioFormatConfig.FORMAT_IDS.size - 1)]
+        if (fmtId != appliedFormatId) applyFormatRules(activity, b, fmtId)
     }
 
     /**
@@ -100,6 +135,7 @@ object AudioUiSetupHelper {
     fun setupSmartSpinners(activity: AppCompatActivity, b: ActivityAudioEditorBinding, onMasteringRoomChanged: () -> Unit = {}) {
         // Adapter Format
         b.spinnerFormat.adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, AudioFormatConfig.FORMAT_LABELS)
+        b.spinnerFormat.contentDescription = "Format"
 
         // PERBAIKAN NPE EKSPOR (jejak asli dari HP pengguna): adapter
         // Bitrate & Sample Rate WAJIB terpasang sejak onCreate — TIDAK
