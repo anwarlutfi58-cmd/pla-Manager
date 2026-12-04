@@ -18,65 +18,83 @@ object AudioUiSetupHelper {
     var knownSourceSampleRate: Int = 44100
 
     /**
-     * Terapkan aturan satu format ke spinner Bitrate & Sample Rate:
-     * pasang adapter + pilih bawaan yang aman. Dipakai saat penyiapan
-     * awal (format bawaan) dan setiap format diganti pengguna.
+     * Terapkan daftar pilihan satu format ke spinner Kedalaman Bit,
+     * Bitrate, dan Laju Sampel: pasang adapter + pilih bawaan yang
+     * aman. Dipakai saat penyiapan awal (format bawaan) dan setiap
+     * format diganti pengguna.
+     *
+     * SEBAB PILIHAN DULU TIDAK LENGKAP (terbukti dari kode lama):
+     * - Spinner Kedalaman Bit TIDAK PERNAH diatur fungsi ini — isinya
+     *   daftar tetap ("16-bit","24-bit","32-bit") untuk semua format:
+     *   tidak ada 8-bit, tidak ada float, dan untuk FLAC pilihan
+     *   "24-bit" pun menipu (renderAudio memetakan selain "16-bit"
+     *   ke s32 — untungnya encoder FLAC memang menulis maks 24 bit).
+     * - Tangga bitrate disaring dari hanya empat calon (64/128/192/
+     *   320k), jadi batas format sendiri pun tidak tercapai (AAC
+     *   maks 256k tidak pernah tampil; Opus min 32k tidak tampil).
+     * Kini ketiga spinner diisi dari AudioFormatConfig per format.
+     * Pilihan yang tidak berlaku untuk format terpilih TIDAK dihapus
+     * diam-diam: spinner-nya berisi satu entri penjelasan yang
+     * terbaca TalkBack (mis. "Tidak berlaku (format terkompresi)").
      */
     private fun applyFormatRules(activity: AppCompatActivity, b: ActivityAudioEditorBinding, fmtId: String) {
-        val rules = AudioFormatConfig.FORMAT_RULES[fmtId]
-            ?: AudioFormatConfig.FORMAT_RULES.getValue(AudioFormatConfig.FORMAT_IDS[0])
+        fun spinnerAdapter(items: Array<String>) =
+            ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, items)
 
-        // Update Bitrate Spinner
-        val bitrates = if (rules.first == 0 && rules.second == 0) {
-            arrayOf("Auto / Lossless") // Untuk WAV/FLAC
+        // --- Kedalaman Bit ---
+        val depths = AudioFormatConfig.BIT_DEPTHS[fmtId]
+        if (depths != null) {
+            b.spinnerBitDepth.adapter = spinnerAdapter(depths)
+            val defDepth = depths.indexOf(AudioFormatConfig.DEFAULT_BIT_DEPTH[fmtId] ?: "24-bit")
+            b.spinnerBitDepth.setSelection(if (defDepth >= 0) defDepth else 0)
+            b.spinnerBitDepth.contentDescription = "Kedalaman bit"
         } else {
-            val available = arrayOf("64k", "128k", "192k", "320k").filter { br ->
-                val kbps = br.replace("k", "").toInt()
-                kbps >= rules.first && kbps <= rules.second
-            }.toTypedArray()
-            if (available.isEmpty()) arrayOf("Auto") else available
+            b.spinnerBitDepth.adapter = spinnerAdapter(arrayOf(AudioFormatConfig.DEPTH_NA_LABEL))
+            b.spinnerBitDepth.contentDescription =
+                "Kedalaman bit tidak berlaku untuk format terkompresi. Pilihan ini aktif untuk format WAV, FLAC, dan AIFF."
         }
-        b.spinnerBitrate.adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, bitrates)
 
-        // Update Sample Rate Spinner
-        b.spinnerSampleRate.adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, rules.third)
+        // --- Bitrate ---
+        val bitrates = AudioFormatConfig.BITRATES[fmtId]
+        if (bitrates != null) {
+            b.spinnerBitrate.adapter = spinnerAdapter(bitrates)
+            // Pilihan bawaan HARUS bermutu tinggi (penegasan pengguna:
+            // hasil simpan tidak boleh lebih buruk dari pratinjau).
+            // Bitrate: dulu setSelection(0) = pilihan TERENDAH (MP3
+            // bawaan 64k!) — itulah penggerus mutu utama hasil simpan,
+            // karena pratinjau selalu 192k. Kini bawaan 192k (sama
+            // dengan pratinjau) bila tersedia, kalau tidak tertinggi.
+            val defBitrate = bitrates.indexOf("192k")
+            b.spinnerBitrate.setSelection(if (defBitrate >= 0) defBitrate else bitrates.lastIndex)
+            b.spinnerBitrate.contentDescription = "Bitrate"
+        } else {
+            val naLabel = if (fmtId == "mp3vbr") AudioFormatConfig.BITRATE_NA_VBR_LABEL
+                else AudioFormatConfig.BITRATE_NA_LOSSLESS_LABEL
+            b.spinnerBitrate.adapter = spinnerAdapter(arrayOf(naLabel))
+            b.spinnerBitrate.contentDescription =
+                if (fmtId == "mp3vbr") "Bitrate tidak berlaku untuk MP3 VBR; mutunya diatur penggeser Mutu."
+                else "Bitrate tidak berlaku untuk format tanpa kompresi; mutunya ditentukan kedalaman bit dan laju sampel."
+        }
 
-        // Pilihan bawaan HARUS bermutu tinggi (penegasan pengguna:
-        // hasil simpan tidak boleh lebih buruk dari pratinjau).
-        // Bitrate: dulu setSelection(0) = pilihan TERENDAH (MP3 bawaan
-        // 64k!) — itulah penggerus mutu utama hasil simpan, karena
-        // pratinjau selalu 192k. Kini bawaan 192k (sama dengan
-        // pratinjau) bila tersedia, kalau tidak yang tertinggi.
-        val defBitrate = bitrates.indexOf("192k")
-        b.spinnerBitrate.setSelection(if (defBitrate >= 0) defBitrate else bitrates.lastIndex)
-        // Laju sampel: utamakan laju berkas sumber (tanpa resample);
-        // bila format tidak mengizinkannya, 44100; bila itu pun tidak
-        // ada, pilihan pertama aturan format.
-        val srcIdx = rules.third.indexOf(knownSourceSampleRate.toString())
-        val cdIdx = rules.third.indexOf("44100")
-        b.spinnerSampleRate.setSelection(
-            when {
-                srcIdx >= 0 -> srcIdx
-                cdIdx >= 0 -> cdIdx
-                else -> 0
-            }
-        )
+        // --- Laju Sampel ---
+        // Entri pertama selalu "Ikuti Sumber" dan itulah bawaannya:
+        // ekspor tidak me-resample berkas tanpa diminta (dulu bawaan
+        // 44100 menurunkan berkas 48000 Hz diam-diam saat disimpan).
+        val rates = AudioFormatConfig.SAMPLE_RATES[fmtId] ?: arrayOf("44100", "48000")
+        b.spinnerSampleRate.adapter = spinnerAdapter(arrayOf(AudioFormatConfig.SOURCE_RATE_LABEL) + rates)
+        b.spinnerSampleRate.setSelection(0)
+        b.spinnerSampleRate.contentDescription = "Laju sampel. Bawaan mengikuti laju berkas sumber, tanpa mengubah laju."
     }
 
     /**
-     * Pilih laju sampel berkas sumber pada spinner Laju Sampel bila
-     * format saat ini mengizinkannya. Dipanggil AudioEditorActivity
-     * sesudah pemeriksaan berkas selesai (di benang utama).
+     * Catat laju sampel berkas sumber. Dipanggil AudioEditorActivity
+     * sesudah pemeriksaan berkas selesai (di benang utama). Spinner
+     * Laju Sampel TIDAK digeser paksa: entri "Ikuti Sumber" (bawaan)
+     * diterjemahkan menjadi angka ini saat ekspor, dan pilihan angka
+     * eksplisit pengguna tidak boleh ditimpa pemeriksaan berkas.
      */
     fun selectSourceSampleRate(b: ActivityAudioEditorBinding, sourceSampleRate: Int) {
         knownSourceSampleRate = sourceSampleRate
-        val adapter = b.spinnerSampleRate.adapter ?: return
-        for (i in 0 until adapter.count) {
-            if (adapter.getItem(i)?.toString() == sourceSampleRate.toString()) {
-                b.spinnerSampleRate.setSelection(i)
-                break
-            }
-        }
     }
 
     fun setupSmartSpinners(activity: AppCompatActivity, b: ActivityAudioEditorBinding, onMasteringRoomChanged: () -> Unit = {}) {
@@ -109,8 +127,10 @@ object AudioUiSetupHelper {
         // Spinner Lain (Static)
         b.spinnerQuality.adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, arrayOf("Kualitas Rendah", "Normal", "Tinggi"))
         b.spinnerSaveAs.adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, arrayOf("Simpan Normal", "Nada Dering", "Alarm", "Notifikasi"))
-        b.spinnerBitDepth.adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, arrayOf("16-bit", "24-bit", "32-bit"))
-        b.spinnerBitDepth.setSelection(1)
+        // Adapter spinnerBitDepth TIDAK dipasang di sini lagi: isinya
+        // kini per format dan dipasang applyFormatRules di atas (dulu
+        // daftar tetap 16/24/32-bit untuk semua format — salah satu
+        // sebab pilihan kedalaman terasa tidak lengkap).
 
         // Spinner laju Resample (tab Resample): adapter ini SEBELUMNYA
         // TIDAK PERNAH dipasang di mana pun — tidak ada .adapter= di kode

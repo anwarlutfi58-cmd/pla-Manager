@@ -559,7 +559,13 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
             // .selectedItem.toString() tanpa penjagaan di baris inilah
             // yang membunuh ekspor dengan NullPointerException.
             format = fmt, bitDepth = b.spinnerBitDepth.selectedItem?.toString() ?: "24-bit", qualityPercent = b.seekQuality.progress.coerceIn(10, 100),
-            bitrate = b.spinnerBitrate.selectedItem?.toString() ?: "192k", sampleRate = b.spinnerSampleRate.selectedItem?.toString() ?: sourceSampleRate.toString(),
+            bitrate = b.spinnerBitrate.selectedItem?.toString() ?: "192k",
+            // Entri "Ikuti Sumber" pada spinner Laju Sampel
+            // diterjemahkan di sini menjadi laju berkas sumber;
+            // renderAudio lalu melewati -ar sama sekali karena laju
+            // terpilih == laju sumber (tanpa resample diam-diam).
+            sampleRate = (b.spinnerSampleRate.selectedItem?.toString() ?: sourceSampleRate.toString())
+                .let { if (it == com.pla.manajer.data.audio.AudioFormatConfig.SOURCE_RATE_LABEL) sourceSampleRate.toString() else it },
             removeMeta = b.cbRemoveMetadata.isChecked,
             reverb = reverbSpec(), sourceSampleRate = sourceSampleRate, vinylCrackle = vinylOn(),
             onSuccess = { file -> runOnUiThread { b.btnProcess.isEnabled = true; notif.hideEdit(); AudioSystemHelper.registerToMediaStore(this, file, ext); b.tvProgress.text = "Berhasil disimpan di:\nPlaProjects/Edit_Audio/${file.name}"; Toast.makeText(this, "Audio berhasil diproses!", Toast.LENGTH_LONG).show() } },

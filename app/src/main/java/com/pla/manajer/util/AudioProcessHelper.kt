@@ -78,12 +78,32 @@ object AudioProcessHelper {
         val effKbps = (kbps * qualityPercent / 100).coerceIn(32, 320)
         val effBitrate = "${effKbps}k"
         when (format) {
+            // FLAC: pilihan "16-bit" -> s16; "24-bit" -> s32 (encoder
+            // FLAC menulis tepat 24 bit nyata dari masukan s32 —
+            // terbukti ffprobe; kedalaman 32-bit TIDAK ditawarkan
+            // untuk FLAC karena encoder-nya memang berhenti di 24).
             "flac" -> cmd.append("-c:a flac -compression_level ${(qualityPercent * 12 / 100)} " + if (bitDepth == "16-bit") "-sample_fmt s16 " else "-sample_fmt s32 ")
             "flac12" -> cmd.append("-c:a flac -compression_level 12 " + if (bitDepth == "16-bit") "-sample_fmt s16 " else "-sample_fmt s32 ")
-            // WAV kini menghormati pilihan kedalaman bit 16/24/32 bit.
-            "wav" -> cmd.append(when (bitDepth) { "24-bit" -> "-c:a pcm_s24le "; "32-bit" -> "-c:a pcm_s32le "; else -> "-c:a pcm_s16le " })
+            // WAV: kedalaman lengkap 8/16/24/32 integer + 32/64 float
+            // (semua encoder pcm_* ini ada di kedua pustaka FFmpeg
+            // yang terpasang dan perintahnya terverifikasi di VM).
+            "wav" -> cmd.append(when (bitDepth) {
+                "8-bit" -> "-c:a pcm_u8 "
+                "24-bit" -> "-c:a pcm_s24le "
+                "32-bit" -> "-c:a pcm_s32le "
+                "32-bit float" -> "-c:a pcm_f32le "
+                "64-bit float" -> "-c:a pcm_f64le "
+                else -> "-c:a pcm_s16le "
+            })
             "wav24" -> cmd.append("-c:a pcm_s24le ")
-            "aiff" -> cmd.append(when (bitDepth) { "16-bit" -> "-c:a pcm_s16be "; "32-bit" -> "-c:a pcm_s32be "; else -> "-c:a pcm_s24be " })
+            "aiff" -> cmd.append(when (bitDepth) {
+                "8-bit" -> "-c:a pcm_s8 "
+                "16-bit" -> "-c:a pcm_s16be "
+                "32-bit" -> "-c:a pcm_s32be "
+                "32-bit float" -> "-c:a pcm_f32be "
+                "64-bit float" -> "-c:a pcm_f64be "
+                else -> "-c:a pcm_s24be "
+            })
             "mp3vbr" -> cmd.append("-c:a libmp3lame -q:a ${(9 - qualityPercent * 9 / 100).coerceIn(0, 9)} ")
             "mp3" -> cmd.append("-c:a libmp3lame -b:a $effBitrate ")
             "aac" -> cmd.append("-c:a aac -b:a $effBitrate ")
