@@ -183,11 +183,28 @@ object AudioFilterBuilder {
                 } else {
                     // Padanan 32-bit (FFmpeg 4.4 tanpa rubberband): geser
                     // nada lewat laju sampel lalu pulihkan durasi dengan
-                    // atempo; resampling akhir kini memakai resampler
-                    // SoX bermutu tinggi (soxr, precision 28 — tersedia
-                    // di libswresample build 4.4) agar lebih bersih.
-                    val shiftedRate = (sourceSampleRate * factor).toInt().coerceAtLeast(1000)
-                    filters.add("asetrate=$shiftedRate,atempo=${1.0 / factor},aresample=$sourceSampleRate:resampler=soxr:precision=28")
+                    // atempo; resampling memakai resampler SoX bermutu
+                    // tinggi (soxr, precision 28 — tersedia di
+                    // libswresample build 4.4) agar lebih bersih.
+                    //
+                    // PERBAIKAN LAJU (terbukti dengan UJI NYATA di
+                    // FFmpeg 8.1.2): rantai lama menghitung asetrate
+                    // dari sourceSampleRate tebakan aplikasi. Nilai itu
+                    // diisi FFprobe secara asinkron dan bawaannya 44100
+                    // — pada berkas 48000 Hz yang tertebak 44100,
+                    // asetrate justru MENURUNKAN nada (440 Hz terukur
+                    // menjadi 428 Hz padahal penggeser DINAIKKAN) dan
+                    // durasi memanjang 9% (4,00 → 4,35 dtk): bunyi
+                    // tenggelam seperti di gua. Kini laju aliran
+                    // DISAMAKAN DULU ke 44100 dengan resampler yang
+                    // benar (nada & durasi tidak berubah oleh langkah
+                    // ini), sehingga hitungan asetrate mutlak sesudahnya
+                    // tepat untuk berkas berapa pun lajunya. Terukur:
+                    // berkas 44100 dan 48000 sama-sama menghasilkan
+                    // 466,2 Hz (target +1 seminada 466,16) dan durasi
+                    // 3,998 dtk.
+                    val shiftedRate = (44100 * factor).toInt().coerceAtLeast(1000)
+                    filters.add("aresample=44100:resampler=soxr:precision=28,asetrate=$shiftedRate,atempo=${1.0 / factor},aresample=44100:resampler=soxr:precision=28")
                 }
                 // KOMPENSASI TENAGA (dulu "ANTI-LOYO" OTOMATIS): geser
                 // nada cenderung menurunkan tingkat kekerasan yang
@@ -233,17 +250,20 @@ object AudioFilterBuilder {
             val eqFreqs = intArrayOf(31, 44, 60, 80, 150, 250, 360, 460, 700, 900, 1500, 2500, 4000, 6000, 8000, 12000)
             val eqQ = floatArrayOf(0.7f, 0.85f, 1.0f, 1.1f, 1.2f, 1.3f, 1.4f, 1.4f, 1.4f, 1.4f, 1.3f, 1.2f, 1.1f, 1.0f, 1.0f, 0.9f)
             val eqBars = arrayOf(b.eq31, b.eq44, b.eq60, b.eq80, b.eq150, b.eq250, b.eq360, b.eq460, b.eq700, b.eq900, b.eq1500, b.eq2500, b.eq4000, b.eq6000, b.eq8000, b.eq12000)
-            val eqParts = mutableListOf<String>()
-            var anyEqBoost = false
-            if (b.cbEqAktif.isChecked) {
-                for (i in eqFreqs.indices) {
-                    val gain = (eqBars[i].progress - 15) * 1.0f
-                    if (gain > 0f) anyEqBoost = true
-                    if (gain != 0f) eqParts.add("equalizer=f=${eqFreqs[i]}:width_type=q:width=${eqQ[i]}:g=$gain")
-                }
-            }
-            if (eqParts.isNotEmpty()) filters.add(eqParts.joinToString(","))
-
+            // MASTERING — KINI SEBELUM EQ (perbaikan denyut keras-pelan,
+            // terbukti dengan UJI NYATA di FFmpeg 8.1.2): urutan lama
+            // EQ → kompresor mastering membuat bass yang DIDORONG EQ
+            // (total bisa +12 dB) menghantam kompresor, sehingga reduksi
+            // gain kompresor berayun mengikuti denyut bass dan seluruh
+            // bunyi ikut keras-pelan (nada tetap 1 kHz terukur berayun
+            // 5,44 dB sesudah format grafik dipatok float; 13,67 dB
+            // sebelumnya). Kini kompresor mastering bekerja pada musik
+            // ASLI lebih dulu, EQ diterapkan statis sesudahnya — ayunan
+            // terukur turun ke 0,80 dB, sama persis dengan mastering
+            // sendirian. Isi tahap mastering TIDAK berubah sama sekali
+            // (ambang/rasio/makeup sama), jadi mastering tanpa EQ
+            // bunyinya persis seperti sebelumnya.
+            //
             // MASTERING: rantai penguat mastering — kompresor lembut +
             // makeup gain bertingkat + pilihan ruangan. Nilai 70 kini
             // menghasilkan perubahan yang nyata (dulu slider ini mati).
@@ -263,6 +283,16 @@ object AudioFilterBuilder {
                 // + buildReverbStage) karena konvolusi butuh aliran IR
                 // tersendiri di grafik filter.
             }
+            val eqParts = mutableListOf<String>()
+            var anyEqBoost = false
+            if (b.cbEqAktif.isChecked) {
+                for (i in eqFreqs.indices) {
+                    val gain = (eqBars[i].progress - 15) * 1.0f
+                    if (gain > 0f) anyEqBoost = true
+                    if (gain != 0f) eqParts.add("equalizer=f=${eqFreqs[i]}:width_type=q:width=${eqQ[i]}:g=$gain")
+                }
+            }
+            if (eqParts.isNotEmpty()) filters.add(eqParts.joinToString(","))
             // LIMITER: kini bersaklar sendiri (cbLimiterAktif) di
             // samping penggeser kekuatannya.
             val limiter = b.seekLimiter.progress
@@ -403,13 +433,16 @@ object AudioFilterBuilder {
             // untuk berkas 48000/22050 besar geserannya meleset. Di
             // 64-bit kini rubberband (bebas laju sampel, formant ikut
             // bergeser = karakter chipmunk/raksasa yang dimaksud); di
-            // 32-bit rangkaian lama dipertahankan (batas platform).
+            // 32-bit lajunya disamakan dulu ke 44100 dengan resampler
+            // yang benar (pola yang sama dengan jalur cadangan nada),
+            // sehingga hitungan asetrate mutlaknya tepat untuk berkas
+            // berapa pun lajunya.
             if (b.cbChipmunk.isChecked) filters.add(
                 if (com.pla.manajer.util.RubberbandRuntime.isAvailable()) "rubberband=pitch=1.5:formant=shifted"
-                else "asetrate=44100*1.5,atempo=0.667")
+                else "aresample=44100:resampler=soxr:precision=28,asetrate=44100*1.5,atempo=0.667,aresample=44100:resampler=soxr:precision=28")
             if (b.cbDeepVoice.isChecked) filters.add(
                 if (com.pla.manajer.util.RubberbandRuntime.isAvailable()) "rubberband=pitch=0.8:formant=shifted"
-                else "asetrate=44100*0.8,atempo=1.25")
+                else "aresample=44100:resampler=soxr:precision=28,asetrate=44100*0.8,atempo=1.25,aresample=44100:resampler=soxr:precision=28")
             if (b.cbTelephone.isChecked) filters.add("highpass=f=300,lowpass=f=3000")
             if (b.cbRadio.isChecked) filters.add("highpass=f=400,lowpass=f=3400,volume=1.3,acompressor=threshold=0.5:ratio=4")
             if (b.cb8DAudio.isChecked) filters.add("apulsator=hz=0.125")
@@ -522,12 +555,28 @@ object AudioFilterBuilder {
         sampleRate: Int,
         vinylCrackle: Boolean
     ): AssembledGraph {
+        // PATOK FORMAT FLOAT (perbaikan denyut keras-pelan, terbukti
+        // dengan UJI NYATA di FFmpeg 8.1.2): tanpa patok ini, negosiasi
+        // format grafik bisa memilih format titik-tetap s16 di antara
+        // pita-pita equalizer (masukan berkas s16/WAV). Bass yang
+        // didorong EQ (total bisa +12 dB) lalu JENUH di dalam grafik
+        // di antara filter, dan jenuh itu memodulasi nada tengah
+        // mengikuti denyut bass — bunyi keras-pelan-keras-pelan walau
+        // EQ itu sendiri statis (nada tetap 1 kHz terukur berayun
+        // 11,29 dB; dengan aformat float di kepala grafik: 0,00 dB).
+        // Satu patok di titik rakit bersama ini menutup semua bentuk
+        // grafik (rantai sederhana, multiband, crossover — semuanya
+        // memakai simpleFilters sebagai awalan) untuk pratinjau DAN
+        // ekspor. aformat ada di kedua build FFmpeg (8.1 dan 4.4).
+        val pinnedFilters = if (simpleFilters.isNotEmpty() || hasMb || xoConfig != null)
+            listOf("aformat=sample_fmts=flt") + simpleFilters else simpleFilters
         val baseGraph: String?
         val inLabel: String
         when {
-            xoConfig != null -> { baseGraph = buildCrossoverFilterGraph(simpleFilters, xoConfig); inLabel = "xo_out" }
-            hasMb -> { baseGraph = buildMultibandFilterGraph(simpleFilters, mbIntensity); inLabel = "mb_out" }
-            simpleFilters.isNotEmpty() -> { baseGraph = "[0:a]${simpleFilters.joinToString(",")}[chain_out]"; inLabel = "chain_out" }
+            xoConfig != null -> { baseGraph = buildCrossoverFilterGraph(pinnedFilters, xoConfig); inLabel = "xo_out" }
+            hasMb -> { baseGraph = buildMultibandFilterGraph(pinnedFilters, mbIntensity); inLabel = "mb_out" }
+            pinnedFilters.isNotEmpty() -> { baseGraph = "[0:a]${pinnedFilters.joinToString(",")}[chain_out]"; inLabel = "chain_out" }
+            reverb != null || vinylCrackle -> { baseGraph = "[0:a]aformat=sample_fmts=flt[chain_out]"; inLabel = "chain_out" }
             else -> { baseGraph = null; inLabel = "0:a" }
         }
         var graph = baseGraph

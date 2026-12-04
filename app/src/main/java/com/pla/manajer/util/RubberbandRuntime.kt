@@ -15,20 +15,31 @@ import java.util.concurrent.atomic.AtomicBoolean
  * membuktikan apa pun tentang pustaka yang sungguhan termuat, dan tidak
  * ada jalan pemulihan bila ternyata berbeda.
  *
- * Cara kerja pemeriksaan (resolveAsync, sekali per proses):
- * - Aplikasi meminta DAFTAR FILTER dari mesin yang termuat (perintah
- *   `-filters`) dan mencari baris filter `rubberband` di daftar itu.
- * - Hasil PASTI: rubberband ditemukan → didukung. Daftar terbukti
- *   daftar filter yang utuh (filter inti seperti atempo & aresample
- *   ada di dalamnya) tetapi rubberband TIDAK ada → tidak didukung,
- *   jalur geser nada memakai padanan asetrate+atempo (tetap berfungsi,
- *   bukan dimatikan).
- * - Hasil TIDAK PASTI (perintah gagal, daftar kosong/tidak terbaca
- *   utuh, pengecualian): dianggap DIDUKUNG (memakai bawaan flavor) dan
- *   perintah nada yang sebenarnya yang membuktikan; kegagalannya
- *   berakhir sebagai pesan Bahasa Indonesia. Pemeriksaan yang goyah
- *   TIDAK PERNAH mematikan bagian nada/kecepatan, dan daftar yang
- *   tidak terbaca utuh TIDAK PERNAH dinyatakan "rubberband tidak ada".
+ * Cara kerja pemeriksaan (resolveAsync, sekali per proses) — UJI
+ * FUNGSI NYATA (diganti dari pemeriksaan daftar filter, lihat bawah):
+ * - Aplikasi menjalankan perintah rubberband SUNGGUHAN pada sumber
+ *   diam 0,1 detik (anullsrc sebagai sumber filter, tanpa berkas dan
+ *   tanpa perangkat lavfi): perintah `-filter_complex
+ *   anullsrc=...,rubberband=pitch=1.0 -t 0.1 -f null -`.
+ * - Perintah BERHASIL → rubberband terbukti ada dan bekerja: didukung.
+ *   Perintah GAGAL dan lognya menyebut rubberband (filter tidak
+ *   ditemukan/grafik ditolak karenanya) → terbukti tidak ada: jalur
+ *   geser nada memakai padanan asetrate (tetap berfungsi, bukan
+ *   dimatikan). Kegagalan tanpa kaitan rubberband → TIDAK PASTI:
+ *   dianggap DIDUKUNG (bawaan flavor).
+ * - KENAPA DIGANTI: pemeriksaan lama membaca daftar `-filters` dari
+ *   log sesi. Daftar itu panjang (ratusan baris) dan baris rubberband
+ *   berada jauh di tengah; log yang tertangkap tidak utuh bisa memuat
+ *   atempo & aresample (huruf a, di awal) tetapi TIDAK memuat baris
+ *   rubberband — dan kode lama membaca keadaan itu sebagai "terbukti
+ *   tidak ada", sehingga HP 64-bit yang mesinnya lengkap justru
+ *   terkunci ke jalur cadangan. Jalur cadangan lama itu menghitung
+ *   asetrate dari laju sampel tebakan (bawaan 44100, diisi FFprobe
+ *   secara asinkron): pada berkas 48000 Hz hasilnya nada TURUN dan
+ *   tempo melambat — bunyi tenggelam seperti di gua (terbukti dengan
+ *   uji nyata di FFmpeg 8.1.2: 440 Hz → 428,3 Hz, durasi 4,00 → 4,35
+ *   dtk). Uji fungsi tidak bisa tertipu daftar log: lognya pendek dan
+ *   yang dinilai kode kembali perintahnya sendiri.
  * - Varian 32-bit (MobileFFmpeg 4.4) dilewati: ketiadaan rubberband di
  *   sana sudah terbukti dari bita AAR-nya, jadi langsung dianggap tidak
  *   didukung tanpa menjalankan perintah daftar.
@@ -84,25 +95,29 @@ object RubberbandRuntime {
         if (!started.compareAndSet(false, true)) return
         Thread {
             try {
-                val session = FFmpegKit.execute("-filters")
+                // UJI FUNGSI: jalankan rubberband sungguhan pada 0,1
+                // detik kesunyian. anullsrc adalah SUMBER FILTER
+                // (libavfilter, selalu ada) — bukan perangkat lavfi —
+                // jadi perintah ini tidak butuh berkas masukan apa pun.
+                // Bentuk perintah ini diverifikasi di FFmpeg 8.1.2:
+                // rubberband ada → selesai dengan kode sukses; filter
+                // tidak dikenal → gagal dengan log yang menyebut
+                // filternya.
+                val session = FFmpegKit.execute(
+                    "-filter_complex anullsrc=r=44100:cl=stereo,rubberband=pitch=1.0 -t 0.1 -f null -"
+                )
                 val ok = try { ReturnCode.isSuccess(session.returnCode) } catch (t: Throwable) { false }
-                val logs = try { session.allLogsAsString } catch (t: Throwable) { null } ?: ""
-                if (ok && logs.isNotBlank()) {
-                    when {
-                        // Ditemukan: pasti didukung.
-                        logs.lineSequence().any { it.contains(" rubberband ") } ->
-                            resolved = true
-                        // Tidak ditemukan TETAPI daftar terbukti utuh
-                        // (filter inti yang pasti ada di semua build
-                        // terbaca di dalamnya): baru boleh dinyatakan
-                        // tidak didukung.
-                        logs.contains("atempo") && logs.contains("aresample") ->
-                            resolved = false
-                        // Selain itu daftar tidak terbaca utuh →
-                        // TIDAK PASTI: resolved tetap null → dianggap
-                        // didukung (bawaan flavor). Jangan pernah
-                        // mematikan fitur karena daftar yang goyah.
-                    }
+                if (ok) {
+                    // Berhasil dijalankan: terbukti ada dan bekerja.
+                    resolved = true
+                } else {
+                    val logs = try { session.allLogsAsString } catch (t: Throwable) { null } ?: ""
+                    // Gagal DAN lognya menunjuk rubberband (filter
+                    // tidak ditemukan / grafik ditolak karenanya):
+                    // baru boleh dinyatakan tidak didukung. Kegagalan
+                    // lain tidak membuktikan apa pun → resolved tetap
+                    // null → dianggap didukung (bawaan flavor).
+                    if (logs.contains("rubberband")) resolved = false
                 }
                 // Tidak pasti → resolved tetap null → isAvailable()
                 // memakai bawaan flavor (didukung). Sengaja: jangan

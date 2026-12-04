@@ -69,10 +69,14 @@ object AudioScienceHelper {
     fun getSilenceTrim(): String = "silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.1"
     fun getNoiseGateAdvanced(): String = "agate=threshold=0.02:ratio=4:range=0.01:attack=5:release=150"
     // Di 32-bit (tanpa rubberband): geser nada 1.2x lewat laju sampel
-    // 44100 (dasar paling umum berkas musik) + atempo pemulih durasi.
+    // + atempo pemulih durasi. Laju aliran disamakan dulu ke 44100
+    // dengan resampler yang benar (pola jalur cadangan nada utama),
+    // karena asetrate mutlak tanpa penyamaan hanya tepat bila berkas
+    // kebetulan 44100 — pada berkas 48000 geserannya meleset dan
+    // durasinya ikut berubah.
     fun getFormantShifting(): String =
         if (RubberbandRuntime.isAvailable()) "rubberband=pitch=1.2:formant=preserved:pitchq=quality:transients=mixed:detector=compound:phase=laminar:window=long:smoothing=on:channels=together"
-        else "asetrate=52920,atempo=0.833333,aresample=44100:resampler=soxr:precision=28"
+        else "aresample=44100:resampler=soxr:precision=28,asetrate=52920,atempo=0.833333,aresample=44100:resampler=soxr:precision=28"
     // Koreksi pitch memakai filter rubberband yang BENAR-BENAR ada di
     // FFmpeg. Sebelumnya fungsi ini mengembalikan "autotalent" — nama itu
     // BUKAN filter FFmpeg (tidak ada di libavfilter), sehingga saat ekspor
