@@ -49,19 +49,48 @@ object AudioProcessHelper {
         sampleRate: String,
         qualityPercent: Int = 100,
         removeMeta: Boolean,
+        reverb: com.pla.manajer.logic.audio.AudioFilterBuilder.ReverbSpec? = null,
+        sourceSampleRate: Int = 44100,
+        vinylCrackle: Boolean = false,
         onSuccess: (File) -> Unit,
-        onError: (String) -> Unit
+        onError: (ExportFailure) -> Unit
     ) {
         val cmd = StringBuilder("-y ")
         if (isTrim && endTime != "00:00:00") cmd.append("-ss $startTime -to $endTime ")
         cmd.append("-i \"${inputFile.absolutePath}\" ")
-        
+
         // Grafik multiband/crossover memakai implementasi yang SAMA
         // dengan pratinjau (AudioFilterBuilder) agar hasil simpan =
         // yang didengar. Crossover aktif menggantikan grafik multiband.
-        if (xoConfig != null) cmd.append("-filter_complex \"${com.pla.manajer.logic.audio.AudioFilterBuilder.buildCrossoverFilterGraph(simpleFilters, xoConfig)}\" -map \"[xo_out]\" ")
-        else if (hasMb) cmd.append("-filter_complex \"${com.pla.manajer.logic.audio.AudioFilterBuilder.buildMultibandFilterGraph(simpleFilters, mbIntensity)}\" -map \"[mb_out]\" ")
-        else if (simpleFilters.isNotEmpty()) cmd.append("-filter_complex \"[0:a]${simpleFilters.joinToString(",")}[out]\" -map \"[out]\" ")
+        // Bila Gema konvolusi aktif, tahap reverb ditempel sesudah
+        // rantai mana pun yang aktif (atau langsung dari masukan) —
+        // persis seperti pratinjau.
+        val baseGraph: String?
+        val inLabel: String
+        when {
+            xoConfig != null -> { baseGraph = com.pla.manajer.logic.audio.AudioFilterBuilder.buildCrossoverFilterGraph(simpleFilters, xoConfig); inLabel = "xo_out" }
+            hasMb -> { baseGraph = com.pla.manajer.logic.audio.AudioFilterBuilder.buildMultibandFilterGraph(simpleFilters, mbIntensity); inLabel = "mb_out" }
+            simpleFilters.isNotEmpty() -> { baseGraph = "[0:a]${simpleFilters.joinToString(",")}[chain_out]"; inLabel = "chain_out" }
+            else -> { baseGraph = null; inLabel = "0:a" }
+        }
+        // Tahap grafik tambahan berurutan sesudah rantai dasar:
+        // Vinyl Crackle dulu (derau adalah bagian "rekaman"), lalu
+        // Gema konvolusi. Identik dengan pratinjau.
+        var graph = baseGraph
+        var outLabel = inLabel
+        if (vinylCrackle) {
+            val stage = com.pla.manajer.logic.audio.AudioFilterBuilder.buildVinylStage(outLabel, sourceSampleRate)
+            graph = if (graph != null) "$graph;$stage" else stage
+            outLabel = "vc_out"
+        }
+        if (reverb != null) {
+            val stage = com.pla.manajer.logic.audio.AudioFilterBuilder.buildReverbStage(outLabel, reverb, sourceSampleRate)
+            graph = if (graph != null) "$graph;$stage" else stage
+            outLabel = "rv_out"
+        }
+        if (graph != null) {
+            cmd.append("-filter_complex \"$graph\" -map \"[$outLabel]\" ")
+        }
 
         // Mutu keluaran (persen): untuk format terkompresi, bitrate efektif
         // diskalakan oleh persen mutu; MP3 VBR memakai skala -q:a.
@@ -95,23 +124,31 @@ object AudioProcessHelper {
                 try {
                     if (ReturnCode.isSuccess(session.returnCode)) {
                         deliver(delivered, { onSuccess(outputFile) },
-                            { onError("Gagal menampilkan hasil ekspor audio.") })
+                            { onError(ExportFailure("Ekspor selesai tetapi hasilnya tidak dapat ditampilkan.", "(callback sukses gagal dijalankan)")) })
                     } else {
-                        val msg = try { session.failStackTrace } catch (t: Throwable) { null }
-                            ?: "Gagal memproses audio."
-                        deliver(delivered, { onError(msg) },
-                            { onError("Gagal memproses audio.") })
+                        // Kegagalan FFmpeg: pesan utama SELALU Bahasa
+                        // Indonesia dari pemetaan pola log; failStackTrace
+                        // mentah (berbahasa Inggris, diawali "java.…")
+                        // TIDAK PERNAH ditampilkan ke pengguna — ia hanya
+                        // masuk detail teknis untuk disalin bila diminta.
+                        val logs = try { session.allLogsAsString } catch (t: Throwable) { null }
+                        val trace = try { session.failStackTrace } catch (t: Throwable) { null }
+                        val failure = ExportErrorHelper.fromFfmpeg(logs, trace, "Ekspor audio")
+                        deliver(delivered, { onError(failure) },
+                            { onError(ExportFailure("Ekspor audio gagal.", failure.technicalDetail)) })
                     }
                 } catch (t: Throwable) {
-                    deliver(delivered, { onError("Gagal memproses audio: ${t.message ?: "kesalahan tak terduga"}") },
-                        { onError("Gagal memproses audio.") })
+                    val failure = ExportErrorHelper.fromThrowable(t, "Ekspor audio")
+                    deliver(delivered, { onError(failure) },
+                        { onError(ExportFailure("Ekspor audio gagal.", failure.technicalDetail)) })
                 }
             }
         } catch (t: Throwable) {
             // Termasuk Error pemuatan pustaka native (UnsatisfiedLinkError):
             // ekspor gagal sebagai PESAN, bukan aplikasi tertutup.
-            deliver(delivered, { onError("Ekspor tidak dapat dimulai: ${t.message ?: "FFmpeg tidak tersedia"}") },
-                { onError("Ekspor tidak dapat dimulai.") })
+            val failure = ExportErrorHelper.fromThrowable(t, "Ekspor audio")
+            deliver(delivered, { onError(failure) },
+                { onError(ExportFailure("Ekspor audio tidak dapat dimulai.", failure.technicalDetail)) })
         }
     }
 
@@ -154,7 +191,7 @@ object AudioProcessHelper {
         } catch (t: Throwable) {
             deliver(delivered, {
                 notif.hideEdit()
-                Toast.makeText(context, "Gagal memisah kanal: ${t.message ?: "FFmpeg tidak tersedia"}", Toast.LENGTH_LONG).show()
+                ExportErrorHelper.show(context, "Pisah Kanal Gagal", ExportErrorHelper.fromThrowable(t, "Pisah kanal"))
             }, { notif.hideEdit() })
         }
     }

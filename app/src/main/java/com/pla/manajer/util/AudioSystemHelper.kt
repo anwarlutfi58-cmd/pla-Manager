@@ -42,4 +42,28 @@ object AudioSystemHelper {
         if (!outDir.exists()) outDir.mkdirs()
         return File(outDir, "EDIT_${System.currentTimeMillis()}.${ext}")
     }
+
+    /**
+     * Nama berkas hasil olahan mastering: judul asli + " (Mastering)" +
+     * ekstensi SESUAI format yang dipilih pengguna saat menyimpan
+     * (permintaan Lutfi: hasil tidak lagi memakai nama generik/tak
+     * bertanda, dan akhiran berkas harus sama dengan format pilihannya).
+     */
+    fun masteringFileName(baseName: String, ext: String): String {
+        val clean = baseName.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim()
+            .ifEmpty { "Audio" }
+        return "$clean (Mastering).${ext.lowercase()}"
+    }
+
+    /** Berkas hasil mastering di PlaProjects/Edit_Audio; bila nama sudah
+     *  dipakai, tambahkan penanda waktu agar tidak menimpa hasil lama. */
+    fun getMasteringOutputFile(baseName: String, ext: String): File {
+        val outDir = File(Environment.getExternalStorageDirectory(), "PlaProjects/Edit_Audio")
+        if (!outDir.exists()) outDir.mkdirs()
+        val wanted = File(outDir, masteringFileName(baseName, ext))
+        if (!wanted.exists()) return wanted
+        val stamped = masteringFileName(baseName, ext)
+            .replace(" (Mastering).", " (Mastering) ${System.currentTimeMillis()}.")
+        return File(outDir, stamped)
+    }
 }

@@ -48,7 +48,7 @@ object AudioUiHelper {
             "Efek 8D Audio (Berputar)",
             "Mastering OTT (Suara Padat)",
             "Hapus Noise (De-bleed)",
-            "Gema Ruangan (Convolution)",
+            "Gema Ruangan Studio (Pantulan Rapat)",
             "Buat Video Visualizer",
             "Efek Auto-Tune (Pitch)",
             "Efek Saturation (Hangat)",

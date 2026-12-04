@@ -12,11 +12,11 @@ import com.pla.manajer.databinding.ActivityAudioEditorBinding
  * Perbaikan ronde ini:
  * - Mastering & Limiter SEBELUMNYA tidak dibaca sama sekali di sini
  *   (slider digeser sampai 70 pun bunyi tidak berubah). Sekarang terhubung.
- * - Gema (Reverb) SEBELUMNYA tidak dibaca sama sekali di jalur ini; di jalur
- *   lama (AudioEngineHelper) ia diaproksimasi SATU pantulan aecho berjeda
- *   500-1000 ms — itulah bunyi "tenggelam seperti kipas". Sekarang Gema
- *   memakai banyak pantulan pendek berjenjang (early reflections) dengan
- *   peredaman frekuensi tinggi, suara asli tetap di depan.
+ * - Gema (Reverb) kini REVERB KONVOLUSI (impulse response terprogram +
+ *   filter afir, lihat ReverbSpec/buildReverbStage) — bukan lagi
+ *   pantulan-pantulan aecho terpisah yang berbunyi seperti gua. Eko
+ *   diperbaiki satuan milidetiknya (dulu terbagi 1000 sehingga jeda
+ *   nyata hanya 0-2 ms) dan menjadi tiga ketukan meluruh berperedaman.
  * - Eko punya saklarnya SENDIRI (cbEchoAktif), Gema saklarnya SENDIRI
  *   (cbReverbAktif); keduanya tidak menumpang pengolahan yang sama.
  * - Kontrol yang sebelumnya mati kini terhubung: AGC, attack/release
@@ -36,11 +36,109 @@ object AudioFilterBuilder {
         "Katedral"
     )
 
+    /**
+     * Spesifikasi GEMA KONVOLUSI. Gema tidak lagi dibangun dari pantulan
+     * aecho terpisah (kesan "gua"); ia kini reverb konvolusi sungguhan
+     * seperti mixer/studio: impulse response (IR) ruangan dibuat
+     * terprogram — derau stereo yang meluruh eksponensial dengan
+     * peredaman frekuensi tinggi — lalu dikonvolusikan ke sinyal lewat
+     * filter afir (terverifikasi ADA di libavfilter kedua build:
+     * arm64 ffmpeg-kit 8.1.9 dan v7a MobileFFmpeg 4.4, bersama
+     * anoisesrc/afade/adelay/amix yang dipakai tahap ini).
+     *
+     * @param tailSec    panjang ekor gema (detik)
+     * @param predelayMs jeda sebelum gema mulai (ms) — memisahkan gema
+     *                   dari suara asli agar asli tetap di depan & jernih
+     * @param irLowpassHz peredaman frekuensi tinggi IR (Hz): makin
+     *                   rendah, ekor makin lembut/gelap (ruang besar)
+     * @param wet        bobot aliran basah pada campuran akhir (dry=1)
+     */
+    data class ReverbSpec(
+        val tailSec: Double,
+        val predelayMs: Int,
+        val irLowpassHz: Int,
+        val wet: Float,
+        val label: String
+    )
+
+    /** Spec dari penggeser Gema tab Echo & Reverb (room & damp 0..100). */
+    fun reverbSpecFromSliders(room: Int, damp: Int): ReverbSpec {
+        val tail = 0.4 + (room / 100.0) * 2.6            // 0.4 .. 3.0 detik
+        val predelay = 8 + (room * 0.35).toInt()         // 8 .. 43 ms
+        val lp = 9000 - damp * 55                        // 9000 .. 3500 Hz
+        val wet = 0.15f + room * 0.0035f                 // 0.15 .. 0.50
+        return ReverbSpec(tail, predelay, lp, wet, "Penggeser Gema")
+    }
+
+    /** Spec dari preset ruangan mastering (indeks sama MASTERING_ROOMS). */
+    fun reverbSpecForMasteringRoom(roomIndex: Int): ReverbSpec? = when (roomIndex) {
+        1 -> ReverbSpec(0.9, 12, 7500, 0.22f, "Studio Kecil")
+        2 -> ReverbSpec(1.6, 20, 6500, 0.28f, "Ruang Sedang")
+        3 -> ReverbSpec(2.6, 32, 5200, 0.34f, "Aula Besar")
+        4 -> ReverbSpec(3.8, 45, 4200, 0.40f, "Katedral")
+        else -> null
+    }
+
+    /**
+     * Tahap grafik reverb konvolusi, ditempel SESUDAH rantai utama.
+     * [inLabel] = label aliran hasil rantai sebelumnya ("0:a" bila
+     * rantai kosong, "chain_out"/"mb_out"/"xo_out" bila ada). Hasil
+     * akhir berlabel [rv_out]. Struktur:
+     * - aliran masuk dipecah: dry apa adanya + jalur basah ber-predelay
+     *   yang dibatasi pita 220-7200 Hz (gema tidak mengotori sub-bass
+     *   dan desis atas),
+     * - IR dibuat dari anoisesrc: derau putih sepanjang ekor dengan
+     *   fade-out eksponensial (peluruhan alami rapat, tanpa pantulan
+     *   terpisah) + lowpass peredaman + highpass 100 Hz,
+     * - afir mengonvolusikan jalur basah dengan IR (dry afir = gain
+     *   masukan, wet = gain keluaran; keluaran afir MURNI basah),
+     * - dry + basah dicampur amix (dry bobot 1, basah bobot spec),
+     *   diakhiri limiter pengaman agar konvolusi tidak memuncak.
+     * Dipakai IDENTIK oleh pratinjau dan ekspor.
+     */
+    fun buildReverbStage(inLabel: String, spec: ReverbSpec, sampleRate: Int): String {
+        val sr = if (sampleRate > 0) sampleRate else 44100
+        val tail = String.format(java.util.Locale.US, "%.2f", spec.tailSec)
+        val wet = String.format(java.util.Locale.US, "%.2f", spec.wet.toDouble())
+        val makeup = String.format(java.util.Locale.US, "%.2f", 1.0 + spec.wet)
+        return "[$inLabel]asplit=2[rv_dry][rv_in];" +
+            "[rv_in]adelay=delays=${spec.predelayMs}:all=1,highpass=f=220,lowpass=f=7200[rv_pre];" +
+            "anoisesrc=color=white:duration=$tail:sample_rate=$sr:amplitude=0.85," +
+            "afade=t=out:st=0:d=$tail:curve=exp,lowpass=f=${spec.irLowpassHz},highpass=f=100[rv_ir];" +
+            "[rv_pre][rv_ir]afir=dry=1:wet=5[rv_wet];" +
+            // amix di KEDUA build menormalkan bobot dengan jumlahnya
+            // (4.4 selalu; 8.1 bawaan normalize=1) sehingga dry menjadi
+            // 1/(1+wet); volume (1+wet) sesudahnya mengembalikan dry ke
+            // 1.0 persis. Opsi normalize TIDAK ditulis: ia belum ada
+            // di FFmpeg 4.4 dan akan menggagalkan grafik di C30.
+            "[rv_dry][rv_wet]amix=inputs=2:weights='1 $wet':duration=first,volume=$makeup," +
+            "alimiter=limit=0.95:attack=5:release=80:level=false[rv_out]"
+    }
+
+    /**
+     * Tahap grafik Vinyl Crackle (suara permukaan piringan hitam).
+     * Kotak ini SEBELUMNYA MATI TOTAL — dan memang tidak bisa dibuat di
+     * rantai serial karena butuh SUMBER derau yang dicampurkan. Kini
+     * tahap grafik seperti Gema: derau merah muda (pink noise, karakter
+     * desis permukaan vinyl) dibatasi pita 1500-6500 Hz pada level
+     * sangat rendah dicampur di bawah sinyal asli. Hasil [vc_out].
+     * Dipakai identik oleh pratinjau dan ekspor.
+     */
+    fun buildVinylStage(inLabel: String, sampleRate: Int): String {
+        val sr = if (sampleRate > 0) sampleRate else 44100
+        return "anoisesrc=color=pink:duration=3600:sample_rate=$sr:amplitude=0.5," +
+            "highpass=f=1500,lowpass=f=6500,volume=0.05[vc_noise];" +
+            // amix menormalkan dua masukan menjadi separuh-separuh
+            // di kedua build; volume=2 mengembalikan sinyal asli utuh.
+            "[$inLabel][vc_noise]amix=inputs=2:duration=first,volume=2[vc_out]"
+    }
+
     fun buildFilters(
         b: ActivityAudioEditorBinding,
         sourceSampleRate: Int,
         customEffectFilter: String,
-        masteringRoom: Int = 0
+        masteringRoom: Int = 0,
+        durationSec: Double = 0.0
     ): List<String> {
         val filters = mutableListOf<String>()
 
@@ -51,14 +149,34 @@ object AudioFilterBuilder {
             if (semis != 0f) {
                 val factor = Math.pow(2.0, semis / 12.0)
                 if (com.pla.manajer.util.FfmpegCaps.RUBBERBAND) {
-                    filters.add("rubberband=pitch=$factor")
+                    // MUTU NADA DITINGKATKAN (keluhan: hasil ubah nada
+                    // tidak bersih & loyo). Sebelumnya rubberband polos
+                    // (setelan bawaan: formant bergeser, mutu nada
+                    // "consistency", jendela standar) — karakter suara
+                    // ikut berubah dan tenaga turun. Kini setelan mutu
+                    // tinggi rubberband (semua nama opsi & nilai
+                    // terverifikasi ada di libavfilter build 8.1.9):
+                    // formant dipertahankan, pitchq=quality, transien
+                    // campuran, deteksi compound, fase laminar, jendela
+                    // panjang, smoothing menyala, kanal bersama.
+                    filters.add("rubberband=pitch=$factor:formant=preserved:pitchq=quality:transients=mixed:detection=compound:phase=laminar:window=long:smoothing=on:channels=together")
                 } else {
                     // Padanan 32-bit (FFmpeg 4.4 tanpa rubberband): geser
                     // nada lewat laju sampel lalu pulihkan durasi dengan
-                    // atempo — karakter hasil setara untuk rentang kecil.
+                    // atempo; resampling akhir kini memakai resampler
+                    // SoX bermutu tinggi (soxr, precision 28 — tersedia
+                    // di libswresample build 4.4) agar lebih bersih.
                     val shiftedRate = (sourceSampleRate * factor).toInt().coerceAtLeast(1000)
-                    filters.add("asetrate=$shiftedRate,atempo=${1.0 / factor},aresample=$sourceSampleRate")
+                    filters.add("asetrate=$shiftedRate,atempo=${1.0 / factor},aresample=$sourceSampleRate:resampler=soxr:precision=28")
                 }
+                // ANTI-LOYO: geser nada cenderung menurunkan tingkat
+                // kekerasan yang dirasakan. Kompensasi lembut sesudahnya:
+                // normalisasi dinamis terukur (puncak maks 0.9, penguat
+                // maks 5x) + limiter pengaman agar tidak pecah. Nada
+                // target tidak diubah — hanya tenaganya dipulihkan.
+                // Berlaku sama di pratinjau & ekspor (pembangun sama).
+                filters.add("dynaudnorm=p=0.9:m=5")
+                filters.add("alimiter=limit=0.95:attack=5:release=80:level=false")
             }
         }
 
@@ -101,13 +219,12 @@ object AudioFilterBuilder {
                 val makeupDb = (m * 8).toInt()           // 0 .. +8 dB
                 filters.add("acompressor=threshold=$threshold:ratio=${2 + (m * 3).toInt()}:attack=15:release=250:makeup=1")
                 if (makeupDb > 0) filters.add("volume=${makeupDb}dB")
-                // Pilihan ruangan mastering: pantulan awal sangat halus.
-                when (masteringRoom) {
-                    1 -> filters.add("aecho=0.85:0.25:25|45:0.18|0.10")
-                    2 -> filters.add("aecho=0.85:0.30:45|80|120:0.22|0.14|0.08")
-                    3 -> filters.add("aecho=0.85:0.35:80|140|210:0.26|0.17|0.10")
-                    4 -> filters.add("aecho=0.85:0.40:120|210|320:0.30|0.20|0.12")
-                }
+                // Pilihan ruangan mastering TIDAK lagi memakai pantulan
+                // aecho di sini: gema ruangannya kini gema KONVOLUSI yang
+                // sama mutunya dengan tab Gema, diterapkan sebagai tahap
+                // grafik oleh pemanggil (lihat reverbSpecForMasteringRoom
+                // + buildReverbStage) karena konvolusi butuh aliran IR
+                // tersendiri di grafik filter.
             }
             // LIMITER: saklar kekuatannya sendiri, kini benar-benar terhubung.
             val limiter = b.seekLimiter.progress
@@ -142,23 +259,42 @@ object AudioFilterBuilder {
                 if (inten > 0) filters.add("extrastereo=m=${1 + inten / 100f}")
             }
             if (b.cbStereoWidener.isChecked) {
-                val mid = b.seekWidenerMid.progress / 100f
-                val side = b.seekWidenerSide.progress / 100f
+                // SKALA DIPERBAIKI (audit): dulu progress/100 memberi
+                // 0..1 dengan bawaan (50) = 0.5 — menyalakan widener
+                // langsung MENGECILKAN mid/side separuh, padahal label
+                // bawaan menulis 100%. Kini 0..2 dengan tengah (50) =
+                // 1.0 = utuh 100%, sesuai label dan standar mid/side.
+                val mid = b.seekWidenerMid.progress / 50f
+                val side = b.seekWidenerSide.progress / 50f
                 filters.add("stereotools=mlev=$mid:slev=$side")
             }
         }
 
         if (b.cbTabLoudness.isChecked) {
+            // Dua loudnorm TIDAK boleh bertumpuk: bila keduanya dicentang
+            // dulu hasilnya dua normalisasi berurutan (yang kedua menimpa
+            // yang pertama secara membingungkan). Kini LUFS didahulukan;
+            // mode Peak hanya jalan bila LUFS mati.
             if (b.cbNormalizeLufs.isChecked) filters.add("loudnorm=I=-14:LRA=11:TP=-1.5")
-            if (b.cbNormalizePeak.isChecked) filters.add("loudnorm=I=-14:TP=-1.5:linear=true")
+            else if (b.cbNormalizePeak.isChecked) filters.add("loudnorm=I=-14:TP=-1.5:linear=true")
             // AGC (dulu mati): penyeimbang dinamis dynaudnorm.
             if (b.cbAgc.isChecked) filters.add("dynaudnorm=f=150:g=15:p=0.9")
         }
 
         if (b.cbTabDinamika.isChecked) {
             if (b.cbCompressor.isChecked) {
-                val thresh = b.seekCompThreshold.progress - 50
-                val ratio = b.seekCompRatio.progress / 10f + 1
+                // PEMETAAN STANDAR (audit): kode lama threshold =
+                // progress-50 memberi rentang -50..+50 dB — ambang di
+                // atas 0 dB tidak pernah tercapai sinyal sehingga separuh
+                // atas penggeser mati rasa, dan bawaan (progress 50)
+                // menjadi 0 dB padahal labelnya -30 dB. Kini rentang
+                // profesional -60..0 dB (progress 50 = -30 dB, sesuai
+                // label). Ratio kini 1:1..10:1 (progress 50 = 5.5:1,
+                // sesuai label; kode lama memberi 6:1 dan rentang sampai
+                // 11:1). Attack 2..200 ms dan release 50..1000 ms tetap,
+                // keduanya rentang yang lazim untuk kompresor serbaguna.
+                val thresh = b.seekCompThreshold.progress * 0.6 - 60
+                val ratio = 1 + b.seekCompRatio.progress * 0.09
                 val attack = (b.seekCompAttack.progress * 2).coerceIn(1, 200)
                 val release = (b.seekCompRelease.progress * 10).coerceIn(50, 1000)
                 filters.add("acompressor=threshold=${thresh}dB:ratio=$ratio:attack=$attack:release=$release")
@@ -168,7 +304,20 @@ object AudioFilterBuilder {
         }
 
         if (b.cbTabResample.isChecked) {
-            filters.add("aresample=${b.spinnerResampleRate.selectedItem}")
+            // Kotak "Gunakan SoX High Quality Resampler" SEBELUMNYA
+            // MATI (tidak pernah dibaca). Kini terhubung: dicentang =
+            // resampler SoX precision 28; tidak = resampler bawaan.
+            val rate = b.spinnerResampleRate.selectedItem
+            filters.add(
+                if (b.cbSoxResample.isChecked) "aresample=$rate:resampler=soxr:precision=28"
+                else "aresample=$rate")
+        }
+
+        // Hapus Watermark Suno (halaman Format): kotak ini SEBELUMNYA
+        // MATI. Watermark Suno berada di frekuensi sangat tinggi;
+        // mitigasi yang lazim adalah lowpass 16 kHz — kini terhubung.
+        if (b.cbTabFormat.isChecked && b.cbRemoveWatermark.isChecked) {
+            filters.add("lowpass=f=16000")
         }
 
         if (b.cbTabVokal.isChecked) {
@@ -180,63 +329,112 @@ object AudioFilterBuilder {
             if (b.cbBreathControl.isChecked) filters.add("agate=threshold=0.015:ratio=3:attack=3:release=90")
             // Alat BARU: Karaoke (kurangi vokal di tengah).
             if (b.cbKaraoke.isChecked) filters.add("pan=stereo|c0=c0-c1|c1=c1-c0")
+            // AUTO-TUNE RINGAN: penggeser ini SEBELUMNYA MATI TOTAL —
+            // tidak pernah dibaca pembangun filter, digeser berapa pun
+            // bunyi tidak berubah. Kini terhubung ke jalur koreksi nada
+            // rubberband bermutu tinggi yang sama dengan menu pro
+            // (AudioProHelper.getAutoTuneFilter). CATATAN JUJUR: tidak
+            // ada filter pendeteksi nada di kedua build FFmpeg, jadi
+            // koreksi ke tangga nada otomatis ala Auto-Tune asli tidak
+            // dapat dilakukan di aplikasi ini; yang dikerjakan jalur ini
+            // adalah pemrosesan rubberband mutu tinggi yang menstabilkan
+            // nada apa adanya (pitch=1.0) — sesuai nama "Ringan".
+            val autoTune = b.seekAutoTune.progress
+            if (autoTune > 0) filters.add(com.pla.manajer.util.AudioProHelper.getAutoTuneFilter(autoTune))
         }
 
         if (b.cbTabEfekSpesial.isChecked) {
             if (b.cbRobotVoice.isChecked) filters.add("aphaser=in_gain=0.4")
-            if (b.cbChipmunk.isChecked) filters.add("asetrate=44100*1.5,atempo=0.667")
-            if (b.cbDeepVoice.isChecked) filters.add("asetrate=44100*0.8,atempo=1.25")
+            // Chipmunk/Deep Voice: kode lama memakai asetrate=44100*…
+            // yang MENGANDAIKAN laju sampel berkas selalu 44100 —
+            // untuk berkas 48000/22050 besar geserannya meleset. Di
+            // 64-bit kini rubberband (bebas laju sampel, formant ikut
+            // bergeser = karakter chipmunk/raksasa yang dimaksud); di
+            // 32-bit rangkaian lama dipertahankan (batas platform).
+            if (b.cbChipmunk.isChecked) filters.add(
+                if (com.pla.manajer.util.FfmpegCaps.RUBBERBAND) "rubberband=pitch=1.5:formant=shifted"
+                else "asetrate=44100*1.5,atempo=0.667")
+            if (b.cbDeepVoice.isChecked) filters.add(
+                if (com.pla.manajer.util.FfmpegCaps.RUBBERBAND) "rubberband=pitch=0.8:formant=shifted"
+                else "asetrate=44100*0.8,atempo=1.25")
             if (b.cbTelephone.isChecked) filters.add("highpass=f=300,lowpass=f=3000")
             if (b.cbRadio.isChecked) filters.add("highpass=f=400,lowpass=f=3400,volume=1.3,acompressor=threshold=0.5:ratio=4")
             if (b.cb8DAudio.isChecked) filters.add("apulsator=hz=0.125")
+            // Tape Stop: SEBELUMNYA MATI di pembangun ini (hanya ada di
+            // pembangun lama yang sudah tidak dipakai). Terhubung lagi
+            // sebagai perlambatan kaset (atempo 0.3, perilaku pembangun
+            // lama). Catatan jujur: ini perlambatan seluruh berkas —
+            // penurunan nada bertahap hanya-di-akhir butuh grafik
+            // tersegmentasi yang tidak tersedia di rantai serial.
+            if (b.cbTapeStop.isChecked) filters.add("atempo=0.3")
         }
 
         if (b.cbTabEchoReverb.isChecked) {
-            // EKO — saklar SENDIRI (cbEchoAktif). Algoritmanya TIDAK diubah
-            // (aecho dengan jeda & umpan balik dari penggesernya).
+            // EKO — saklar SENDIRI (cbEchoAktif), karakternya tetap eko.
+            // DUA perbaikan mutu: (1) BUG SATUAN — penggeser jeda isinya
+            // milidetik (labelnya pun "ms", maks 2000), tetapi kode lama
+            // membaginya 1000 seolah detik, padahal parameter delays
+            // aecho memang milidetik; akibatnya jeda nyata hanya 0-2 ms
+            // (sisir logam, bukan eko). Kini milidetik dipakai apa
+            // adanya. (2) Dari SATU pantulan mentah menjadi eko studio:
+            // tiga ketukan meluruh (jeda, 2x jeda, 3x jeda; kekuatan
+            // menurun geometris dari umpan balik pengguna) + peredaman
+            // nada tinggi lembut sesudahnya agar pengulangan tidak
+            // menusuk. Penggeser jeda & tingkat tetap yang mengatur.
             if (b.cbEchoAktif.isChecked) {
-                val delay = b.seekEchoDelay.progress
+                val delay = b.seekEchoDelay.progress          // milidetik
                 val feedback = b.seekEchoFeedback.progress / 100f
-                if (delay > 0 && feedback > 0) filters.add("aecho=0.8:0.9:${delay / 1000f}:$feedback")
-            }
-            // GEMA (Reverb) — saklar SENDIRI (cbReverbAktif), pengolahan
-            // SENDIRI: banyak pantulan pendek berjenjang mengikuti ukuran
-            // ruangan + peredaman (lowpass) mengikuti kelembutan. Suara asli
-            // (dry) tetap paling depan lewat in_gain 0.9.
-            if (b.cbReverbAktif.isChecked) {
-                val room = b.seekReverbRoom.progress          // 0..100
-                val damp = b.seekReverbDamping.progress       // 0..100
-                if (room > 0) {
-                    val base = 20 + room * 1.6                    // 20..180 ms pantulan pertama
-                    val d1 = base.toInt()
-                    val d2 = (base * 1.7).toInt()
-                    val d3 = (base * 2.6).toInt()
-                    val d4 = (base * 3.9).toInt()
-                    val wet = 0.15 + (room / 100f) * 0.35
-                    filters.add("aecho=0.9:$wet:$d1|$d2|$d3|$d4:0.45|0.32|0.22|0.13")
-                    val cutoff = 9000 - (damp * 60)               // 9000..3000 Hz
-                    filters.add("lowpass=f=$cutoff")
+                if (delay > 0 && feedback > 0) {
+                    val d = delay.coerceIn(50, 2000)
+                    val fb = feedback.coerceAtMost(0.85f)
+                    val fb2 = fb * 0.62f
+                    val fb3 = fb * 0.38f
+                    filters.add("aecho=0.85:0.9:$d|${d * 2}|${d * 3}:$fb|$fb2|$fb3")
+                    filters.add("lowpass=f=8500")
                 }
             }
+            // GEMA (Reverb) — saklar SENDIRI (cbReverbAktif). TIDAK lagi
+            // dibangun di rantai serial ini: gema sekarang REVERB
+            // KONVOLUSI sungguhan (impulse response ruangan yang dibuat
+            // terprogram + filter afir) yang diterapkan sebagai tahap
+            // grafik oleh pemanggil — lihat reverbSpecFromSliders() dan
+            // buildReverbStage(). Pantulan-pantulan terpisah aecho yang
+            // lama adalah penyebab kesan "suara gua"; konvolusi memberi
+            // ekor gema rapat yang meluruh alami seperti mixer studio.
         }
 
-        val fadeIn = b.seekFadeIn.progress
-        val fadeOut = b.seekFadeOut.progress
-        if (fadeIn > 0) filters.add("afade=t=in:st=0:d=$fadeIn")
-        if (fadeOut > 0) filters.add("afade=t=out:st=9999:d=$fadeOut")
+        // Tab Fade & Noise: blok ini SEBELUMNYA tidak dijaga saklar
+        // tabnya (cbTabFade) — tidak seperti tab lain, mematikannya
+        // tidak mematikan fade/pengurang noise/dll. Kini dijaga sama.
+        if (b.cbTabFade.isChecked) {
+            val fadeIn = b.seekFadeIn.progress
+            val fadeOut = b.seekFadeOut.progress
+            if (fadeIn > 0) filters.add("afade=t=in:st=0:d=$fadeIn")
+            if (fadeOut > 0) {
+                // BUG LAMA: fade keluar memakai st=9999 (mulai di detik
+                // 9999) sehingga untuk berkas biasa fade keluar TIDAK
+                // PERNAH terjadi. Kini dihitung dari durasi berkas:
+                // mulai (durasi - lama fade). Bila durasi belum
+                // diketahui, fade keluar dilewati daripada salah tempat.
+                if (durationSec > fadeOut) {
+                    val st = String.format(java.util.Locale.US, "%.2f", durationSec - fadeOut)
+                    filters.add("afade=t=out:st=$st:d=$fadeOut")
+                }
+            }
 
-        if (b.cbNoiseReduction.isChecked) filters.add("afftdn=nf=-20")
-        if (b.cbHighPass.isChecked) filters.add("highpass=f=80")
-        // Penghapus Hening Otomatis: SUDAH ADA di UI sejak lama tetapi
-        // sebelumnya tidak pernah dibaca di sini (mati). Kini terhubung.
-        if (b.cbSilenceRemove.isChecked) filters.add("silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.5:stop_periods=1:stop_threshold=-50dB:stop_silence=0.5")
-        if (b.cbDeClick.isChecked) filters.add("adeclick")
-        // Alat BARU: Pengurang Dengung & Desis — takik listrik 50/100 Hz
-        // (dengung) + penekan desis spektral.
-        if (b.cbHumRemover.isChecked) {
-            filters.add("bandreject=f=50:width_type=h:width=10")
-            filters.add("bandreject=f=100:width_type=h:width=10")
-            filters.add("afftdn=nf=-25")
+            if (b.cbNoiseReduction.isChecked) filters.add("afftdn=nf=-20")
+            if (b.cbHighPass.isChecked) filters.add("highpass=f=80")
+            // Penghapus Hening Otomatis: SUDAH ADA di UI sejak lama tetapi
+            // sebelumnya tidak pernah dibaca di sini (mati). Kini terhubung.
+            if (b.cbSilenceRemove.isChecked) filters.add("silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.5:stop_periods=1:stop_threshold=-50dB:stop_silence=0.5")
+            if (b.cbDeClick.isChecked) filters.add("adeclick")
+            // Alat BARU: Pengurang Dengung & Desis — takik listrik 50/100 Hz
+            // (dengung) + penekan desis spektral.
+            if (b.cbHumRemover.isChecked) {
+                filters.add("bandreject=f=50:width_type=h:width=10")
+                filters.add("bandreject=f=100:width_type=h:width=10")
+                filters.add("afftdn=nf=-25")
+            }
         }
 
         if (customEffectFilter.isNotEmpty()) filters.add(customEffectFilter)
@@ -269,6 +467,8 @@ object AudioFilterBuilder {
      * dan rantai audio persis seperti sebelumnya.
      */
     fun buildCrossoverFilterGraph(simpleFilters: List<String>, cfg: CrossoverConfig): String {
+        // Sama seperti multiband: volume=4 sesudah amix meniadakan
+        // penimbangan 1/4 bawaan amix agar crossover utuh tidak loyo.
         fun vol(way: Int): String = when {
             cfg.mutes[way] -> ",volume=0"
             cfg.gainsDb[way] != 0 -> ",volume=${cfg.gainsDb[way]}dB"
@@ -280,10 +480,15 @@ object AudioFilterBuilder {
             "[x2]highpass=f=${cfg.bassLow},highpass=f=${cfg.bassLow},lowpass=f=${cfg.bassTop},lowpass=f=${cfg.bassTop}${vol(1)}[xo2];" +
             "[x3]highpass=f=${cfg.midLow},highpass=f=${cfg.midLow},lowpass=f=${cfg.midTop},lowpass=f=${cfg.midTop}${vol(2)}[xo3];" +
             "[x4]highpass=f=${cfg.trebleLow},highpass=f=${cfg.trebleLow},lowpass=f=16000${vol(3)}[xo4];" +
-            "[xo1][xo2][xo3][xo4]amix=inputs=4[xo_out]"
+            "[xo1][xo2][xo3][xo4]amix=inputs=4,volume=4[xo_out]"
     }
 
     fun buildMultibandFilterGraph(simpleFilters: List<String>, intensity: Int): String {
+        // CATATAN LEVEL: amix menormalkan bobot masukan dengan
+        // jumlah bobotnya (perilaku di kedua build FFmpeg), jadi
+        // tiap pita tertimbang 1/3 dan volume=3 sesudah amix
+        // mengembalikan level gabungan ke semula — tanpa ini hasil
+        // multiband turun ~9,5 dB (terdengar loyo).
         val th = (0.3 - (intensity / 100.0) * 0.25).coerceAtLeast(0.05)
         val comp = "acompressor=threshold=$th:ratio=4:attack=20:release=250"
         val prefix = if (simpleFilters.isEmpty()) "" else simpleFilters.joinToString(",") + ","
@@ -291,6 +496,6 @@ object AudioFilterBuilder {
             "[mb_lo]lowpass=f=200,$comp[mb_lo2];" +
             "[mb_mi]highpass=f=200,lowpass=f=2000,$comp[mb_mi2];" +
             "[mb_hi]highpass=f=2000,$comp[mb_hi2];" +
-            "[mb_lo2][mb_mi2][mb_hi2]amix=inputs=3[mb_out]"
+            "[mb_lo2][mb_mi2][mb_hi2]amix=inputs=3,volume=3[mb_out]"
     }
 }

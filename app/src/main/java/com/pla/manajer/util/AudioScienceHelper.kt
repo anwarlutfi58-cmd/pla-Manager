@@ -4,14 +4,17 @@ object AudioScienceHelper {
 
     // Fitur 71-85 (Frekuensi & Fisika)
     fun getFourierFilter(): String = "afftfilt=\"real='hypot(re,im)':imag='0'" // Contoh sederhana Fourier
+    // CATATAN: fungsi lama ini tidak dipakai lagi dan parameter irPath
+    // dulu diabaikan. Reverb konvolusi yang BENAR (IR terprogram + afir)
+    // kini hidup di AudioFilterBuilder.buildReverbStage.
     fun getConvolutionReverb(irPath: String): String = "afir=dry=10:wet=10"
     fun getSpectralSubtraction(noiseProfile: String): String = "anlmdn=s=1:p=0.002:r=0.002" // Mirip spectral subtract
     // rubberband TIDAK ADA di FFmpeg 4.4 varian 32-bit (terbukti dari AAR
     // MobileFFmpeg); di sana tempo diganti atempo (WSOLA) yang setara
     // fungsinya. Di 64-bit tetap rubberband seperti sebelumnya.
     fun getPhaseVocoder(speed: Float): String =
-        if (FfmpegCaps.RUBBERBAND) "rubberband=tempo=$speed:pitch=1:transients=smooth"
-        else atempoChain(speed)
+        if (FfmpegCaps.RUBBERBAND) "rubberband=tempo=$speed:pitch=1:formant=preserved:pitchq=quality:transients=mixed:detection=compound:phase=laminar:window=long:smoothing=on:channels=together,dynaudnorm=p=0.9:m=5,alimiter=limit=0.95:attack=5:release=80:level=false"
+        else atempoChain(speed) + ",aresample=resampler=soxr:precision=28,dynaudnorm=p=0.9:m=5,alimiter=limit=0.95:attack=5:release=80:level=false"
     // asubcut baru ada sejak FFmpeg 5.0; di 32-bit diganti highpass yang
     // perannya sama (memotong sub-bass di bawah 200 Hz).
     fun getHPSS(): String =
@@ -39,7 +42,11 @@ object AudioScienceHelper {
     fun getParallelCompression(): String = "asplit=2[a][b];[b]acompressor=threshold=0.1:ratio=8:makeup=2[c];[a][c]amix=inputs=2"
     fun getUpwardCompression(): String = "dynaudnorm=p=0.9:s=5:m=10"
     fun getOTTCompression(): String = "acompressor=threshold=0.05:ratio=10:attack=5:release=50:makeup=4"
-    fun getSaturation(): String = "aeval='val(0)*abs(val(0))':c=same"
+    // Saturasi: kode lama aeval 'val*abs(val)' adalah waveshaper kuadrat
+    // yang kasar (distorsi keras, bukan saturasi). Kini soft-clipping
+    // tanh — kurva saturasi pita analog yang lazim — dinormalisasi agar
+    // level puncak kurang lebih terjaga.
+    fun getSaturation(): String = "aeval='tanh(val(0)*2)/tanh(2)':c=same"
     fun getTapeEmulation(): String = "atempo=1.01,highpass=f=60,lowpass=f=12000,aecho=0.8:0.7:20:0.2"
     fun getTransientShaper(attack: Float, sustain: Float): String = "acompressor=threshold=0.1:ratio=2:attack=${attack}:release=${sustain}"
     fun getHaasEffect(): String = "adelay=10|0"
@@ -57,8 +64,8 @@ object AudioScienceHelper {
     // Di 32-bit (tanpa rubberband): geser nada 1.2x lewat laju sampel
     // 44100 (dasar paling umum berkas musik) + atempo pemulih durasi.
     fun getFormantShifting(): String =
-        if (FfmpegCaps.RUBBERBAND) "rubberband=pitch=1.2:formant=preserved"
-        else "asetrate=52920,atempo=0.833333,aresample=44100"
+        if (FfmpegCaps.RUBBERBAND) "rubberband=pitch=1.2:formant=preserved:pitchq=quality:transients=mixed:detection=compound:phase=laminar:window=long:smoothing=on:channels=together,dynaudnorm=p=0.9:m=5,alimiter=limit=0.95:attack=5:release=80:level=false"
+        else "asetrate=52920,atempo=0.833333,aresample=44100:resampler=soxr:precision=28,dynaudnorm=p=0.9:m=5,alimiter=limit=0.95:attack=5:release=80:level=false"
     // Koreksi pitch memakai filter rubberband yang BENAR-BENAR ada di
     // FFmpeg. Sebelumnya fungsi ini mengembalikan "autotalent" — nama itu
     // BUKAN filter FFmpeg (tidak ada di libavfilter), sehingga saat ekspor
@@ -67,6 +74,6 @@ object AudioScienceHelper {
     // pitch=1.0 berarti nada TIDAK digeser; di 32-bit tanpa rubberband
     // koreksi ini setara lewati-saja (anull) — tidak ada nada yang diubah.
     fun getPitchCorrection(): String =
-        if (FfmpegCaps.RUBBERBAND) "rubberband=pitch=1.0:formant=preserved:transients=smooth"
+        if (FfmpegCaps.RUBBERBAND) "rubberband=pitch=1.0:formant=preserved:pitchq=quality:transients=mixed:detection=compound:phase=laminar:window=long:smoothing=on:channels=together"
         else "anull"
 }

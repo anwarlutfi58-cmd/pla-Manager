@@ -19,19 +19,19 @@ class AudioPreviewManager(
     private var isPreparing = false
     private var previewFile: File? = null
     
-    fun playPause(hasFilter: () -> Boolean, getFilters: () -> List<String>, needMultiband: () -> Boolean, mbIntensity: () -> Int = { 50 }, xoConfig: () -> CrossoverConfig? = { null }) {
+    fun playPause(hasFilter: () -> Boolean, getFilters: () -> List<String>, needMultiband: () -> Boolean, mbIntensity: () -> Int = { 50 }, xoConfig: () -> CrossoverConfig? = { null }, reverbSpec: () -> AudioFilterBuilder.ReverbSpec? = { null }, sampleRate: () -> Int = { 44100 }, vinyl: () -> Boolean = { false }) {
         if (isPlaying) {
             player?.pause(); isPlaying = false
             onStateChange(false, "Putar", android.R.drawable.ic_media_play)
             return
         }
         if (isPreparing) return
-        
+
         if (!hasFilter()) {
             previewFile?.delete(); previewFile = null
             playRaw(inputFile)
         } else if (previewFile == null || !previewFile!!.exists()) {
-            buildPreview(getFilters(), needMultiband(), mbIntensity(), xoConfig())
+            buildPreview(getFilters(), needMultiband(), mbIntensity(), xoConfig(), reverbSpec(), sampleRate(), vinyl())
         } else {
             playRaw(previewFile!!)
         }
@@ -51,24 +51,53 @@ class AudioPreviewManager(
             isPlaying = true; onStateChange(true, "Jeda", android.R.drawable.ic_media_pause)
         } catch (e: Exception) {
             isPlaying = false; onStateChange(false, "Putar", android.R.drawable.ic_media_play)
-            Toast.makeText(context, "Gagal memutar: ${e.message}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, com.pla.manajer.util.ExportErrorHelper.fromThrowable(e, "Pemutaran pratinjau").userMessage, Toast.LENGTH_LONG).show()
         }
     }
     
-    private fun buildPreview(filters: List<String>, hasMb: Boolean, mbIntensity: Int = 50, xoConfig: CrossoverConfig? = null) {
+    private fun buildPreview(filters: List<String>, hasMb: Boolean, mbIntensity: Int = 50, xoConfig: CrossoverConfig? = null, reverb: AudioFilterBuilder.ReverbSpec? = null, sampleRate: Int = 44100, vinylCrackle: Boolean = false) {
         isPreparing = true; onStateChange(false, "Menyiapkan...", 0)
         notif.showEdit("Menyiapkan Preview", inputFile.name)
         val outFile = File(context.cacheDir, "preview_${System.currentTimeMillis()}.m4a")
         val cmd = StringBuilder("-y -i \"${inputFile.absolutePath}\" ")
-        if (xoConfig != null) cmd.append("-filter_complex \"${AudioFilterBuilder.buildCrossoverFilterGraph(filters, xoConfig)}\" -map \"[xo_out]\" ")
-        else if (hasMb) cmd.append("-filter_complex \"${AudioFilterBuilder.buildMultibandFilterGraph(filters, mbIntensity)}\" -map \"[mb_out]\" ")
-        else if (filters.isNotEmpty()) cmd.append("-filter_complex \"[0:a]${filters.joinToString(",")}[out]\" -map \"[out]\" ")
+        // Perakitan grafik IDENTIK dengan ekspor (AudioProcessHelper):
+        // rantai dasar lalu tahap Gema konvolusi bila aktif, agar yang
+        // didengar saat pratinjau = hasil simpan.
+        val baseGraph: String?
+        val inLabel: String
+        when {
+            xoConfig != null -> { baseGraph = AudioFilterBuilder.buildCrossoverFilterGraph(filters, xoConfig); inLabel = "xo_out" }
+            hasMb -> { baseGraph = AudioFilterBuilder.buildMultibandFilterGraph(filters, mbIntensity); inLabel = "mb_out" }
+            filters.isNotEmpty() -> { baseGraph = "[0:a]${filters.joinToString(",")}[chain_out]"; inLabel = "chain_out" }
+            else -> { baseGraph = null; inLabel = "0:a" }
+        }
+        var graph = baseGraph
+        var outLabel = inLabel
+        if (vinylCrackle) {
+            val stage = AudioFilterBuilder.buildVinylStage(outLabel, sampleRate)
+            graph = if (graph != null) "$graph;$stage" else stage
+            outLabel = "vc_out"
+        }
+        if (reverb != null) {
+            val stage = AudioFilterBuilder.buildReverbStage(outLabel, reverb, sampleRate)
+            graph = if (graph != null) "$graph;$stage" else stage
+            outLabel = "rv_out"
+        }
+        if (graph != null) {
+            cmd.append("-filter_complex \"$graph\" -map \"[$outLabel]\" ")
+        }
         cmd.append("-b:a 192k \"${outFile.absolutePath}\"")
         
         FFmpegKit.executeAsync(cmd.toString(), { session ->
             isPreparing = false; notif.hideEdit()
             if (ReturnCode.isSuccess(session.returnCode)) { previewFile = outFile; playRaw(outFile) }
-            else { onStateChange(false, "Putar", android.R.drawable.ic_media_play); Toast.makeText(context, "Gagal preview", Toast.LENGTH_SHORT).show() }
+            else {
+                onStateChange(false, "Putar", android.R.drawable.ic_media_play)
+                val logs = try { session.allLogsAsString } catch (t: Throwable) { null }
+                val trace = try { session.failStackTrace } catch (t: Throwable) { null }
+                val failure = com.pla.manajer.util.ExportErrorHelper.fromFfmpeg(logs, trace, "Pratinjau audio")
+                Toast.makeText(context, failure.userMessage, Toast.LENGTH_LONG).show()
+            }
         }, {}, {})
     }
     

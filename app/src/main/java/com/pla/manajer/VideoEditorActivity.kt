@@ -430,7 +430,9 @@ class VideoEditorActivity : AppCompatActivity() {
                             extraVideoFilter = ""
                             useReverse = false; useMute = false; useGif = false
                         } else {
-                            Toast.makeText(this, "❌ Gagal memproses video.", Toast.LENGTH_LONG).show()
+                            val logs = try { session.allLogsAsString } catch (t: Throwable) { null }
+                            val trace = try { session.failStackTrace } catch (t: Throwable) { null }
+                            com.pla.manajer.util.ExportErrorHelper.show(this, "Ekspor Video Gagal", com.pla.manajer.util.ExportErrorHelper.fromFfmpeg(logs, trace, "Ekspor video"))
                         }
                     }
                 }, { }, { })
@@ -440,7 +442,7 @@ class VideoEditorActivity : AppCompatActivity() {
                     b.btnExport.isEnabled = true
                     b.btnExport.text = "📤 Ekspor Video"
                     notif.hideEdit()
-                    Toast.makeText(this, "Error: ${t.message ?: "kesalahan tak terduga"}", Toast.LENGTH_SHORT).show()
+                    com.pla.manajer.util.ExportErrorHelper.show(this, "Ekspor Video Gagal", com.pla.manajer.util.ExportErrorHelper.fromThrowable(t, "Ekspor video"))
                 }
             }
         }.start()
@@ -538,7 +540,9 @@ class VideoEditorActivity : AppCompatActivity() {
                             Toast.makeText(this, "✅ Berhasil! Tekan 'Putar Hasil Video'", Toast.LENGTH_LONG).show()
                             useMute = false; useGif = false; useReverse = false
                         } else {
-                            Toast.makeText(this, "❌ Gagal membuat video.", Toast.LENGTH_LONG).show()
+                            val logs = try { session.allLogsAsString } catch (t: Throwable) { null }
+                            val trace = try { session.failStackTrace } catch (t: Throwable) { null }
+                            com.pla.manajer.util.ExportErrorHelper.show(this, "Buat Video Gagal", com.pla.manajer.util.ExportErrorHelper.fromFfmpeg(logs, trace, "Pembuatan video"))
                         }
                     }
                 }, { }, { })
@@ -547,7 +551,7 @@ class VideoEditorActivity : AppCompatActivity() {
                     b.btnExport.isEnabled = true
                     b.btnExport.text = "📤 Ekspor Video"
                     notif.hideEdit()
-                    Toast.makeText(this, "Error: ${t.message ?: "kesalahan tak terduga"}", Toast.LENGTH_SHORT).show()
+                    com.pla.manajer.util.ExportErrorHelper.show(this, "Ekspor Video Gagal", com.pla.manajer.util.ExportErrorHelper.fromThrowable(t, "Ekspor video"))
                 }
             }
         }.start()
@@ -596,12 +600,16 @@ class VideoEditorActivity : AppCompatActivity() {
                     notif.hideEdit()
                     val ok = try { com.arthenica.ffmpegkit.ReturnCode.isSuccess(session.returnCode) } catch (t: Throwable) { false }
                     if (ok) Toast.makeText(this, doneMsg, Toast.LENGTH_LONG).show()
-                    else Toast.makeText(this, "Gagal memproses video.", Toast.LENGTH_LONG).show()
+                    else {
+                        val logs = try { session.allLogsAsString } catch (t: Throwable) { null }
+                        val trace = try { session.failStackTrace } catch (t: Throwable) { null }
+                        com.pla.manajer.util.ExportErrorHelper.show(this, "Proses Video Gagal", com.pla.manajer.util.ExportErrorHelper.fromFfmpeg(logs, trace, "Proses video"))
+                    }
                 }
             })
         } catch (t: Throwable) {
             notif.hideEdit()
-            Toast.makeText(this, "Gagal memulai proses video: ${t.message ?: "FFmpeg tidak tersedia"}", Toast.LENGTH_LONG).show()
+            com.pla.manajer.util.ExportErrorHelper.show(this, "Proses Video Gagal", com.pla.manajer.util.ExportErrorHelper.fromThrowable(t, "Proses video"))
         }
     }
 

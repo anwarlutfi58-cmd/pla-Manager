@@ -31,7 +31,7 @@ object AudioEngineHelper {
                 val pitchFactor = Math.pow(2.0, pitchSemis.toDouble() / 12.0)
                 if (pitchSemis != 0f) {
                     f.add("asetrate=${(sourceSampleRate * pitchFactor).toInt()}")
-                    f.add("aresample=$sourceSampleRate")
+                    f.add("aresample=$sourceSampleRate:resampler=soxr:precision=28")
                 }
                 val atempoTarget = (speed / pitchFactor).toFloat()
                 if (atempoTarget != 1.0f) {
@@ -103,7 +103,7 @@ object AudioEngineHelper {
             if (chorus) f.add("chorus=0.6:0.9:50|60:0.4|0.32:0.25|0.4:2|1.3")
             if (autoTuneProgress > 0) {
                 val strength = autoTuneProgress / 100.0 * 0.5
-                f.add("rubberband=pitch=1.0:formant=preserved:transients=smooth")
+                f.add("rubberband=pitch=1.0:formant=preserved:pitchq=quality:transients=mixed:detection=compound:phase=laminar:window=long:smoothing=on:channels=together")
             }
         }
 

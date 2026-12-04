@@ -11,9 +11,9 @@
         android:orientation="vertical"
         android:padding="16dp">
 
-        <!-- BILAH ATAS BERANDA: judul + tombol cari (posisi, ukuran 48dp, ikon,
-             dan label "Cari" sama persis dengan halaman Gambar/Audio/Video
-             dan halaman berkas memori telepon/kartu SD) -->
+        <!-- BILAH ATAS BERANDA: judul saja. Tombol cari Beranda DIHAPUS
+             atas permintaan Lutfi (2026-12-04) — tombol cari di halaman
+             lain (Gambar/Audio/Video/berkas) tetap ada seperti biasa. -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -28,14 +28,6 @@
                 android:textSize="20sp"
                 android:textStyle="bold"
                 android:textColor="#333333" />
-            <ImageButton
-                android:id="@+id/btnSearchMain"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:padding="12dp"
-                android:src="@android:drawable/ic_menu_search"
-                android:contentDescription="Cari" />
         </LinearLayout>
 
         <!-- BAGIAN 1: STATISTIK PENYIMPANAN -->

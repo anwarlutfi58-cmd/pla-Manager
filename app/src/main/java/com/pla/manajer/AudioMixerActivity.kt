@@ -39,7 +39,7 @@ class AudioMixerActivity : AppCompatActivity() {
                 tracks.add(MixerTrack(tempFile))
                 adapter.notifyDataSetChanged()
             } catch (e: Exception) {
-                Toast.makeText(this, "Gagal memuat audio: ${e.message}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, com.pla.manajer.util.ExportErrorHelper.fromThrowable(e, "Memuat audio").userMessage, Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -143,15 +143,19 @@ class AudioMixerActivity : AppCompatActivity() {
                         b.tvMixerProgress.text = "Berhasil disimpan di:\n${outputFile.name}"
                         Toast.makeText(this, "Mixer Berhasil!", Toast.LENGTH_LONG).show()
                     } else {
-                        b.tvMixerProgress.text = "Gagal memproses audio."
-                        Toast.makeText(this, "Gagal memproses audio.", Toast.LENGTH_LONG).show()
+                        val logs = try { session.allLogsAsString } catch (t: Throwable) { null }
+                        val trace = try { session.failStackTrace } catch (t: Throwable) { null }
+                        val failure = com.pla.manajer.util.ExportErrorHelper.fromFfmpeg(logs, trace, "Mixer audio")
+                        b.tvMixerProgress.text = failure.userMessage
+                        com.pla.manajer.util.ExportErrorHelper.show(this, "Mixer Audio Gagal", failure)
                     }
                 }
             }, { }, { })
         } catch (t: Throwable) {
             b.btnProcessMixer.isEnabled = true
-            b.tvMixerProgress.text = "Gagal memproses audio."
-            Toast.makeText(this, "Gagal memulai mixer: ${t.message ?: "FFmpeg tidak tersedia"}", Toast.LENGTH_LONG).show()
+            val failure = com.pla.manajer.util.ExportErrorHelper.fromThrowable(t, "Mixer audio")
+            b.tvMixerProgress.text = failure.userMessage
+            com.pla.manajer.util.ExportErrorHelper.show(this, "Mixer Audio Gagal", failure)
         }
     }
 }

@@ -266,7 +266,7 @@ class ImageEditorActivity : AppCompatActivity() {
             } catch (t: Throwable) {
                 runOnUiThread {
                     notif.hideEdit()
-                    Toast.makeText(this, "Gagal menerapkan efek: ${t.message ?: "gambar terlalu besar atau tidak didukung"}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, com.pla.manajer.util.ExportErrorHelper.fromThrowable(t, "Menerapkan efek gambar").userMessage, Toast.LENGTH_LONG).show()
                 }
             }
         }.start()
@@ -320,7 +320,7 @@ class ImageEditorActivity : AppCompatActivity() {
             } catch (t: Throwable) {
                 runOnUiThread {
                     notif.hideEdit()
-                    Toast.makeText(this, "Gagal menyimpan: ${t.message ?: "kesalahan tak terduga"}", Toast.LENGTH_LONG).show()
+                    com.pla.manajer.util.ExportErrorHelper.show(this, "Simpan Gambar Gagal", com.pla.manajer.util.ExportErrorHelper.fromThrowable(t, "Menyimpan gambar"))
                 }
             }
         }.start()
@@ -372,7 +372,7 @@ class ImageEditorActivity : AppCompatActivity() {
             canvas = Canvas(mutableBitmap)
             b.ivImage.setImageBitmap(mutableBitmap)
             Toast.makeText(this, "Kolase ${bitmaps.size} foto dibuat. Tinggal Simpan Gambar.", Toast.LENGTH_LONG).show()
-        } catch (t: Throwable) { Toast.makeText(this, "Gagal membuat kolase: ${t.message ?: "gambar terlalu besar"}", Toast.LENGTH_LONG).show() }
+        } catch (t: Throwable) { Toast.makeText(this, com.pla.manajer.util.ExportErrorHelper.fromThrowable(t, "Membuat kolase").userMessage, Toast.LENGTH_LONG).show() }
     }
 
     private fun processMassal(uris: List<android.net.Uri>) {
@@ -418,7 +418,7 @@ class ImageEditorActivity : AppCompatActivity() {
             canvas.drawBitmap(src, 0f, 0f, paint)
             b.ivImage.setImageBitmap(mutableBitmap)
             Toast.makeText(this, "Dokumen diperjelas (abu-abu kontras tinggi). Tinggal Simpan Gambar.", Toast.LENGTH_LONG).show()
-        } catch (t: Throwable) { Toast.makeText(this, "Gagal memperjelas: ${t.message ?: "gambar terlalu besar"}", Toast.LENGTH_LONG).show() }
+        } catch (t: Throwable) { Toast.makeText(this, com.pla.manajer.util.ExportErrorHelper.fromThrowable(t, "Memperjelas gambar").userMessage, Toast.LENGTH_LONG).show() }
     }
 
     override fun onDestroy() {

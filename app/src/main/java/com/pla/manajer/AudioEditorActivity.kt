@@ -43,6 +43,7 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
     }
 
     private var sourceSampleRate = 44100
+    private var sourceDurationSec = 0.0
     private var startTime = "00:00:00"
     private var endTime = "00:00:00"
     private var customEffectFilter = ""
@@ -112,11 +113,19 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
                 getFilters = { getFilters() },
                 needMultiband = { needMultiband() },
                 mbIntensity = { b.seekMbIntensity.progress },
-                xoConfig = { crossoverConfig() }
+                xoConfig = { crossoverConfig() },
+                reverbSpec = { reverbSpec() },
+                sampleRate = { sourceSampleRate },
+                vinyl = { vinylOn() }
             )
         }
         b.btnProcess.setOnClickListener { processAudio() }
-        b.btnAudioExtras.setOnClickListener { showAudioExtras() }
+        // Deretan alat tersendiri di atas: tiap alat tombolnya sendiri,
+        // berlabel namanya sendiri (bukan lagi satu tombol bundel).
+        b.btnToolMerge.setOnClickListener { mergePicker.launch(arrayOf("audio/*")) }
+        b.btnToolMarkers.setOnClickListener { showMarkersDialog() }
+        b.btnToolRingtone.setOnClickListener { makeRingtone() }
+        b.btnToolCrossover.setOnClickListener { showCrossoverDialog() }
         b.btnMeasureLoudness.setOnClickListener { measureLoudness() }
     }
 
@@ -162,14 +171,34 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
         previewMgr.invalidatePreview()
     }
 
-    private fun getFilters() = AudioFilterBuilder.buildFilters(b, sourceSampleRate, customEffectFilter + if(spatialFilter.isNotEmpty()) ",$spatialFilter" else "", Prefs(this).masteringRoom)
+    private fun getFilters() = AudioFilterBuilder.buildFilters(b, sourceSampleRate, customEffectFilter + if(spatialFilter.isNotEmpty()) ",$spatialFilter" else "", Prefs(this).masteringRoom, sourceDurationSec)
+
+    /**
+     * Spec Gema konvolusi yang aktif, atau null. Prioritas: penggeser
+     * Gema tab Echo & Reverb (saklarnya sendiri menyala); bila tidak,
+     * preset ruangan mastering bila mastering menyala. Dipakai sama
+     * oleh pratinjau dan ekspor.
+     */
+    private fun reverbSpec(): AudioFilterBuilder.ReverbSpec? {
+        if (b.cbTabEchoReverb.isChecked && b.cbReverbAktif.isChecked && b.seekReverbRoom.progress > 0) {
+            return AudioFilterBuilder.reverbSpecFromSliders(b.seekReverbRoom.progress, b.seekReverbDamping.progress)
+        }
+        val room = Prefs(this).masteringRoom
+        if (b.cbTabEq.isChecked && b.seekMaster.progress > 0 && room in 1..4) {
+            return AudioFilterBuilder.reverbSpecForMasteringRoom(room)
+        }
+        return null
+    }
     private fun needMultiband() = b.cbTabDinamika.isChecked && b.cbMultiband.isChecked
     /** Konfigurasi Crossover 4-Way bila alatnya dinyalakan; null = nonaktif (rantai seperti biasa). */
     private fun crossoverConfig(): CrossoverConfig? {
         val prefs = Prefs(this)
         return if (prefs.xoEnabled) CrossoverConfig.load(prefs) else null
     }
-    private fun hasAnyFilter() = getFilters().isNotEmpty() || needMultiband() || customEffectFilter.isNotEmpty() || spatialFilter.isNotEmpty() || crossoverConfig() != null
+    /** Vinyl Crackle aktif (tahap grafik derau, bukan rantai serial). */
+    private fun vinylOn() = b.cbTabEfekSpesial.isChecked && b.cbVinylCrackle.isChecked
+
+    private fun hasAnyFilter() = getFilters().isNotEmpty() || needMultiband() || customEffectFilter.isNotEmpty() || spatialFilter.isNotEmpty() || crossoverConfig() != null || reverbSpec() != null || vinylOn()
 
     private fun detectSampleRate() {
         lifecycleScope.launch(Dispatchers.IO) {
@@ -177,6 +206,10 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
                 val session = com.arthenica.ffmpegkit.FFprobeKit.getMediaInformation(inputFile.absolutePath)
                 val sr = session?.mediaInformation?.streams?.firstOrNull { it.type == "audio" }?.sampleRate
                 if (!sr.isNullOrBlank()) sourceSampleRate = sr.toIntOrNull() ?: 44100
+                // Durasi dipakai menghitung titik mulai fade keluar
+                // (sebelumnya fade keluar tidak pernah bekerja).
+                val dur = session?.mediaInformation?.duration
+                if (!dur.isNullOrBlank()) sourceDurationSec = dur.toDoubleOrNull() ?: 0.0
             } catch (_: Exception) { sourceSampleRate = 44100 }
         }
     }
@@ -191,7 +224,7 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
                 val lra = Regex("LRA:\\s*(-?[\\d.]+)\\s*LU").findAll(logs).lastOrNull()?.groupValues?.get(1) ?: "?"
                 val peak = Regex("Peak:\\s*(-?[\\d.]+)\\s*dBFS").findAll(logs).lastOrNull()?.groupValues?.get(1) ?: "?"
                 withContext(Dispatchers.Main) { b.tvLoudnessResult.text = "Loudness: $i LUFS\nLRA: $lra LU\nTrue Peak: $peak dBFS" }
-            } catch (e: Exception) { withContext(Dispatchers.Main) { b.tvLoudnessResult.text = "Gagal mengukur: ${e.message}" } }
+            } catch (e: Exception) { withContext(Dispatchers.Main) { b.tvLoudnessResult.text = ExportErrorHelper.fromThrowable(e, "Pengukuran loudness").userMessage } }
         }
     }
 
@@ -199,23 +232,6 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
     private val mergePicker = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.size >= 2) showMergeModeDialog(uris)
         else if (uris.isNotEmpty()) Toast.makeText(this, "Pilih minimal 2 berkas audio untuk digabung.", Toast.LENGTH_LONG).show()
-    }
-
-    private fun showAudioExtras() {
-        val options = arrayOf(
-            "Gabung Berkas Audio (jeda hening / pudar silang)",
-            "Penanda Titik Waktu",
-            "Jadikan Nada Dering (dengan semua efek aktif)",
-            "Crossover 4-Way"
-        )
-        AlertDialog.Builder(this).setTitle("Alat Tambahan Audio").setItems(options) { _, which ->
-            when (which) {
-                0 -> mergePicker.launch(arrayOf("audio/*"))
-                1 -> showMarkersDialog()
-                2 -> makeRingtone()
-                3 -> showCrossoverDialog()
-            }
-        }.show()
     }
 
     /**
@@ -381,10 +397,14 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
                     if (ok) {
                         notif.showFile("Penggabungan selesai", outFile.name, 0)
                         Toast.makeText(this@AudioEditorActivity, "Berhasil digabung: PlaProjects/Gabung_Audio/${outFile.name}", Toast.LENGTH_LONG).show()
-                    } else Toast.makeText(this@AudioEditorActivity, "Gagal menggabungkan audio.", Toast.LENGTH_LONG).show()
+                    } else {
+                        val logs = try { session.allLogsAsString } catch (t: Throwable) { null }
+                        val trace = try { session.failStackTrace } catch (t: Throwable) { null }
+                        ExportErrorHelper.show(this@AudioEditorActivity, "Gabung Audio Gagal", ExportErrorHelper.fromFfmpeg(logs, trace, "Gabung audio"))
+                    }
                 }
             } catch (e: Exception) {
-                withContext(Dispatchers.Main) { notif.hideEdit(); Toast.makeText(this@AudioEditorActivity, "Gagal: ${e.message}", Toast.LENGTH_LONG).show() }
+                withContext(Dispatchers.Main) { notif.hideEdit(); ExportErrorHelper.show(this@AudioEditorActivity, "Gabung Audio Gagal", ExportErrorHelper.fromThrowable(e, "Gabung audio")) }
             }
         }
     }
@@ -430,7 +450,13 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
     private fun makeRingtone() {
         previewMgr.release()
         val dir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_RINGTONES).apply { mkdirs() }
-        val outFile = File(dir, "PLA_Nada_${System.currentTimeMillis()}.mp3")
+        // Nada dering adalah hasil olahan mastering yang sama dengan
+        // ekspor utama (semua efek aktif): namanya mengikuti pola yang
+        // sama — judul asli + " (Mastering)" + ekstensi formatnya (mp3).
+        val ringName = AudioSystemHelper.masteringFileName(inputFile.nameWithoutExtension, "mp3")
+        val outFile = if (File(dir, ringName).exists())
+            File(dir, ringName.replace(" (Mastering).", " (Mastering) ${System.currentTimeMillis()}."))
+        else File(dir, ringName)
         Toast.makeText(this, "Membuat nada dering...", Toast.LENGTH_LONG).show()
         AudioProcessHelper.renderAudio(
             context = this, inputFile = inputFile, outputFile = outFile,
@@ -438,6 +464,7 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
             isTrim = b.cbTabTrim.isChecked, startTime = startTime, endTime = endTime,
             format = "mp3", bitDepth = "16-bit", qualityPercent = b.seekQuality.progress.coerceIn(10, 100),
             bitrate = "192k", sampleRate = "44100", removeMeta = false,
+            reverb = reverbSpec(), sourceSampleRate = sourceSampleRate, vinylCrackle = vinylOn(),
             onSuccess = { file ->
                 runOnUiThread {
                     android.media.MediaScannerConnection.scanFile(this, arrayOf(file.absolutePath), arrayOf("audio/mpeg")) { _, uri ->
@@ -455,7 +482,7 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
                     }
                 }
             },
-            onError = { err -> runOnUiThread { Toast.makeText(this, "Gagal membuat nada dering: $err", Toast.LENGTH_LONG).show() } }
+            onError = { failure -> runOnUiThread { ExportErrorHelper.show(this, "Nada Dering Gagal", failure) } }
         )
     }
 
@@ -466,7 +493,10 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
         val idx = b.spinnerFormat.selectedItemPosition
         val fmt = com.pla.manajer.data.audio.AudioFormatConfig.FORMAT_IDS[idx.coerceIn(0, com.pla.manajer.data.audio.AudioFormatConfig.FORMAT_IDS.size - 1)]
         val ext = when (fmt) { "wav24" -> "wav"; "mp3vbr" -> "mp3"; "flac12" -> "flac"; else -> fmt }
-        val outFile = AudioSystemHelper.getOutputFile(ext)
+        // Nama hasil: judul asli + " (Mastering)" + ekstensi yang SAMA
+        // dengan format pilihan pengguna (sebelumnya nama generik
+        // EDIT_<angka> yang tidak mengikuti judul maupun pilihan).
+        val outFile = AudioSystemHelper.getMasteringOutputFile(inputFile.nameWithoutExtension, ext)
 
         b.btnProcess.isEnabled = false; b.tvProgress.text = "Sedang memproses... Mohon tunggu."
 
@@ -478,16 +508,19 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
             format = fmt, bitDepth = b.spinnerBitDepth.selectedItem.toString(), qualityPercent = b.seekQuality.progress.coerceIn(10, 100),
             bitrate = b.spinnerBitrate.selectedItem.toString(), sampleRate = b.spinnerSampleRate.selectedItem.toString(),
             removeMeta = b.cbRemoveMetadata.isChecked,
+            reverb = reverbSpec(), sourceSampleRate = sourceSampleRate, vinylCrackle = vinylOn(),
             onSuccess = { file -> runOnUiThread { b.btnProcess.isEnabled = true; notif.hideEdit(); AudioSystemHelper.registerToMediaStore(this, file, ext); b.tvProgress.text = "Berhasil disimpan di:\nPlaProjects/Edit_Audio/${file.name}"; Toast.makeText(this, "Audio berhasil diproses!", Toast.LENGTH_LONG).show() } },
-            onError = { err -> runOnUiThread { b.btnProcess.isEnabled = true; notif.hideEdit(); b.tvProgress.text = "Gagal memproses audio."; Toast.makeText(this, "Gagal: $err", Toast.LENGTH_LONG).show() } }
+            onError = { failure -> runOnUiThread { b.btnProcess.isEnabled = true; notif.hideEdit(); b.tvProgress.text = failure.userMessage; ExportErrorHelper.show(this, "Ekspor Audio Gagal", failure) } }
             )
         } catch (t: Throwable) {
             // Ekspor tidak boleh menutup aplikasi: kegagalan apa pun —
-            // termasuk Error dari pustaka native — menjadi pesan error.
+            // termasuk Error dari pustaka native — menjadi pesan error
+            // Bahasa Indonesia (bukan e.message mentah berbahasa Inggris).
             b.btnProcess.isEnabled = true
             notif.hideEdit()
-            b.tvProgress.text = "Gagal memproses audio."
-            Toast.makeText(this, "Gagal memulai ekspor: ${t.message ?: "kesalahan tak terduga"}", Toast.LENGTH_LONG).show()
+            val failure = ExportErrorHelper.fromThrowable(t, "Ekspor audio")
+            b.tvProgress.text = failure.userMessage
+            ExportErrorHelper.show(this, "Ekspor Audio Gagal", failure)
         }
     }
 

@@ -71,17 +71,61 @@ object AudioUiSetupHelper {
         allCbs.forEach { it.isChecked = false }
     }
 
+    /**
+     * Segarkan SEMUA label nilai agar selalu sama dengan posisi
+     * penggeser & rumus pembangun filter. SEBELUMNYA label-label ini
+     * teks statis bawaan layout yang TIDAK pernah diperbarui kode —
+     * pengguna mendengar angka yang tidak berubah walau penggeser
+     * digeser (dan beberapa tidak cocok dengan rumusnya, mis. label
+     * threshold/ratio kompresor). Kini diperbarui setiap geseran.
+     * Rumus di sini WAJIB sama dengan AudioFilterBuilder.
+     */
+    fun refreshValueLabels(b: ActivityAudioEditorBinding) {
+        fun fmt1(v: Double): String =
+            if (v == v.toLong().toDouble()) v.toLong().toString()
+            else String.format(java.util.Locale.US, "%.1f", v)
+        b.tvQualityLabel.text = "Mutu Keluaran: ${b.seekQuality.progress}%"
+        b.tvTempoLabel.text = "Kecepatan: " + String.format(java.util.Locale.US, "%.2fx", (b.seekTempo.progress + 50) / 100f)
+        val semis = (b.seekPitch.progress - 50) / 10f
+        b.tvPitchLabel.text = if (semis == 0f) "Nada: 0 (Tetap)" else "Nada: ${fmt1(semis.toDouble())} semitone"
+        b.tvVolumeLabel.text = "Volume: ${b.seekVolume.progress}%"
+        b.tvMasterLabel.text = "Mastering: ${b.seekMaster.progress}%"
+        b.tvLimiterLabel.text = "Limiter: ${b.seekLimiter.progress}%"
+        b.tvPanningLabel.text = "Panning (Kiri/Kanan): ${b.seekPanning.progress - 100}"
+        b.tvStereoLabel.text = "Stereo Width (Pelebaran): ${b.seekStereo.progress}%"
+        b.tvCompThresholdLabel.text = "Threshold: ${fmt1(b.seekCompThreshold.progress * 0.6 - 60)} dB"
+        b.tvCompRatioLabel.text = "Ratio: ${fmt1(1 + b.seekCompRatio.progress * 0.09)}:1"
+        b.tvCompAttackLabel.text = "Attack: ${(b.seekCompAttack.progress * 2).coerceIn(1, 200)} ms"
+        b.tvCompReleaseLabel.text = "Release: ${(b.seekCompRelease.progress * 10).coerceIn(50, 1000)} ms"
+        b.tvMbIntensityLabel.text = "Intensitas: ${b.seekMbIntensity.progress}%"
+        b.tvEnhancerIntensityLabel.text = "Intensitas Enhancer: ${b.seekEnhancerIntensity.progress}%"
+        b.tvWidenerMidLabel.text = "Mid Level: ${b.seekWidenerMid.progress * 2}%"
+        b.tvWidenerSideLabel.text = "Side Level: ${b.seekWidenerSide.progress * 2}%"
+        b.tvAutoTuneLabel.text = "Auto-Tune Ringan: ${b.seekAutoTune.progress}%"
+        b.tvEchoDelayLabel.text = "Delay (Jeda): ${b.seekEchoDelay.progress} ms"
+        b.tvEchoFeedbackLabel.text = "Feedback (Ulangan): ${b.seekEchoFeedback.progress}%"
+        b.tvReverbRoomLabel.text = "Ukuran Ruangan: ${b.seekReverbRoom.progress}%"
+        b.tvReverbDampingLabel.text = "Kelembutan Gema: ${b.seekReverbDamping.progress}%"
+        b.tvFadeInLabel.text = "Fade In: ${b.seekFadeIn.progress} Detik"
+        b.tvFadeOutLabel.text = "Fade Out: ${b.seekFadeOut.progress} Detik"
+    }
+
     fun bindSlidersToDirtyPreview(b: ActivityAudioEditorBinding, onDirty: () -> Unit) {
         val listener = object : android.widget.SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(sb: android.widget.SeekBar?, progress: Int, fromUser: Boolean) { onDirty() }
+            override fun onProgressChanged(sb: android.widget.SeekBar?, progress: Int, fromUser: Boolean) { refreshValueLabels(b); onDirty() }
             override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
             override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {}
         }
-        val seekBars = listOf(b.seekTempo, b.seekPitch, b.seekVolume, b.seekMaster, b.seekLimiter, 
+        // seekComp* DITAMBAHKAN: sebelumnya keempat penggeser kompresor
+        // tidak terdaftar di sini sehingga menggesernya bahkan tidak
+        // menandai pratinjau kotor.
+        val seekBars = listOf(b.seekTempo, b.seekPitch, b.seekVolume, b.seekMaster, b.seekLimiter,
                b.seekPanning, b.seekStereo, b.seekMbIntensity, b.seekEnhancerIntensity,
                b.seekWidenerMid, b.seekWidenerSide, b.seekEchoDelay, b.seekEchoFeedback,
-               b.seekReverbRoom, b.seekReverbDamping, b.seekFadeIn, b.seekFadeOut, b.seekAutoTune, b.seekQuality)
+               b.seekReverbRoom, b.seekReverbDamping, b.seekFadeIn, b.seekFadeOut, b.seekAutoTune, b.seekQuality,
+               b.seekCompThreshold, b.seekCompRatio, b.seekCompAttack, b.seekCompRelease)
         seekBars.forEach { it.setOnSeekBarChangeListener(listener) }
+        refreshValueLabels(b)
         
         val eqBars = listOf(b.eq31, b.eq44, b.eq60, b.eq80, b.eq150, b.eq250, b.eq360, b.eq460, 
                             b.eq700, b.eq900, b.eq1500, b.eq2500, b.eq4000, b.eq6000, b.eq8000, b.eq12000)

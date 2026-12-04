@@ -11,8 +11,15 @@ object AudioProHelper {
 
     // Auto-Tune Ringan (Rubberband). pitch=1.0 = nada tidak digeser;
     // di varian 32-bit (FFmpeg 4.4 tanpa rubberband) setara anull.
+    // Parameter strength SEBELUMNYA diabaikan total; kini ia menjadi
+    // gerbang hidup/mati (<=0 = lewati). Rubberband tidak punya
+    // parameter "jumlah koreksi" — tidak ada filter pendeteksi nada di
+    // kedua build FFmpeg, jadi koreksi tangga-nada otomatis sejati
+    // memang tidak tersedia; jalur ini pemrosesan rubberband mutu
+    // tinggi yang menstabilkan nada apa adanya.
     fun getAutoTuneFilter(strength: Int): String {
-        return if (FfmpegCaps.RUBBERBAND) "rubberband=pitch=1.0:formant=preserved:transients=smooth"
+        if (strength <= 0) return "anull"
+        return if (FfmpegCaps.RUBBERBAND) "rubberband=pitch=1.0:formant=preserved:pitchq=quality:transients=mixed:detection=compound:phase=laminar:window=long:smoothing=on:channels=together"
         else "anull"
     }
 }

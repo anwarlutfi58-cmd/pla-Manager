@@ -59,6 +59,27 @@
         <com.google.android.material.tabs.TabItem android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="🌐 3D/Spatial" />
     </com.google.android.material.tabs.TabLayout>
 
+    <!-- DERETAN ALAT TERSENDIRI (di atas, sejajar deretan tab alat):
+         Gabung, Penanda, Nada Dering, dan Crossover kini berdiri sendiri
+         sebagai tombolnya masing-masing — tidak lagi dikumpulkan dalam
+         satu tombol bundel "Alat Tambahan" di sebelah tombol Ekspor. -->
+    <HorizontalScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:scrollbars="none"
+        android:paddingHorizontal="8dp"
+        android:paddingVertical="4dp">
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+            <Button android:id="@+id/btnToolMerge" android:layout_width="wrap_content" android:layout_height="48dp" android:layout_marginEnd="8dp" android:text="Gabung Berkas Audio" android:contentDescription="Gabung berkas audio" />
+            <Button android:id="@+id/btnToolMarkers" android:layout_width="wrap_content" android:layout_height="48dp" android:layout_marginEnd="8dp" android:text="Penanda Titik Waktu" android:contentDescription="Penanda titik waktu" />
+            <Button android:id="@+id/btnToolRingtone" android:layout_width="wrap_content" android:layout_height="48dp" android:layout_marginEnd="8dp" android:text="Jadikan Nada Dering" android:contentDescription="Jadikan nada dering dengan semua efek aktif" />
+            <Button android:id="@+id/btnToolCrossover" android:layout_width="wrap_content" android:layout_height="48dp" android:text="Crossover 4-Way" android:contentDescription="Crossover 4-Way" />
+        </LinearLayout>
+    </HorizontalScrollView>
+
     <!-- CONTAINER UNTUK LOAD TAB SECARA DINAMIS -->
     <FrameLayout
         android:id="@+id/containerTabContent"
@@ -333,7 +354,6 @@
             android:visibility="gone" />
     </FrameLayout>
 
-    <Button android:id="@+id/btnAudioExtras" android:layout_width="match_parent" android:layout_height="56dp" android:layout_marginHorizontal="16dp" android:text="Alat Tambahan: Gabung, Penanda Waktu, Nada Dering" android:contentDescription="Alat tambahan audio: gabung berkas, penanda titik waktu, pembuat nada dering"/>
     <!-- FOOTER -->
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="16dp">
         <com.google.android.material.button.MaterialButton

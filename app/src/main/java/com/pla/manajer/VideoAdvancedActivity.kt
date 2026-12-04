@@ -239,17 +239,23 @@ class VideoAdvancedActivity : AppCompatActivity() {
                         Toast.makeText(this, "Video berhasil dibuat", Toast.LENGTH_LONG).show()
                         finish()
                     } else {
-                        val err = session.failStackTrace ?: session.allLogsAsString ?: "unknown"
-                        b.tvProgress.text = "Gagal: ${err.take(200)}"
-                        Toast.makeText(this, "Gagal: ${err.take(300)}", Toast.LENGTH_LONG).show()
+                        // Kegagalan FFmpeg: pesan utama Bahasa Indonesia
+                        // dari pemetaan log; log/trace mentah Inggris
+                        // TIDAK ditampilkan — hanya di detail teknis.
+                        val logs = try { session.allLogsAsString } catch (t: Throwable) { null }
+                        val trace = try { session.failStackTrace } catch (t: Throwable) { null }
+                        val failure = com.pla.manajer.util.ExportErrorHelper.fromFfmpeg(logs, trace, "Render video")
+                        b.tvProgress.text = failure.userMessage
+                        com.pla.manajer.util.ExportErrorHelper.show(this, "Render Video Gagal", failure)
                     }
                 }
             }, { }, { })
         } catch (e: Exception) {
             b.btnProses.isEnabled = true
             notif.hideEdit()
-            b.tvProgress.text = "Error: ${e.message}"
-            Toast.makeText(this, "Error: ${e.message}", Toast.LENGTH_LONG).show()
+            val failure = com.pla.manajer.util.ExportErrorHelper.fromThrowable(e, "Render video")
+            b.tvProgress.text = failure.userMessage
+            com.pla.manajer.util.ExportErrorHelper.show(this, "Render Video Gagal", failure)
         }
     }
 

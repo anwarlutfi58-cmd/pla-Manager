@@ -119,6 +119,12 @@ dependencies {
     implementation("androidx.room:room-ktx:2.6.1")
     ksp("androidx.room:room-compiler:2.6.1")
     implementation("androidx.media:media:1.7.0")
+    // Chrome Custom Tabs: langkah MASUK akun layanan cloud (Google
+    // Drive & Microsoft OneDrive) tidak boleh di WebView tertanam —
+    // Google/Microsoft melarang masuk dari WebView (disallowed_useragent)
+    // sehingga pengguna mendarat di halaman pencarian/berita, bukan
+    // pemilih akun. Custom Tab memakai sesi peramban sungguhan.
+    implementation("androidx.browser:browser:1.8.0")
     // Mesin FFmpeg per varian (lihat blok productFlavors di atas).
     "g64Implementation"("dev.ffmpegkit-maintained:ffmpeg-kit-full-gpl:8.1.9")
     "g32Implementation"("com.arthenica:mobile-ffmpeg-full-gpl:4.4.LTS")

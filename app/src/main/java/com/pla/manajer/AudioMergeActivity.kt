@@ -73,9 +73,10 @@ class AudioMergeActivity : AppCompatActivity() {
                 }
             } catch (t: Throwable) {
                 runOnUiThread {
-                    Toast.makeText(this, "Gagal membaca file", Toast.LENGTH_SHORT).show()
+                    val failure = com.pla.manajer.util.ExportErrorHelper.fromThrowable(t, "Membaca berkas audio")
+                    Toast.makeText(this, failure.userMessage, Toast.LENGTH_LONG).show()
                     b.btnMergeAudio.isEnabled = true
-                    b.tvStatusMerge.text = "Gagal membaca berkas audio."
+                    b.tvStatusMerge.text = failure.userMessage
                 }
                 return@Thread
             }
@@ -96,16 +97,20 @@ class AudioMergeActivity : AppCompatActivity() {
                             tempFile1.delete()
                             tempFile2.delete()
                         } else {
-                            b.tvStatusMerge.text = "Gagal menggabungkan audio."
-                            Toast.makeText(this, "Gagal menggabungkan audio.", Toast.LENGTH_LONG).show()
+                            val logs = try { session.allLogsAsString } catch (t: Throwable) { null }
+                            val trace = try { session.failStackTrace } catch (t: Throwable) { null }
+                            val failure = com.pla.manajer.util.ExportErrorHelper.fromFfmpeg(logs, trace, "Penggabungan audio")
+                            b.tvStatusMerge.text = failure.userMessage
+                            com.pla.manajer.util.ExportErrorHelper.show(this, "Gabung Audio Gagal", failure)
                         }
                     }
                 }, { }, { })
             } catch (t: Throwable) {
                 runOnUiThread {
                     b.btnMergeAudio.isEnabled = true
-                    b.tvStatusMerge.text = "Gagal menggabungkan audio."
-                    Toast.makeText(this, "Gagal memulai penggabungan: ${t.message ?: "FFmpeg tidak tersedia"}", Toast.LENGTH_LONG).show()
+                    val failure = com.pla.manajer.util.ExportErrorHelper.fromThrowable(t, "Penggabungan audio")
+                    b.tvStatusMerge.text = failure.userMessage
+                    com.pla.manajer.util.ExportErrorHelper.show(this, "Gabung Audio Gagal", failure)
                 }
             }
         }.start()
