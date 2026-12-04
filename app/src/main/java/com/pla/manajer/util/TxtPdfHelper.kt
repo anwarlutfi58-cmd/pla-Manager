@@ -328,7 +328,9 @@ object TxtPdfHelper {
             if (password.isNotEmpty()) {
                 val policy = StandardProtectionPolicy(password, password, AccessPermission())
                 policy.encryptionKeyLength = 128
-                policy.preferAES = true
+                // Dipanggil sebagai metode Java: akses properti Kotlin
+                // "preferAES" ditolak kompiler (invisible di supertype).
+                policy.setPreferAES(true)
                 doc.protect(policy)
             }
             try {

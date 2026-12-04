@@ -408,15 +408,18 @@ class TxtPdfActivity : AppCompatActivity() {
     }
 
     // ===== Utilitas =====
-    private fun copyUriToCache(uri: Uri): Item? = try {
-        val name = queryName(uri) ?: "teks_${System.currentTimeMillis()}.txt"
-        val safe = name.replace(Regex("[\\\\/:*?\"<>|]"), "_")
-        val temp = File(cacheDir, "txtpdf_$safe")
-        contentResolver.openInputStream(uri)?.use { input ->
-            FileOutputStream(temp).use { output -> input.copyTo(output) }
-        } ?: return null
-        Item(temp, name)
-    } catch (_: Exception) { null }
+    private fun copyUriToCache(uri: Uri): Item? {
+        return try {
+            val name = queryName(uri) ?: "teks_${System.currentTimeMillis()}.txt"
+            val safe = name.replace(Regex("[\\\\/:*?\"<>|]"), "_")
+            val temp = File(cacheDir, "txtpdf_$safe")
+            val stream = contentResolver.openInputStream(uri) ?: return null
+            stream.use { input ->
+                FileOutputStream(temp).use { output -> input.copyTo(output) }
+            }
+            Item(temp, name)
+        } catch (_: Exception) { null }
+    }
 
     private fun queryName(uri: Uri): String? = try {
         contentResolver.query(uri, null, null, null, null)?.use { c ->
