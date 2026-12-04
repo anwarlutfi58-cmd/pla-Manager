@@ -35,6 +35,10 @@ class MediaManagerActivity : AppCompatActivity() {
     private var allMediaFiles: List<File> = emptyList()
     private var currentItems: List<File> = emptyList()
     private var searchQuery = ""
+    // Nilai saklar berkas tersembunyi saat halaman ini dibuat/dimuat terakhir;
+    // dibandingkan di onResume agar perubahan saklar di Pengaturan langsung
+    // memuat ulang daftar tanpa halaman harus dibuat ulang.
+    private var lastShowHidden = false
     // Agregat isi tiap folder kategori (path folder -> waktu file terbaru / total ukuran isi),
     // dipakai untuk mengurutkan daftar folder mengikuti preferensi urutan yang aktif.
     private var folderLatest = HashMap<String, Long>()
@@ -49,6 +53,7 @@ class MediaManagerActivity : AppCompatActivity() {
         super.onCreate(s)
         b = ActivityMediaManagerBinding.inflate(layoutInflater); setContentView(b.root)
         prefs = Prefs(this); notif = NotificationHelper(this)
+        lastShowHidden = prefs.showHiddenFiles
         mediaType = intent.getStringExtra("media_type") ?: "AUDIO"
         b.tvTitle.text = when (mediaType) { "AUDIO" -> "Audio"; "VIDEO" -> "Video"; "IMAGE" -> "Gambar"; "DOC" -> "Dokumen"; else -> "Media" }
 
@@ -82,7 +87,17 @@ class MediaManagerActivity : AppCompatActivity() {
         loadRoots()
     }
 
-    override fun onResume() { super.onResume(); miniPlayer.update() }
+    override fun onResume() {
+        super.onResume(); miniPlayer.update()
+        // Saklar berkas tersembunyi diganti di Pengaturan saat halaman ini
+        // masih hidup di latar: muat ulang akar/isi kategori sekarang juga,
+        // agar angka dan daftar langsung mengikuti posisi saklar baru.
+        if (::prefs.isInitialized && prefs.showHiddenFiles != lastShowHidden) {
+            lastShowHidden = prefs.showHiddenFiles
+            if (::adapter.isInitialized) adapter.showHiddenFiles = prefs.showHiddenFiles
+            refresh()
+        }
+    }
     // Antrean putar mengikuti URUTAN TAMPIL yang sedang aktif (preferensi urutan yang sama),
     // bukan urutan mentah hasil kueri MediaStore seperti sebelumnya.
     private fun getAudioList() = sortByPref(currentItems).filter { it.isFile && it.extension.lowercase() in FileMenuHelper.audioExts }.map { it.absolutePath }
@@ -102,17 +117,20 @@ class MediaManagerActivity : AppCompatActivity() {
 
     // ===== NAVIGASI =====
     private fun updateCrumb() { crumbBar.removeAllViews(); crumbBar.addView(TextView(this).apply { text = "🏠"; textSize = 20f; contentDescription = "Beranda"; setOnClickListener { loadRoots() } }); val dir = currentDir ?: return; crumbBar.addView(TextView(this).apply { text = "  ›  "; textSize = 18f; setTextColor(Color.GRAY) }); crumbBar.addView(TextView(this).apply { text = "📁 ${dir.name}"; textSize = 15f; setTextColor(Color.parseColor("#00BFA5")) }) }
-    // Cache hasil kueri media terakhir per jenis (di memori): membuka
-    // halaman kategori berikutnya menampilkan hasil terakhir SEKETIKA,
-    // lalu kueri segar berjalan di latar dan memperbarui tampilan.
+    // Cache hasil kueri media terakhir per jenis DAN posisi saklar berkas
+    // tersembunyi (di memori): membuka halaman kategori berikutnya
+    // menampilkan hasil terakhir SEKETIKA, lalu kueri segar berjalan di
+    // latar dan memperbarui tampilan. Kunci cache memuat posisi saklar
+    // karena hasil kueri disaring oleh saklar itu — cache posisi lama
+    // tidak boleh tampil untuk posisi baru.
     companion object {
         private val mediaCache = HashMap<String, List<File>>()
     }
 
-    private fun loadRoots() { currentDir = null; closeSelection(); searchQuery = ""; searchBar.setText(""); updateCrumb(); lifecycleScope.launch { val cached = mediaCache[mediaType]; if (cached != null) { allMediaFiles = cached; buildRoots() }; val fresh = withContext(Dispatchers.IO) { MediaBrowser.queryAllMediaFiles(this@MediaManagerActivity, mediaType) }; mediaCache[mediaType] = fresh; if (fresh !== cached) { allMediaFiles = fresh; buildRoots() } } }
+    private fun loadRoots() { currentDir = null; closeSelection(); searchQuery = ""; searchBar.setText(""); updateCrumb(); lifecycleScope.launch { val cacheKey = mediaType + "|" + prefs.showHiddenFiles; val cached = mediaCache[cacheKey]; if (cached != null) { allMediaFiles = cached; buildRoots() }; val fresh = withContext(Dispatchers.IO) { MediaBrowser.queryAllMediaFiles(this@MediaManagerActivity, mediaType) }; mediaCache[cacheKey] = fresh; if (fresh !== cached) { allMediaFiles = fresh; buildRoots() } } }
 
-    private suspend fun buildRoots() { val (folders, counts) = withContext(Dispatchers.IO) { val map = LinkedHashMap<String, File>(); val cnt = HashMap<String, Int>(); val latest = HashMap<String, Long>(); val sizes = HashMap<String, Long>(); for (f in allMediaFiles) { val p = f.parentFile ?: continue; if (!prefs.showHiddenFiles && (p.name.startsWith(".") || f.name.startsWith("."))) continue; if (!map.containsKey(p.absolutePath)) map[p.absolutePath] = p; cnt[p.absolutePath] = (cnt[p.absolutePath] ?: 0) + 1; val key = p.absolutePath; if (f.lastModified() > (latest[key] ?: 0L)) latest[key] = f.lastModified(); sizes[key] = (sizes[key] ?: 0L) + f.length() }; folderLatest = latest; folderSizes = sizes; Pair(map.values.sortedBy { it.name.lowercase() }, cnt) }; currentItems = folders; adapter.fileCounts = counts; adapter.displayNames = folders.associate { it.absolutePath to "${it.name} (${counts[it.absolutePath] ?: 0})" }; applyFilter() }
-    private fun loadDir(dir: File) { currentDir = dir; closeSelection(); searchQuery = ""; searchBar.setText(""); updateCrumb(); lifecycleScope.launch { currentItems = withContext(Dispatchers.IO) { allMediaFiles.filter { it.parentFile?.absolutePath == dir.absolutePath && (prefs.showHiddenFiles || !it.name.startsWith(".")) } }; adapter.fileCounts = emptyMap(); adapter.displayNames = emptyMap(); applyFilter() } }
+    private suspend fun buildRoots() { val (folders, counts) = withContext(Dispatchers.IO) { val map = LinkedHashMap<String, File>(); val cnt = HashMap<String, Int>(); val latest = HashMap<String, Long>(); val sizes = HashMap<String, Long>(); for (f in allMediaFiles) { val p = f.parentFile ?: continue; if (!prefs.showHiddenFiles && MediaBrowser.isHiddenPath(f.absolutePath)) continue; if (!map.containsKey(p.absolutePath)) map[p.absolutePath] = p; cnt[p.absolutePath] = (cnt[p.absolutePath] ?: 0) + 1; val key = p.absolutePath; if (f.lastModified() > (latest[key] ?: 0L)) latest[key] = f.lastModified(); sizes[key] = (sizes[key] ?: 0L) + f.length() }; folderLatest = latest; folderSizes = sizes; Pair(map.values.sortedBy { it.name.lowercase() }, cnt) }; currentItems = folders; adapter.fileCounts = counts; adapter.displayNames = folders.associate { it.absolutePath to "${it.name} (${counts[it.absolutePath] ?: 0})" }; applyFilter() }
+    private fun loadDir(dir: File) { currentDir = dir; closeSelection(); searchQuery = ""; searchBar.setText(""); updateCrumb(); lifecycleScope.launch { currentItems = withContext(Dispatchers.IO) { allMediaFiles.filter { it.parentFile?.absolutePath == dir.absolutePath && (prefs.showHiddenFiles || !MediaBrowser.isHiddenPath(it.absolutePath)) } }; adapter.fileCounts = emptyMap(); adapter.displayNames = emptyMap(); applyFilter() } }
     private fun applyFilter() { val q = searchQuery.lowercase(); val filtered = if (q.isEmpty()) currentItems else currentItems.filter { it.name.lowercase().contains(q) }; val sorted = if (currentDir == null) { // Daftar folder kategori dikelompokkan per FOLDER ASAL (path lengkap — folder bernama sama dari lokasi berbeda tetap entri terpisah). Untuk urutan tanggal/ukuran, yang dipakai adalah ISI folder (file terbaru / total ukuran isinya), meniru urutan grup folder File Manager+; tanggal folder itu sendiri tidak mewakili isinya.
         when (prefs.sortMode) { 1 -> filtered.sortedByDescending { it.name.lowercase() }; 2 -> filtered.sortedByDescending { folderLatest[it.absolutePath] ?: it.lastModified() }; 3 -> filtered.sortedBy { folderLatest[it.absolutePath] ?: it.lastModified() }; 4 -> filtered.sortedByDescending { folderSizes[it.absolutePath] ?: 0L }; 5 -> filtered.sortedBy { folderSizes[it.absolutePath] ?: 0L }; else -> filtered.sortedBy { it.name.lowercase() } } } else sortByPref(filtered); adapter.submit(sorted) }
     private fun showSortDialog() { val opts = arrayOf("Nama (A-Z)", "Nama (Z-A)", "Tanggal (Terbaru)", "Tanggal (Terlama)", "Ukuran (Terbesar)", "Ukuran (Terkecil)"); AlertDialog.Builder(this).setTitle("Urutkan").setSingleChoiceItems(opts, prefs.sortMode) { d, w -> prefs.sortMode = w; applyFilter(); d.dismiss() }.setNegativeButton("Batal", null).show() }

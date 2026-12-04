@@ -76,7 +76,9 @@ object MediaBrowser {
         val folderMap = LinkedHashMap<String, File>()
         for (f in files) {
             val parent = f.parentFile ?: continue
-            if (parent.name.startsWith(".")) continue
+            // queryAllMediaFiles sudah menyaring jalur tersembunyi sesuai
+            // saklar; pemeriksaan ini hanya pengaman dengan aturan yang sama.
+            if (!Prefs(context).showHiddenFiles && isHiddenPath(parent.absolutePath)) continue
             val key = parent.absolutePath
             if (!folderMap.containsKey(key)) folderMap[key] = parent
         }
@@ -102,7 +104,12 @@ object MediaBrowser {
             .sortedBy { it.name.lowercase() }
         val subDirsWithMedia = directFiles.mapNotNull { null } // placeholder, dihitung di bawah
         val subDirs = dir.listFiles()?.filter { sub ->
-            sub.isDirectory && !sub.name.startsWith(".") &&
+            // Subfolder tampil hanya bila ada berkas media langsung di
+            // dalamnya yang lolos saringan saklar tersembunyi (allFiles
+            // sudah disaring queryUri) — aturan yang sama, tanpa saringan
+            // nama tambahan yang dulu menyembunyikan folder titik bahkan
+            // saat saklar menyala.
+            sub.isDirectory &&
             allFiles.any { it.parentFile?.absolutePath == sub.absolutePath }
         }?.sortedBy { it.name.lowercase() } ?: emptyList()
         return Pair(subDirs, directFiles)

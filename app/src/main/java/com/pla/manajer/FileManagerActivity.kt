@@ -45,6 +45,10 @@ class FileManagerActivity : AppCompatActivity() {
     private var currentSortedFiles: List<File> = emptyList()
     private var clipboard: File? = null
     private var isCut = false
+    // Nilai saklar berkas tersembunyi saat halaman ini dibuat/dimuat terakhir;
+    // dibandingkan di onResume agar perubahan saklar di Pengaturan langsung
+    // memuat ulang daftar dan hitungan isi folder.
+    private var lastShowHidden = false
 
     private val allFilesPerm = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -60,6 +64,7 @@ class FileManagerActivity : AppCompatActivity() {
         b = ActivityFileManagerBinding.inflate(layoutInflater)
         setContentView(b.root)
         prefs = Prefs(this); notif = NotificationHelper(this)
+        lastShowHidden = prefs.showHiddenFiles
         currentDir = File(intent.getStringExtra("initial_path") ?: prefs.lastPath)
 
         adapter = FileAdapter(
@@ -107,6 +112,15 @@ class FileManagerActivity : AppCompatActivity() {
         super.onResume()
         if (clipboard != null) b.fabPaste.show() else b.fabPaste.hide()
         miniPlayer.update()
+        // Saklar berkas tersembunyi diganti di Pengaturan saat halaman ini
+        // masih hidup di latar: muat ulang folder saat ini agar daftar dan
+        // jumlah isi folder langsung mengikuti posisi saklar baru (cache
+        // lama dihitung dengan posisi saklar sebelumnya).
+        if (::prefs.isInitialized && ::currentDir.isInitialized && prefs.showHiddenFiles != lastShowHidden) {
+            lastShowHidden = prefs.showHiddenFiles
+            cachePath = null
+            load(currentDir)
+        }
     }
 
     /** Daftar audio sesuai urutan sort pengguna saat ini */
@@ -259,8 +273,12 @@ class FileManagerActivity : AppCompatActivity() {
     private fun refreshList() {
         adapter.showHiddenFiles = prefs.showHiddenFiles
         val q = b.etSearch.text?.toString()?.lowercase() ?: ""
-        // Saklar berkas tersembunyi: nonaktif = nama diawali titik disembunyikan.
-        val visibleFiles = if (prefs.showHiddenFiles) allFiles else allFiles.filter { !it.name.startsWith(".") }
+        // Saklar berkas tersembunyi: nonaktif = entri disembunyikan bila
+        // namanya ATAU salah satu folder induknya diawali titik — aturan
+        // MediaBrowser.isHiddenPath yang sama persis dengan Beranda dan
+        // halaman kategori (dulu di sini hanya nama entri yang diperiksa,
+        // jadi isi folder bertitik tetap tampil lewat penjelajah ini).
+        val visibleFiles = if (prefs.showHiddenFiles) allFiles else allFiles.filter { !MediaBrowser.isHiddenPath(it.absolutePath) }
         val filtered = if (q.isEmpty()) visibleFiles else visibleFiles.filter { it.name.lowercase().contains(q) }
         // Logika mengikuti arti kanonis di atas persis (folder tetap di depan).
         // Cara lama salah arah untuk beberapa mode: mode 1 (Nama Z-A) jatuh ke
@@ -315,7 +333,7 @@ class FileManagerActivity : AppCompatActivity() {
                 val showHidden = prefs.showHiddenFiles
                 val map = HashMap<String, Int>()
                 for (f in list) if (f.isDirectory) {
-                    map[f.absolutePath] = f.listFiles()?.count { showHidden || !it.name.startsWith(".") } ?: 0
+                    map[f.absolutePath] = f.listFiles()?.count { showHidden || !MediaBrowser.isHiddenPath(it.absolutePath) } ?: 0
                 }
                 Pair(list, map)
             }
