@@ -158,12 +158,28 @@ object AudioFilterBuilder {
                     // (setelan bawaan: formant bergeser, mutu nada
                     // "consistency", jendela standar) — karakter suara
                     // ikut berubah dan tenaga turun. Kini setelan mutu
-                    // tinggi rubberband (semua nama opsi & nilai
-                    // terverifikasi ada di libavfilter build 8.1.9):
-                    // formant dipertahankan, pitchq=quality, transien
-                    // campuran, deteksi compound, fase laminar, jendela
-                    // panjang, smoothing menyala, kanal bersama.
-                    filters.add("rubberband=pitch=$factor:formant=preserved:pitchq=quality:transients=mixed:detection=compound:phase=laminar:window=long:smoothing=on:channels=together")
+                    // tinggi rubberband: formant dipertahankan,
+                    // pitchq=quality, transien campuran, detektor
+                    // compound, fase laminar, jendela panjang, smoothing
+                    // menyala, kanal bersama.
+                    //
+                    // PERBAIKAN NAMA OPSI (terbukti dengan UJI NYATA):
+                    // opsi detektor rubberband bernama "detector",
+                    // BUKAN "detection". String lama memakai
+                    // "detection=compound" sehingga FFmpeg selalu
+                    // menolak grafik nada dengan "Error applying option
+                    // 'detection' to filter 'rubberband': Option not
+                    // found" — inilah sebab pratinjau/ekspor selalu
+                    // gagal setiap nada digeser (dan pesan kegagalannya
+                    // dulu terbaca sebagai kesalahan efek umum).
+                    // Verifikasi: string persis ini dijalankan bersih
+                    // di FFmpeg 8.1.2 (keluarga 8.1 yang sama dengan
+                    // ffmpeg-kit 8.1.9) pada nada +2/-2 seminada, tempo,
+                    // gabungan, dan skenario Mastering; nada 440 Hz
+                    // terukur bergeser ke 494 Hz (+2 seminada); nama
+                    // opsi juga cocok dengan string libavfilter.so
+                    // arm64 di AAR ffmpeg-kit-full-gpl 8.1.9.
+                    filters.add("rubberband=pitch=$factor:formant=preserved:pitchq=quality:transients=mixed:detector=compound:phase=laminar:window=long:smoothing=on:channels=together")
                 } else {
                     // Padanan 32-bit (FFmpeg 4.4 tanpa rubberband): geser
                     // nada lewat laju sampel lalu pulihkan durasi dengan

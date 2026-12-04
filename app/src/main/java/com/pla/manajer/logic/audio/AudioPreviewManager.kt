@@ -206,8 +206,15 @@ class AudioPreviewManager(
             if (!ReturnCode.isCancel(session.returnCode)) {
                 val logs = try { session.allLogsAsString } catch (t: Throwable) { null }
                 val trace = try { session.failStackTrace } catch (t: Throwable) { null }
-                val failure = ExportErrorHelper.fromFfmpeg(logs, trace, "Pratinjau audio")
-                Toast.makeText(context, failure.userMessage, Toast.LENGTH_LONG).show()
+                // Pemetaan KHUSUS pratinjau: kata-katanya soal putar
+                // contoh, BUKAN ekspor (dulu memakai pemetaan ekspor
+                // sehingga pengguna yang menekan tombol Putar disuruh
+                // "ekspor lagi" — salah tempat). Ditampilkan lewat
+                // dialog ExportErrorHelper.show agar detail teknisnya
+                // tetap tersedia lewat tombol "Salin Detail Teknis"
+                // (bila konteks bukan Activity, show jatuh ke Toast).
+                val failure = ExportErrorHelper.fromFfmpegPreview(logs, trace)
+                ExportErrorHelper.show(context, "Putar Contoh Gagal", failure)
             }
         }
     }
