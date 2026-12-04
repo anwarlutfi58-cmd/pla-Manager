@@ -35,13 +35,25 @@ import java.io.File
  *    lemparan apa pun di sana membuat isPreparing tertinggal true dan
  *    tombol Putar mati untuk sisa sesi halaman.
  *
- * Kini: render pratinjau dibatasi 60 detik pertama (pratinjau adalah
- * contoh dengar; ekspor tetap seluruh berkas), tombol menampilkan
- * detik berjalan selama menyiapkan, ketukan Putar saat menyiapkan
- * MEMBATALKAN pembangunan (pengguna tidak pernah terjebak), ada
- * pengawas batas waktu yang membatalkan sesi dan memberi pesan
- * Bahasa Indonesia, sesi lama selalu dibatalkan dan callback-nya
- * diabaikan, dan seluruh pembangunan dijaga Throwable.
+ * Kini: tombol menampilkan detik berjalan selama menyiapkan, ketukan
+ * Putar saat menyiapkan MEMBATALKAN pembangunan (pengguna tidak
+ * pernah terjebak), ada pengawas batas waktu yang membatalkan sesi
+ * dan memberi pesan Bahasa Indonesia, sesi lama selalu dibatalkan dan
+ * callback-nya diabaikan, dan seluruh pembangunan dijaga Throwable.
+ *
+ * DURASI PRATINJAU (perubahan atas permintaan pengguna): ronde
+ * sebelumnya membatasi render pratinjau ke 60 detik pertama sebagai
+ * obat menggantung — tetapi batas itu berlaku DIAM-DIAM, sehingga
+ * pengguna mendengar pratinjau yang lebih pendek daripada hasil
+ * simpan tanpa tahu sebabnya. Kini pratinjau me-render SELURUH berkas
+ * secara bawaan (durasi penuh, potongan trim yang sama, grafik yang
+ * sama — persis yang akan disimpan). Batas 60 detik hanya berlaku
+ * bila pengguna SENDIRI mencentang kotak "Pratinjau 60 detik pertama
+ * saja" yang terlihat di editor (tersimpan di Prefs.previewLimit60).
+ * Obat menggantungnya tetap: pengawas batas waktu kini BERSKALA
+ * mengikuti durasi berkas (berkas panjang diberi waktu wajar, bukan
+ * dinding mati 180 detik untuk semua), dan pembatalan lewat ketukan
+ * tetap ada.
  */
 class AudioPreviewManager(
     private val context: Context,
@@ -68,19 +80,22 @@ class AudioPreviewManager(
         }
     }
 
+    /** Batas waktu pembangunan yang sedang berjalan (ms), dihitung dari durasi berkas. */
+    private var currentTimeoutMs = MIN_TIMEOUT_MS
+
     private val watchdog = Runnable {
         if (isPreparing) {
             val failure = ExportFailure(
                 "Pratinjau audio gagal: pembuatannya terlalu lama sehingga dihentikan agar tidak menunggu selamanya. " +
                     "Coba kurangi efek yang berat (misalnya geser nada atau gema ruangan besar), lalu ketuk Putar lagi.",
-                "(pengawas pratinjau: sesi FFmpeg melewati batas ${BUILD_TIMEOUT_MS / 1000} detik lalu dibatalkan)"
+                "(pengawas pratinjau: sesi FFmpeg melewati batas ${currentTimeoutMs / 1000} detik lalu dibatalkan)"
             )
             cancelBuild()
             Toast.makeText(context, failure.userMessage, Toast.LENGTH_LONG).show()
         }
     }
 
-    fun playPause(hasFilter: () -> Boolean, getFilters: () -> List<String>, needMultiband: () -> Boolean, mbIntensity: () -> Int = { 50 }, xoConfig: () -> CrossoverConfig? = { null }, reverbSpec: () -> AudioFilterBuilder.ReverbSpec? = { null }, sampleRate: () -> Int = { 44100 }, vinyl: () -> Boolean = { false }) {
+    fun playPause(hasFilter: () -> Boolean, getFilters: () -> List<String>, needMultiband: () -> Boolean, mbIntensity: () -> Int = { 50 }, xoConfig: () -> CrossoverConfig? = { null }, reverbSpec: () -> AudioFilterBuilder.ReverbSpec? = { null }, sampleRate: () -> Int = { 44100 }, vinyl: () -> Boolean = { false }, limit60: () -> Boolean = { false }, isTrim: () -> Boolean = { false }, trimStart: () -> String = { "00:00:00" }, trimEnd: () -> String = { "00:00:00" }, durationSec: () -> Double = { 0.0 }) {
         if (isPlaying) {
             player?.pause(); isPlaying = false
             onStateChange(false, "Putar", android.R.drawable.ic_media_play)
@@ -95,11 +110,15 @@ class AudioPreviewManager(
             return
         }
 
-        if (!hasFilter()) {
+        // Potong (trim) aktif berarti berkas asli utuh TIDAK mewakili
+        // hasil simpan: pratinjau wajib dirender dengan potongan yang
+        // sama seperti ekspor, walau tidak ada efek lain yang menyala.
+        val trimActive = isTrim() && trimEnd() != "00:00:00"
+        if (!hasFilter() && !trimActive) {
             previewFile?.delete(); previewFile = null
             playRaw(inputFile)
         } else if (previewFile == null || !previewFile!!.exists()) {
-            buildPreview(getFilters(), needMultiband(), mbIntensity(), xoConfig(), reverbSpec(), sampleRate(), vinyl())
+            buildPreview(getFilters(), needMultiband(), mbIntensity(), xoConfig(), reverbSpec(), sampleRate(), vinyl(), limit60(), trimActive, trimStart(), trimEnd(), durationSec())
         } else {
             playRaw(previewFile!!)
         }
@@ -123,48 +142,42 @@ class AudioPreviewManager(
         }
     }
 
-    private fun buildPreview(filters: List<String>, hasMb: Boolean, mbIntensity: Int = 50, xoConfig: CrossoverConfig? = null, reverb: AudioFilterBuilder.ReverbSpec? = null, sampleRate: Int = 44100, vinylCrackle: Boolean = false) {
+    private fun buildPreview(filters: List<String>, hasMb: Boolean, mbIntensity: Int = 50, xoConfig: CrossoverConfig? = null, reverb: AudioFilterBuilder.ReverbSpec? = null, sampleRate: Int = 44100, vinylCrackle: Boolean = false, limit60: Boolean = false, trimActive: Boolean = false, trimStart: String = "00:00:00", trimEnd: String = "00:00:00", durationSec: Double = 0.0) {
         val token = ++buildToken
         isPreparing = true
         buildStartMs = SystemClock.elapsedRealtime()
         onStateChange(false, "Menyiapkan...", 0)
         notif.showEdit("Menyiapkan Preview", inputFile.name)
         mainHandler.postDelayed(ticker, 1000)
-        mainHandler.postDelayed(watchdog, BUILD_TIMEOUT_MS)
+        // Pengawas BERSKALA durasi: minimal MIN_TIMEOUT_MS, lalu
+        // ditambah ±3 detik waktu olah per detik audio, maksimal
+        // MAX_TIMEOUT_MS. Berkas panjang tidak lagi dibunuh dinding
+        // mati yang sama dengan berkas pendek; render yang sungguhan
+        // macet tetap dihentikan dan dilaporkan.
+        currentTimeoutMs = (MIN_TIMEOUT_MS + (durationSec * 3000).toLong()).coerceAtMost(MAX_TIMEOUT_MS)
+        mainHandler.postDelayed(watchdog, currentTimeoutMs)
         try {
             val outFile = File(context.cacheDir, "preview_${System.currentTimeMillis()}.m4a")
-            val cmd = StringBuilder("-y -i \"${inputFile.absolutePath}\" ")
-            // Perakitan grafik IDENTIK dengan ekspor (AudioProcessHelper):
-            // rantai dasar lalu tahap Gema konvolusi bila aktif, agar yang
-            // didengar saat pratinjau = hasil simpan.
-            val baseGraph: String?
-            val inLabel: String
-            when {
-                xoConfig != null -> { baseGraph = AudioFilterBuilder.buildCrossoverFilterGraph(filters, xoConfig); inLabel = "xo_out" }
-                hasMb -> { baseGraph = AudioFilterBuilder.buildMultibandFilterGraph(filters, mbIntensity); inLabel = "mb_out" }
-                filters.isNotEmpty() -> { baseGraph = "[0:a]${filters.joinToString(",")}[chain_out]"; inLabel = "chain_out" }
-                else -> { baseGraph = null; inLabel = "0:a" }
+            val cmd = StringBuilder("-y ")
+            // Potongan trim sama persis dengan ekspor (renderAudio):
+            // -ss/-to sebagai pilihan masukan, syarat aktif yang sama.
+            if (trimActive) cmd.append("-ss $trimStart -to $trimEnd ")
+            cmd.append("-i \"${inputFile.absolutePath}\" ")
+            // Perakitan grafik memakai fungsi BERSAMA
+            // AudioFilterBuilder.assembleGraph — fungsi yang sama yang
+            // dipakai ekspor (AudioProcessHelper.renderAudio) — agar
+            // yang didengar saat pratinjau = hasil simpan, dijamin oleh
+            // konstruksi, bukan oleh salinan logika yang bisa menyimpang.
+            val assembled = AudioFilterBuilder.assembleGraph(filters, hasMb, mbIntensity, xoConfig, reverb, sampleRate, vinylCrackle)
+            if (assembled.graph != null) {
+                cmd.append("-filter_complex \"${assembled.graph}\" -map \"[${assembled.outLabel}]\" ")
             }
-            var graph = baseGraph
-            var outLabel = inLabel
-            if (vinylCrackle) {
-                val stage = AudioFilterBuilder.buildVinylStage(outLabel, sampleRate)
-                graph = if (graph != null) "$graph;$stage" else stage
-                outLabel = "vc_out"
-            }
-            if (reverb != null) {
-                val stage = AudioFilterBuilder.buildReverbStage(outLabel, reverb, sampleRate)
-                graph = if (graph != null) "$graph;$stage" else stage
-                outLabel = "rv_out"
-            }
-            if (graph != null) {
-                cmd.append("-filter_complex \"$graph\" -map \"[$outLabel]\" ")
-            }
-            // Pratinjau dibatasi 60 detik pertama: ia contoh dengar hasil
-            // olahan, bukan render penuh — render seluruh berkas dengan
-            // rantai berat adalah penyebab "menunggu" ber menit-menit.
-            // Ekspor/simpan tetap memproses seluruh berkas.
-            cmd.append("-t $PREVIEW_MAX_SECONDS -b:a 192k \"${outFile.absolutePath}\"")
+            cmd.append("-b:a 192k ")
+            // Batas 60 detik HANYA bila pengguna mencentang kotaknya di
+            // editor; bawaan = render SELURUH berkas (durasi penuh),
+            // sama seperti yang akan disimpan.
+            if (limit60) cmd.append("-t $PREVIEW_LIMIT_SECONDS ")
+            cmd.append("\"${outFile.absolutePath}\"")
 
             currentSession = FFmpegKit.executeAsync(cmd.toString(), { session ->
                 // Tangani di benang utama: MediaPlayer butuh Looper agar
@@ -246,9 +259,11 @@ class AudioPreviewManager(
     }
 
     private companion object {
-        /** Batas panjang render pratinjau (detik). */
-        const val PREVIEW_MAX_SECONDS = 60
-        /** Batas waktu mutlak satu pembangunan pratinjau (ms). */
-        const val BUILD_TIMEOUT_MS = 180_000L
+        /** Batas panjang render pratinjau (detik) — hanya bila kotak 60 detik dicentang pengguna. */
+        const val PREVIEW_LIMIT_SECONDS = 60
+        /** Batas waktu minimum satu pembangunan pratinjau (ms); ditambah skala durasi berkas. */
+        const val MIN_TIMEOUT_MS = 180_000L
+        /** Batas waktu maksimum satu pembangunan pratinjau (ms) berapa pun panjang berkasnya. */
+        const val MAX_TIMEOUT_MS = 1_200_000L
     }
 }

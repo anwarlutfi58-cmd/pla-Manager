@@ -59,37 +59,17 @@ object AudioProcessHelper {
         if (isTrim && endTime != "00:00:00") cmd.append("-ss $startTime -to $endTime ")
         cmd.append("-i \"${inputFile.absolutePath}\" ")
 
-        // Grafik multiband/crossover memakai implementasi yang SAMA
-        // dengan pratinjau (AudioFilterBuilder) agar hasil simpan =
-        // yang didengar. Crossover aktif menggantikan grafik multiband.
-        // Bila Gema konvolusi aktif, tahap reverb ditempel sesudah
-        // rantai mana pun yang aktif (atau langsung dari masukan) —
-        // persis seperti pratinjau.
-        val baseGraph: String?
-        val inLabel: String
-        when {
-            xoConfig != null -> { baseGraph = com.pla.manajer.logic.audio.AudioFilterBuilder.buildCrossoverFilterGraph(simpleFilters, xoConfig); inLabel = "xo_out" }
-            hasMb -> { baseGraph = com.pla.manajer.logic.audio.AudioFilterBuilder.buildMultibandFilterGraph(simpleFilters, mbIntensity); inLabel = "mb_out" }
-            simpleFilters.isNotEmpty() -> { baseGraph = "[0:a]${simpleFilters.joinToString(",")}[chain_out]"; inLabel = "chain_out" }
-            else -> { baseGraph = null; inLabel = "0:a" }
-        }
-        // Tahap grafik tambahan berurutan sesudah rantai dasar:
-        // Vinyl Crackle dulu (derau adalah bagian "rekaman"), lalu
-        // Gema konvolusi. Identik dengan pratinjau.
-        var graph = baseGraph
-        var outLabel = inLabel
-        if (vinylCrackle) {
-            val stage = com.pla.manajer.logic.audio.AudioFilterBuilder.buildVinylStage(outLabel, sourceSampleRate)
-            graph = if (graph != null) "$graph;$stage" else stage
-            outLabel = "vc_out"
-        }
-        if (reverb != null) {
-            val stage = com.pla.manajer.logic.audio.AudioFilterBuilder.buildReverbStage(outLabel, reverb, sourceSampleRate)
-            graph = if (graph != null) "$graph;$stage" else stage
-            outLabel = "rv_out"
-        }
-        if (graph != null) {
-            cmd.append("-filter_complex \"$graph\" -map \"[$outLabel]\" ")
+        // Perakitan grafik memakai fungsi BERSAMA
+        // AudioFilterBuilder.assembleGraph — fungsi yang sama yang
+        // dipakai pratinjau (AudioPreviewManager) — agar hasil simpan =
+        // yang didengar, dijamin oleh konstruksi: crossover menggantikan
+        // multiband menggantikan rantai serial, lalu Vinyl Crackle,
+        // lalu Gema konvolusi, dengan label keluaran yang sama.
+        val assembled = com.pla.manajer.logic.audio.AudioFilterBuilder.assembleGraph(
+            simpleFilters, hasMb, mbIntensity, xoConfig, reverb, sourceSampleRate, vinylCrackle
+        )
+        if (assembled.graph != null) {
+            cmd.append("-filter_complex \"${assembled.graph}\" -map \"[${assembled.outLabel}]\" ")
         }
 
         // Mutu keluaran (persen): untuk format terkompresi, bitrate efektif
@@ -113,8 +93,18 @@ object AudioProcessHelper {
         }
 
         // Laju sampel pilihan pengguna berlaku untuk SEMUA format
-        // (sebelumnya hanya mp3/aac/m4a/vbr).
-        cmd.append("-ar $sampleRate ")
+        // (sebelumnya hanya mp3/aac/m4a/vbr). PENGECUALIAN MUTU: bila
+        // laju terpilih SAMA dengan laju berkas sumber, -ar TIDAK
+        // ditulis sama sekali — menulisnya tetap memaksa sinyal
+        // melewati resampler walau tidak ada perubahan laju, dan
+        // resample yang tidak perlu adalah salah satu jalan diam-diam
+        // menurunkan mutu hasil simpan dibanding pratinjau (pratinjau
+        // tidak pernah me-resample). Kini tahap akhir penyimpanan
+        // netral: tanpa perubahan laju, tanpa pengolahan tambahan.
+        val targetRate = sampleRate.toIntOrNull()
+        if (targetRate == null || targetRate != sourceSampleRate) {
+            cmd.append("-ar $sampleRate ")
+        }
         if (removeMeta) cmd.append("-map_metadata -1 ")
         cmd.append("\"${outputFile.absolutePath}\"")
 

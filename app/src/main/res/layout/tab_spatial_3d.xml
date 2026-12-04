@@ -7,6 +7,7 @@
     android:paddingTop="16dp">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Kontrol 3D / 8D Audio" android:textColor="#4CAF50" android:textStyle="bold" android:textSize="16sp"/>
+        <CheckBox android:id="@+id/cbSpatialAktif" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Aktifkan Efek 3D / Spatial (suara berputar)" android:textColor="#FFFFFF" android:layout_marginTop="8dp"/>
         
         <TextView android:id="@+id/tvSpatialRotationLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Kecepatan Rotasi: 0.12 Hz" android:textColor="#FFFFFF" android:textStyle="bold" android:layout_marginTop="16dp"/>
         <SeekBar android:id="@+id/seekSpatialRotation" android:layout_width="match_parent" android:layout_height="48dp" android:max="190" android:progress="2" android:splitTrack="false" android:paddingHorizontal="16dp"/>

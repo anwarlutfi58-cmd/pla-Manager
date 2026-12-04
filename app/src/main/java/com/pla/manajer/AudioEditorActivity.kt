@@ -84,9 +84,24 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
 
         // Setup UI Cerdas (Spinner Format Otomatis)
         detectSampleRate()
-        AudioUiSetupHelper.setupSmartSpinners(this, b)
+        AudioUiSetupHelper.setupSmartSpinners(this, b) { previewMgr.invalidatePreview() }
         AudioUiSetupHelper.resetAllCheckboxes(b)
         AudioUiSetupHelper.bindSlidersToDirtyPreview(b) { previewMgr.invalidatePreview() }
+
+        // Pemeriksaan dukungan rubberband dari daftar filter pustaka
+        // yang benar-benar termuat (satu kali, di latar). Hasil tidak
+        // pasti dianggap didukung; tidak ada label "tidak mendukung"
+        // yang mematikan bagian Nada & Kecepatan.
+        com.pla.manajer.util.RubberbandRuntime.resolveAsync()
+
+        // Kotak batas durasi pratinjau: pilihan pengguna yang TERLIHAT
+        // dan tersimpan; bawaan TIDAK dicentang = pratinjau penuh.
+        // Diatur sesudah resetAllCheckboxes agar tidak ikut tereset.
+        b.cbPreviewLimit60.isChecked = Prefs(this).previewLimit60
+        b.cbPreviewLimit60.setOnCheckedChangeListener { _, checked ->
+            Prefs(this).previewLimit60 = checked
+            previewMgr.invalidatePreview()
+        }
 
         b.seekQuality.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: android.widget.SeekBar?, p: Int, fromUser: Boolean) { b.tvQualityLabel.text = "Mutu Keluaran: $p%"; previewMgr.invalidatePreview() }
@@ -102,9 +117,11 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
         b.btnPickStartTime.setOnClickListener { AudioUiHelper.showTimePicker(this, "Waktu Mulai", startTime) { startTime = it; b.btnPickStartTime.text = it; previewMgr.invalidatePreview() } }
         b.btnPickEndTime.setOnClickListener { AudioUiHelper.showTimePicker(this, "Waktu Selesai", endTime) { endTime = it; b.btnPickEndTime.text = it; previewMgr.invalidatePreview() } }
 
-        // Tombol Lanjutan
-        AudioProMenuHelper.attachAdvancedToolsButton(null, this, inputFile, notif) { filter -> customEffectFilter = filter }
-        AudioProMenuHelper.attachAudioProButton(null, this, inputFile, notif) { filter -> customEffectFilter = filter }
+        // Tombol Lanjutan. Pilihan efek dari menu ini WAJIB membatalkan
+        // pratinjau lama (dulu tidak: pratinjau memutar berkas lama
+        // tanpa efek menu, ekspor memakainya — bunyi berbeda).
+        AudioProMenuHelper.attachAdvancedToolsButton(null, this, inputFile, notif) { filter -> customEffectFilter = filter; previewMgr.invalidatePreview() }
+        AudioProMenuHelper.attachAudioProButton(null, this, inputFile, notif) { filter -> customEffectFilter = filter; previewMgr.invalidatePreview() }
 
         // Aksi Utama
         b.btnPreviewAudio.setOnClickListener { 
@@ -116,7 +133,12 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
                 xoConfig = { crossoverConfig() },
                 reverbSpec = { reverbSpec() },
                 sampleRate = { sourceSampleRate },
-                vinyl = { vinylOn() }
+                vinyl = { vinylOn() },
+                limit60 = { b.cbPreviewLimit60.isChecked },
+                isTrim = { b.cbTabTrim.isChecked },
+                trimStart = { startTime },
+                trimEnd = { endTime },
+                durationSec = { sourceDurationSec }
             )
         }
         b.btnProcess.setOnClickListener { processAudio() }
@@ -184,7 +206,7 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
             return AudioFilterBuilder.reverbSpecFromSliders(b.seekReverbRoom.progress, b.seekReverbDamping.progress)
         }
         val room = Prefs(this).masteringRoom
-        if (b.cbTabEq.isChecked && b.seekMaster.progress > 0 && room in 1..4) {
+        if (b.cbTabEq.isChecked && b.cbMasteringAktif.isChecked && b.seekMaster.progress > 0 && room in 1..4) {
             return AudioFilterBuilder.reverbSpecForMasteringRoom(room)
         }
         return null
@@ -210,6 +232,13 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
                 // (sebelumnya fade keluar tidak pernah bekerja).
                 val dur = session?.mediaInformation?.duration
                 if (!dur.isNullOrBlank()) sourceDurationSec = dur.toDoubleOrNull() ?: 0.0
+                // Spinner Laju Sampel bawaan mengikuti laju berkas
+                // sumber (bila format mengizinkan) agar ekspor tidak
+                // me-resample tanpa perlu — pratinjau tidak pernah
+                // me-resample, dan hasil simpan harus sama mutunya.
+                withContext(Dispatchers.Main) {
+                    AudioUiSetupHelper.selectSourceSampleRate(b, sourceSampleRate)
+                }
             } catch (_: Exception) { sourceSampleRate = 44100 }
         }
     }

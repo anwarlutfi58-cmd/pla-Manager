@@ -19,6 +19,11 @@ class Spatial3dTabFragment : Fragment() {
     private var rotationHz = 0.125f
     private var intensity = 50f
     private var direction = "Left-Right"
+    // Saklar alat ini SENDIRI (aturan centang pengguna): dulu tab ini
+    // TANPA saklar — begitu satu penggeser disentuh, filter apulsator
+    // menempel ke SEMUA pratinjau dan ekspor sesudahnya dan tidak bisa
+    // dimatikan lagi. Kini tidak dicentang = filter kosong sepenuhnya.
+    private var spatialEnabled = false
     
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View? {
         return inflater.inflate(R.layout.tab_spatial_3d, container, false)
@@ -27,6 +32,12 @@ class Spatial3dTabFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         
+        val cbAktif = view.findViewById<android.widget.CheckBox>(R.id.cbSpatialAktif)
+        cbAktif.setOnCheckedChangeListener { _, checked ->
+            spatialEnabled = checked
+            notifyChange()
+        }
+
         val seekRotation = view.findViewById<SeekBar>(R.id.seekSpatialRotation)
         val tvRotation = view.findViewById<TextView>(R.id.tvSpatialRotationLabel)
         val seekIntensity = view.findViewById<SeekBar>(R.id.seekSpatialIntensity)
@@ -64,6 +75,7 @@ class Spatial3dTabFragment : Fragment() {
     
     fun setListener(l: OnSpatialSettingsChanged) { listener = l }
     fun getCurrentFilter(): String {
+        if (!spatialEnabled) return ""
         val hz = rotationHz.coerceIn(0.05f, 2f)
         val amp = intensity / 100f
         return "apulsator=hz=$hz:modulation_sine=1:amount=$amp"

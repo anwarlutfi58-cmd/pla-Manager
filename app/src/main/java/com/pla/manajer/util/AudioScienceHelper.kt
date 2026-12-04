@@ -13,7 +13,7 @@ object AudioScienceHelper {
     // MobileFFmpeg); di sana tempo diganti atempo (WSOLA) yang setara
     // fungsinya. Di 64-bit tetap rubberband seperti sebelumnya.
     fun getPhaseVocoder(speed: Float): String =
-        if (FfmpegCaps.RUBBERBAND) "rubberband=tempo=$speed:pitch=1:formant=preserved:pitchq=quality:transients=mixed:detection=compound:phase=laminar:window=long:smoothing=on:channels=together,dynaudnorm=p=0.9:m=5,alimiter=limit=0.95:attack=5:release=80:level=false"
+        if (RubberbandRuntime.isAvailable()) "rubberband=tempo=$speed:pitch=1:formant=preserved:pitchq=quality:transients=mixed:detection=compound:phase=laminar:window=long:smoothing=on:channels=together,dynaudnorm=p=0.9:m=5,alimiter=limit=0.95:attack=5:release=80:level=false"
         else atempoChain(speed) + ",aresample=resampler=soxr:precision=28,dynaudnorm=p=0.9:m=5,alimiter=limit=0.95:attack=5:release=80:level=false"
     // asubcut baru ada sejak FFmpeg 5.0; di 32-bit diganti highpass yang
     // perannya sama (memotong sub-bass di bawah 200 Hz).
@@ -64,7 +64,7 @@ object AudioScienceHelper {
     // Di 32-bit (tanpa rubberband): geser nada 1.2x lewat laju sampel
     // 44100 (dasar paling umum berkas musik) + atempo pemulih durasi.
     fun getFormantShifting(): String =
-        if (FfmpegCaps.RUBBERBAND) "rubberband=pitch=1.2:formant=preserved:pitchq=quality:transients=mixed:detection=compound:phase=laminar:window=long:smoothing=on:channels=together,dynaudnorm=p=0.9:m=5,alimiter=limit=0.95:attack=5:release=80:level=false"
+        if (RubberbandRuntime.isAvailable()) "rubberband=pitch=1.2:formant=preserved:pitchq=quality:transients=mixed:detection=compound:phase=laminar:window=long:smoothing=on:channels=together,dynaudnorm=p=0.9:m=5,alimiter=limit=0.95:attack=5:release=80:level=false"
         else "asetrate=52920,atempo=0.833333,aresample=44100:resampler=soxr:precision=28,dynaudnorm=p=0.9:m=5,alimiter=limit=0.95:attack=5:release=80:level=false"
     // Koreksi pitch memakai filter rubberband yang BENAR-BENAR ada di
     // FFmpeg. Sebelumnya fungsi ini mengembalikan "autotalent" — nama itu
@@ -74,6 +74,6 @@ object AudioScienceHelper {
     // pitch=1.0 berarti nada TIDAK digeser; di 32-bit tanpa rubberband
     // koreksi ini setara lewati-saja (anull) — tidak ada nada yang diubah.
     fun getPitchCorrection(): String =
-        if (FfmpegCaps.RUBBERBAND) "rubberband=pitch=1.0:formant=preserved:pitchq=quality:transients=mixed:detection=compound:phase=laminar:window=long:smoothing=on:channels=together"
+        if (RubberbandRuntime.isAvailable()) "rubberband=pitch=1.0:formant=preserved:pitchq=quality:transients=mixed:detection=compound:phase=laminar:window=long:smoothing=on:channels=together"
         else "anull"
 }

@@ -52,6 +52,14 @@ class Prefs(context: Context) {
         get() = prefs.getInt("mastering_room", 0)
         set(value) = prefs.edit().putInt("mastering_room", value).apply()
 
+    // Batas durasi pratinjau editor audio: false (bawaan) = pratinjau
+    // me-render SELURUH berkas, sama seperti hasil simpan. true hanya
+    // bila pengguna sendiri mencentang kotak "Pratinjau 60 detik
+    // pertama saja" di editor — tidak ada batas yang berlaku diam-diam.
+    var previewLimit60: Boolean
+        get() = prefs.getBoolean("preview_limit_60", false)
+        set(value) = prefs.edit().putBoolean("preview_limit_60", value).apply()
+
     // Pilihan tampilan editor teks PLA Teks (tersimpan antar pembukaan).
     var textShowLineNumbers: Boolean
         get() = prefs.getBoolean("text_show_line_numbers", true)

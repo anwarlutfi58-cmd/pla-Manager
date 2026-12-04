@@ -19,7 +19,7 @@ object AudioProHelper {
     // tinggi yang menstabilkan nada apa adanya.
     fun getAutoTuneFilter(strength: Int): String {
         if (strength <= 0) return "anull"
-        return if (FfmpegCaps.RUBBERBAND) "rubberband=pitch=1.0:formant=preserved:pitchq=quality:transients=mixed:detection=compound:phase=laminar:window=long:smoothing=on:channels=together"
+        return if (RubberbandRuntime.isAvailable()) "rubberband=pitch=1.0:formant=preserved:pitchq=quality:transients=mixed:detection=compound:phase=laminar:window=long:smoothing=on:channels=together"
         else "anull"
     }
 }

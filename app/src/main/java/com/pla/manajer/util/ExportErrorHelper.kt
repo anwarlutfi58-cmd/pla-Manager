@@ -90,21 +90,30 @@ object ExportErrorHelper {
                 combined.contains("could not find tag for codec") ->
                 "$action gagal: format keluaran yang dipilih tidak didukung mesin pengolah di HP ini. " +
                     "Coba format lain (misalnya MP3 atau WAV untuk audio, MP4 untuk video)."
+            // Pola EFEK/FILTER sengaja diperiksa SEBELUM pola berkas
+            // masukan (perbaikan urutan): log kegagalan grafik filter
+            // hampir selalu ikut memuat baris "Input #0, ..." dan kata
+            // "Invalid argument", sehingga urutan lama memetakan
+            // kegagalan EFEK (mis. di bagian Nada & Kecepatan) menjadi
+            // "berkas masukan ... formatnya tidak didukung" — pesan
+            // yang salah sasaran dan membingungkan. Kini kegagalan
+            // filter/efek disebut apa adanya.
+            combined.contains("no such filter") ||
+                (combined.contains("option") && combined.contains("not found")) ||
+                combined.contains("error parsing") ||
+                (combined.contains("failed to") && combined.contains("filter")) ->
+                "$action gagal: salah satu efek atau setelan yang dipilih tidak dapat dijalankan mesin pengolah. " +
+                    "Coba matikan efek terakhir yang dinyalakan, lalu ekspor lagi."
             combined.contains("no such file or directory") ->
                 "$action gagal: berkas masukan atau folder hasil tidak ditemukan. " +
                     "Pastikan berkas asal masih ada, lalu coba lagi."
             combined.contains("invalid data found") || combined.contains("moov atom not found") ||
-                combined.contains("error opening input") || combined.contains("could not open input") ||
-                combined.contains("invalid argument") && combined.contains("input") ->
+                combined.contains("error opening input") || combined.contains("could not open input") ->
                 "$action gagal: berkas masukan tidak dapat dibaca — kemungkinan rusak atau formatnya tidak didukung. " +
                     "Coba berkas lain."
             combined.contains("could not write header") || combined.contains("error writing") ||
                 combined.contains("error opening output") ->
                 "$action gagal: berkas hasil tidak dapat ditulis. Periksa sisa ruang penyimpanan dan izin berkas, lalu coba lagi."
-            combined.contains("option") && combined.contains("not found") ||
-                combined.contains("error parsing") || combined.contains("failed to") && combined.contains("filter") ->
-                "$action gagal: salah satu efek atau setelan yang dipilih tidak dapat dijalankan mesin pengolah. " +
-                    "Coba matikan efek terakhir yang dinyalakan, lalu ekspor lagi."
             else ->
                 "$action gagal: mesin pengolah media menolak perintah ini. " +
                     "Coba lagi; bila tetap gagal, coba format keluaran lain atau salin detail teknisnya untuk diperiksa."

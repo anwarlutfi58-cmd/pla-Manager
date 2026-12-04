@@ -144,11 +144,15 @@ object AudioFilterBuilder {
 
         if (b.cbTabSpeed.isChecked) {
             val tempo = (b.seekTempo.progress + 50) / 100f
-            filters.add("atempo=$tempo")
+            // Tempo tepat 1.0 = tanpa perubahan: atempo TIDAK ditambahkan
+            // sama sekali (dulu tetap ditambahkan sehingga sinyal tetap
+            // melewati pengolahan WSOLA walau pengguna tidak mengubah
+            // apa pun — nilai netral penggeser tidak boleh berpengaruh).
+            if (tempo != 1.0f) filters.add("atempo=$tempo")
             val semis = (b.seekPitch.progress - 50) / 10f
             if (semis != 0f) {
                 val factor = Math.pow(2.0, semis / 12.0)
-                if (com.pla.manajer.util.FfmpegCaps.RUBBERBAND) {
+                if (com.pla.manajer.util.RubberbandRuntime.isAvailable()) {
                     // MUTU NADA DITINGKATKAN (keluhan: hasil ubah nada
                     // tidak bersih & loyo). Sebelumnya rubberband polos
                     // (setelan bawaan: formant bergeser, mutu nada
@@ -169,20 +173,33 @@ object AudioFilterBuilder {
                     val shiftedRate = (sourceSampleRate * factor).toInt().coerceAtLeast(1000)
                     filters.add("asetrate=$shiftedRate,atempo=${1.0 / factor},aresample=$sourceSampleRate:resampler=soxr:precision=28")
                 }
-                // ANTI-LOYO: geser nada cenderung menurunkan tingkat
-                // kekerasan yang dirasakan. Kompensasi lembut sesudahnya:
-                // normalisasi dinamis terukur (puncak maks 0.9, penguat
-                // maks 5x) + limiter pengaman agar tidak pecah. Nada
-                // target tidak diubah — hanya tenaganya dipulihkan.
-                // Berlaku sama di pratinjau & ekspor (pembangun sama).
-                filters.add("dynaudnorm=p=0.9:m=5")
-                filters.add("alimiter=limit=0.95:attack=5:release=80:level=false")
+                // KOMPENSASI TENAGA (dulu "ANTI-LOYO" OTOMATIS): geser
+                // nada cenderung menurunkan tingkat kekerasan yang
+                // dirasakan; pasangan dynaudnorm + limiter pengaman ini
+                // memulihkan tenaganya. DULU pasangan ini menempel
+                // SENDIRI setiap nada digeser — tanpa saklar, tanpa
+                // pengguna menyalakan apa pun — dan dynaudnorm mengubah
+                // dinamika bunyi secara nyata. Kini ia alat bersaklar
+                // SENDIRI (cbPitchDynamics): tidak dicentang = kedua
+                // tahap ini ABSEN SEPENUHNYA dari grafik pratinjau dan
+                // ekspor, sesuai aturan centang pengguna.
+                if (b.cbPitchDynamics.isChecked) {
+                    filters.add("dynaudnorm=p=0.9:m=5")
+                    filters.add("alimiter=limit=0.95:attack=5:release=80:level=false")
+                }
             }
         }
 
         if (b.cbTabEq.isChecked) {
+            // ATURAN CENTANG (perintah pengguna): setiap alat di tab ini
+            // kini bersaklar sendiri — Volume (cbVolumeAktif), Equalizer
+            // 16 pita (cbEqAktif), Mastering (cbMasteringAktif), Limiter
+            // (cbLimiterAktif), dan Limiter Pengaman Otomatis
+            // (cbAutoLimiter). Tidak dicentang = alat itu absen
+            // sepenuhnya, berapa pun posisi penggesernya.
             val vol = b.seekVolume.progress / 100f
-            if (vol != 1f) filters.add("volume=$vol")
+            val volOn = b.cbVolumeAktif.isChecked && vol != 1f
+            if (volOn) filters.add("volume=$vol")
             // EQ PROFESIONAL (penalaan ulang): sebelumnya setiap pita
             // memakai width_type=h width=2 — lebar pita 2 Hz! Itu lonjakan
             // resonansi sangat sempit (Q belasan di pita bass) sehingga
@@ -202,18 +219,22 @@ object AudioFilterBuilder {
             val eqBars = arrayOf(b.eq31, b.eq44, b.eq60, b.eq80, b.eq150, b.eq250, b.eq360, b.eq460, b.eq700, b.eq900, b.eq1500, b.eq2500, b.eq4000, b.eq6000, b.eq8000, b.eq12000)
             val eqParts = mutableListOf<String>()
             var anyEqBoost = false
-            for (i in eqFreqs.indices) {
-                val gain = (eqBars[i].progress - 15) * 1.0f
-                if (gain > 0f) anyEqBoost = true
-                if (gain != 0f) eqParts.add("equalizer=f=${eqFreqs[i]}:width_type=q:width=${eqQ[i]}:g=$gain")
+            if (b.cbEqAktif.isChecked) {
+                for (i in eqFreqs.indices) {
+                    val gain = (eqBars[i].progress - 15) * 1.0f
+                    if (gain > 0f) anyEqBoost = true
+                    if (gain != 0f) eqParts.add("equalizer=f=${eqFreqs[i]}:width_type=q:width=${eqQ[i]}:g=$gain")
+                }
             }
             if (eqParts.isNotEmpty()) filters.add(eqParts.joinToString(","))
 
             // MASTERING: rantai penguat mastering — kompresor lembut +
             // makeup gain bertingkat + pilihan ruangan. Nilai 70 kini
             // menghasilkan perubahan yang nyata (dulu slider ini mati).
+            // Kini bersaklar sendiri (cbMasteringAktif).
             val master = b.seekMaster.progress
-            if (master > 0) {
+            val masterOn = b.cbMasteringAktif.isChecked && master > 0
+            if (masterOn) {
                 val m = master / 100f
                 val threshold = 0.9 - 0.5 * m            // 0.90 .. 0.40
                 val makeupDb = (m * 8).toInt()           // 0 .. +8 dB
@@ -226,29 +247,34 @@ object AudioFilterBuilder {
                 // + buildReverbStage) karena konvolusi butuh aliran IR
                 // tersendiri di grafik filter.
             }
-            // LIMITER: saklar kekuatannya sendiri, kini benar-benar terhubung.
+            // LIMITER: kini bersaklar sendiri (cbLimiterAktif) di
+            // samping penggeser kekuatannya.
             val limiter = b.seekLimiter.progress
-            if (limiter > 0) {
+            if (b.cbLimiterAktif.isChecked && limiter > 0) {
                 val limit = 0.99 - (limiter / 100f) * 0.29   // 0.99 .. 0.70
                 filters.add("alimiter=limit=$limit:attack=5:release=50")
-            } else if (anyEqBoost || b.seekMaster.progress > 0 || vol > 1f) {
-                // PERLINDUNGAN UJUNG RANTAI OTOMATIS: bila ada dorongan
-                // gain (EQ/mastering/volume) tetapi penggeser limiter
-                // pengguna di nol, pasang limiter pengaman lembut
-                // (0.95, attack cepat, release halus) agar bass yang
-                // didorong tinggi tetap panjang dan halus — tidak pecah
-                // dan tidak terpotong kasar. Bila pengguna mengatur
-                // limiternya sendiri, limiter itulah perlindungannya.
+            } else if (b.cbAutoLimiter.isChecked && (anyEqBoost || masterOn || volOn && vol > 1f)) {
+                // LIMITER PENGAMAN — DULU OTOMATIS & DIAM-DIAM: limiter
+                // 0.95 ini menempel sendiri setiap ada dorongan gain
+                // (EQ/mastering/volume) walau penggeser limiter di nol
+                // dan tanpa pengguna menyalakan apa pun — salah satu
+                // tahap tersembunyi yang membuat hasil simpan berbeda
+                // dari yang pengguna kira. Kini ia alat bersaklar
+                // SENDIRI (cbAutoLimiter): tidak dicentang = absen
+                // sepenuhnya. Bila pengguna mengatur limiternya sendiri,
+                // limiter itulah perlindungannya.
                 filters.add("alimiter=limit=0.95:attack=5:release=80:level=false")
             }
         }
 
         if (b.cbTabStereo.isChecked) {
+            // Panning dan Pelebaran Stereo kini bersaklar sendiri
+            // (cbPanAktif / cbStereoWidthAktif) di samping penggesernya.
             val pan = b.seekPanning.progress - 100
-            if (pan != 0) filters.add("pan=stereo|c0=c0*${if (pan < 0) 1 + pan / 100f else 1f}|c1=c1*${if (pan > 0) 1 - pan / 100f else 1f}")
+            if (b.cbPanAktif.isChecked && pan != 0) filters.add("pan=stereo|c0=c0*${if (pan < 0) 1 + pan / 100f else 1f}|c1=c1*${if (pan > 0) 1 - pan / 100f else 1f}")
             // Lebar stereo (dulu mati): extrastereo mempertegas perbedaan kanal.
             val width = b.seekStereo.progress
-            if (width > 0) filters.add("extrastereo=m=${1 + width / 100f}")
+            if (b.cbStereoWidthAktif.isChecked && width > 0) filters.add("extrastereo=m=${1 + width / 100f}")
             // Alat BARU: Tukar Kanal Kiri-Kanan.
             if (b.cbSwapChannels.isChecked) filters.add("pan=stereo|c0=c1|c1=c0")
         }
@@ -312,9 +338,16 @@ object AudioFilterBuilder {
             // — jangan sampai tertulis "aresample=null" yang tidak
             // valid bagi FFmpeg.
             val rate = b.spinnerResampleRate.selectedItem?.toString()?.toIntOrNull() ?: sourceSampleRate
-            filters.add(
-                if (b.cbSoxResample.isChecked) "aresample=$rate:resampler=soxr:precision=28"
-                else "aresample=$rate")
+            // Laju tujuan SAMA dengan laju berkas sumber dan SoX tidak
+            // dicentang = tidak ada perubahan apa pun: tahap aresample
+            // dilewati sepenuhnya (dulu tetap ditambahkan, sehingga
+            // sinyal tetap melewati resampler walau tidak ada yang
+            // diubah — pengolahan tanpa sepengetahuan pengguna).
+            if (rate != sourceSampleRate || b.cbSoxResample.isChecked) {
+                filters.add(
+                    if (b.cbSoxResample.isChecked) "aresample=$rate:resampler=soxr:precision=28"
+                    else "aresample=$rate")
+            }
         }
 
         // Hapus Watermark Suno (halaman Format): kotak ini SEBELUMNYA
@@ -344,7 +377,7 @@ object AudioFilterBuilder {
             // adalah pemrosesan rubberband mutu tinggi yang menstabilkan
             // nada apa adanya (pitch=1.0) — sesuai nama "Ringan".
             val autoTune = b.seekAutoTune.progress
-            if (autoTune > 0) filters.add(com.pla.manajer.util.AudioProHelper.getAutoTuneFilter(autoTune))
+            if (b.cbAutoTuneAktif.isChecked && autoTune > 0) filters.add(com.pla.manajer.util.AudioProHelper.getAutoTuneFilter(autoTune))
         }
 
         if (b.cbTabEfekSpesial.isChecked) {
@@ -356,10 +389,10 @@ object AudioFilterBuilder {
             // bergeser = karakter chipmunk/raksasa yang dimaksud); di
             // 32-bit rangkaian lama dipertahankan (batas platform).
             if (b.cbChipmunk.isChecked) filters.add(
-                if (com.pla.manajer.util.FfmpegCaps.RUBBERBAND) "rubberband=pitch=1.5:formant=shifted"
+                if (com.pla.manajer.util.RubberbandRuntime.isAvailable()) "rubberband=pitch=1.5:formant=shifted"
                 else "asetrate=44100*1.5,atempo=0.667")
             if (b.cbDeepVoice.isChecked) filters.add(
-                if (com.pla.manajer.util.FfmpegCaps.RUBBERBAND) "rubberband=pitch=0.8:formant=shifted"
+                if (com.pla.manajer.util.RubberbandRuntime.isAvailable()) "rubberband=pitch=0.8:formant=shifted"
                 else "asetrate=44100*0.8,atempo=1.25")
             if (b.cbTelephone.isChecked) filters.add("highpass=f=300,lowpass=f=3000")
             if (b.cbRadio.isChecked) filters.add("highpass=f=400,lowpass=f=3400,volume=1.3,acompressor=threshold=0.5:ratio=4")
@@ -411,10 +444,13 @@ object AudioFilterBuilder {
         // tabnya (cbTabFade) — tidak seperti tab lain, mematikannya
         // tidak mematikan fade/pengurang noise/dll. Kini dijaga sama.
         if (b.cbTabFade.isChecked) {
+            // Fade Masuk/Keluar kini bersaklar sendiri (cbFadeAktif) di
+            // samping kedua penggesernya; penggeser di atas nol tanpa
+            // centang tidak menghasilkan apa pun.
             val fadeIn = b.seekFadeIn.progress
             val fadeOut = b.seekFadeOut.progress
-            if (fadeIn > 0) filters.add("afade=t=in:st=0:d=$fadeIn")
-            if (fadeOut > 0) {
+            if (b.cbFadeAktif.isChecked && fadeIn > 0) filters.add("afade=t=in:st=0:d=$fadeIn")
+            if (b.cbFadeAktif.isChecked && fadeOut > 0) {
                 // BUG LAMA: fade keluar memakai st=9999 (mulai di detik
                 // 9999) sehingga untuk berkas biasa fade keluar TIDAK
                 // PERNAH terjadi. Kini dihitung dari durasi berkas:
@@ -443,6 +479,54 @@ object AudioFilterBuilder {
 
         if (customEffectFilter.isNotEmpty()) filters.add(customEffectFilter)
         return filters
+    }
+
+    /** Hasil perakitan grafik: string -filter_complex (null = tanpa grafik) + label aliran keluaran. */
+    data class AssembledGraph(val graph: String?, val outLabel: String)
+
+    /**
+     * SATU-SATUNYA perakitan grafik editor audio — dipakai oleh
+     * pratinjau (AudioPreviewManager) DAN ekspor/simpan
+     * (AudioProcessHelper.renderAudio) tanpa kecuali. Sebelumnya kedua
+     * jalur menyalin logika perakitan yang sama di dua tempat (rawan
+     * berbeda diam-diam); kini kesamaan bunyi pratinjau = hasil simpan
+     * dijamin oleh konstruksi: tidak ada cara merakit grafik selain
+     * lewat fungsi ini. Urutan tahap: rantai dasar (crossover
+     * menggantikan multiband menggantikan rantai serial), lalu Vinyl
+     * Crackle, lalu Gema konvolusi — sama untuk kedua jalur; yang
+     * membedakan pratinjau dan ekspor hanyalah hal di luar grafik
+     * (durasi render dan encoder keluaran).
+     */
+    fun assembleGraph(
+        simpleFilters: List<String>,
+        hasMb: Boolean,
+        mbIntensity: Int,
+        xoConfig: CrossoverConfig?,
+        reverb: ReverbSpec?,
+        sampleRate: Int,
+        vinylCrackle: Boolean
+    ): AssembledGraph {
+        val baseGraph: String?
+        val inLabel: String
+        when {
+            xoConfig != null -> { baseGraph = buildCrossoverFilterGraph(simpleFilters, xoConfig); inLabel = "xo_out" }
+            hasMb -> { baseGraph = buildMultibandFilterGraph(simpleFilters, mbIntensity); inLabel = "mb_out" }
+            simpleFilters.isNotEmpty() -> { baseGraph = "[0:a]${simpleFilters.joinToString(",")}[chain_out]"; inLabel = "chain_out" }
+            else -> { baseGraph = null; inLabel = "0:a" }
+        }
+        var graph = baseGraph
+        var outLabel = inLabel
+        if (vinylCrackle) {
+            val stage = buildVinylStage(outLabel, sampleRate)
+            graph = if (graph != null) "$graph;$stage" else stage
+            outLabel = "vc_out"
+        }
+        if (reverb != null) {
+            val stage = buildReverbStage(outLabel, reverb, sampleRate)
+            graph = if (graph != null) "$graph;$stage" else stage
+            outLabel = "rv_out"
+        }
+        return AssembledGraph(graph, outLabel)
     }
 
     /**

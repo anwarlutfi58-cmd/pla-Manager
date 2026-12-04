@@ -6,7 +6,17 @@ import com.pla.manajer.data.audio.AudioFormatConfig
 import com.pla.manajer.databinding.ActivityAudioEditorBinding
 
 object AudioUiSetupHelper {
-    
+
+    /**
+     * Laju sampel berkas sumber yang terakhir diketahui (diisi
+     * AudioEditorActivity sesudah pemeriksaan berkas selesai). Dipakai
+     * sebagai pilihan bawaan spinner Laju Sampel agar ekspor TIDAK
+     * me-resample berkas tanpa perlu — dulu bawaannya selalu 44100
+     * sehingga berkas 48000 Hz diam-diam diturunkan lajunya saat
+     * disimpan, sementara pratinjau tidak pernah me-resample.
+     */
+    var knownSourceSampleRate: Int = 44100
+
     /**
      * Terapkan aturan satu format ke spinner Bitrate & Sample Rate:
      * pasang adapter + pilih bawaan yang aman. Dipakai saat penyiapan
@@ -31,12 +41,45 @@ object AudioUiSetupHelper {
         // Update Sample Rate Spinner
         b.spinnerSampleRate.adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, rules.third)
 
-        // Auto-select default yang aman
-        b.spinnerBitrate.setSelection(0)
-        b.spinnerSampleRate.setSelection(rules.third.indexOf("44100").coerceAtLeast(0))
+        // Pilihan bawaan HARUS bermutu tinggi (penegasan pengguna:
+        // hasil simpan tidak boleh lebih buruk dari pratinjau).
+        // Bitrate: dulu setSelection(0) = pilihan TERENDAH (MP3 bawaan
+        // 64k!) — itulah penggerus mutu utama hasil simpan, karena
+        // pratinjau selalu 192k. Kini bawaan 192k (sama dengan
+        // pratinjau) bila tersedia, kalau tidak yang tertinggi.
+        val defBitrate = bitrates.indexOf("192k")
+        b.spinnerBitrate.setSelection(if (defBitrate >= 0) defBitrate else bitrates.lastIndex)
+        // Laju sampel: utamakan laju berkas sumber (tanpa resample);
+        // bila format tidak mengizinkannya, 44100; bila itu pun tidak
+        // ada, pilihan pertama aturan format.
+        val srcIdx = rules.third.indexOf(knownSourceSampleRate.toString())
+        val cdIdx = rules.third.indexOf("44100")
+        b.spinnerSampleRate.setSelection(
+            when {
+                srcIdx >= 0 -> srcIdx
+                cdIdx >= 0 -> cdIdx
+                else -> 0
+            }
+        )
     }
 
-    fun setupSmartSpinners(activity: AppCompatActivity, b: ActivityAudioEditorBinding) {
+    /**
+     * Pilih laju sampel berkas sumber pada spinner Laju Sampel bila
+     * format saat ini mengizinkannya. Dipanggil AudioEditorActivity
+     * sesudah pemeriksaan berkas selesai (di benang utama).
+     */
+    fun selectSourceSampleRate(b: ActivityAudioEditorBinding, sourceSampleRate: Int) {
+        knownSourceSampleRate = sourceSampleRate
+        val adapter = b.spinnerSampleRate.adapter ?: return
+        for (i in 0 until adapter.count) {
+            if (adapter.getItem(i)?.toString() == sourceSampleRate.toString()) {
+                b.spinnerSampleRate.setSelection(i)
+                break
+            }
+        }
+    }
+
+    fun setupSmartSpinners(activity: AppCompatActivity, b: ActivityAudioEditorBinding, onMasteringRoomChanged: () -> Unit = {}) {
         // Adapter Format
         b.spinnerFormat.adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, AudioFormatConfig.FORMAT_LABELS)
 
@@ -84,6 +127,13 @@ object AudioUiSetupHelper {
         b.spinnerMasterRoom.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, pos: Int, id: Long) {
                 com.pla.manajer.util.Prefs(activity).masteringRoom = pos
+                // Ruangan mastering mengubah spec Gema: pratinjau lama
+                // WAJIB dinyatakan tidak berlaku. Dulu perubahan ini
+                // tidak membatalkan pratinjau, sehingga yang didengar
+                // pengguna adalah ruangan LAMA sementara ekspor memakai
+                // ruangan BARU — salah satu sebab bunyi simpan berbeda
+                // dari pratinjau.
+                onMasteringRoomChanged()
             }
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
         }
@@ -99,7 +149,9 @@ object AudioUiSetupHelper {
             b.cbStereoWidener, b.cbVocalDoubler, b.cbWhisper, b.cbBreathControl, b.cbDeEsser, 
             b.cbChorus, b.cbRobotVoice, b.cbChipmunk, b.cbDeepVoice, b.cbTelephone, b.cbRadio, 
             b.cb8DAudio, b.cbTapeStop, b.cbVinylCrackle, b.cbNoiseReduction, b.cbHighPass, 
-            b.cbDeClick, b.cbSilenceRemove, b.cbEchoAktif, b.cbReverbAktif, b.cbGate, b.cbKaraoke, b.cbSwapChannels, b.cbHumRemover
+            b.cbDeClick, b.cbSilenceRemove, b.cbEchoAktif, b.cbReverbAktif, b.cbGate, b.cbKaraoke, b.cbSwapChannels, b.cbHumRemover,
+            b.cbPitchDynamics, b.cbVolumeAktif, b.cbEqAktif, b.cbMasteringAktif, b.cbLimiterAktif, b.cbAutoLimiter,
+            b.cbPanAktif, b.cbStereoWidthAktif, b.cbAutoTuneAktif, b.cbFadeAktif
         )
         allCbs.forEach { it.isChecked = false }
     }
@@ -173,7 +225,9 @@ object AudioUiSetupHelper {
             b.cbStereoWidener, b.cbVocalDoubler, b.cbWhisper, b.cbBreathControl, b.cbDeEsser, 
             b.cbChorus, b.cbRobotVoice, b.cbChipmunk, b.cbDeepVoice, b.cbTelephone, b.cbRadio, 
             b.cb8DAudio, b.cbTapeStop, b.cbVinylCrackle, b.cbNoiseReduction, b.cbHighPass, 
-            b.cbDeClick, b.cbSilenceRemove, b.cbEchoAktif, b.cbReverbAktif, b.cbGate, b.cbKaraoke, b.cbSwapChannels, b.cbHumRemover
+            b.cbDeClick, b.cbSilenceRemove, b.cbEchoAktif, b.cbReverbAktif, b.cbGate, b.cbKaraoke, b.cbSwapChannels, b.cbHumRemover,
+            b.cbPitchDynamics, b.cbVolumeAktif, b.cbEqAktif, b.cbMasteringAktif, b.cbLimiterAktif, b.cbAutoLimiter,
+            b.cbPanAktif, b.cbStereoWidthAktif, b.cbAutoTuneAktif, b.cbFadeAktif
         )
         allCbs.forEach { it.setOnClickListener { onDirty() } }
     }
