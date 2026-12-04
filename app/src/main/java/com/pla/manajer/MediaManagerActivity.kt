@@ -162,7 +162,7 @@ class MediaManagerActivity : AppCompatActivity() {
             "Batalkan Tanda" -> closeSelection()
         } }.show()
     }
-    private fun open(f: File) { if (f.isDirectory) { loadDir(f); return }; val ext = f.extension.lowercase(); when { ext in FileMenuHelper.audioExts -> miniPlayer.playViaService(f.absolutePath, getAudioList()); ext in FileMenuHelper.imageExts -> startActivity(Intent(this, ImageEditorActivity::class.java).putExtra("file_path", f.absolutePath)); else -> openExternal(f) } }
+    private fun open(f: File) { if (f.isDirectory) { loadDir(f); return }; val ext = f.extension.lowercase(); when { ext in FileMenuHelper.audioExts -> miniPlayer.playViaService(f.absolutePath, getAudioList()); ext in FileMenuHelper.imageExts -> startActivity(Intent(this, ImageEditorActivity::class.java).putExtra("file_path", f.absolutePath)); ext == "pdf" -> startActivity(Intent(this, PdfReaderActivity::class.java).putExtra("path", f.absolutePath)); else -> openExternal(f) } }
     private fun openExternal(f: File) { try { val uri = FileProvider.getUriForFile(this, "$packageName.provider", f); val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(f.extension.lowercase()) ?: "*/*"; startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW).apply { setDataAndType(uri, mime); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }, "Buka dengan")) } catch (_: Exception) { toast("Gagal buka file") } }
     private fun handleBack() { if (adapter.isSelectionMode) { closeSelection(); return }; if (currentDir != null) loadRoots() else finish() }
     override fun onBackPressed() { handleBack() }

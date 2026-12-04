@@ -320,10 +320,16 @@ object TxtPdfHelper {
                 } finally { foot.close() }
             }
 
+            // Judul yang tampil di pembaca PDF = judul berkas asal PERSIS
+            // (docTitle dari pemanggil adalah nama berkas asal tanpa
+            // akhiran, atau nama dokumen gabungan yang ditulis pengguna).
+            // Nama fitur TIDAK ditulis ke metadata yang terlihat pengguna:
+            // penulis persis isian pengguna (kosong tetap kosong), dan
+            // pembuat/penghasil hanya nama aplikasi.
             doc.documentInformation.title = docTitle
-            doc.documentInformation.author = s.author.ifBlank { "PLA TXT ke PDF" }
-            doc.documentInformation.creator = "PLA TXT ke PDF — pla-Manager"
-            doc.documentInformation.producer = "PLA TXT ke PDF — pla-Manager"
+            doc.documentInformation.author = s.author
+            doc.documentInformation.creator = "pla-Manager"
+            doc.documentInformation.producer = "pla-Manager"
 
             if (password.isNotEmpty()) {
                 val policy = StandardProtectionPolicy(password, password, AccessPermission())

@@ -68,6 +68,15 @@
         <!-- PLA Teks: editor teks bawaan. Hanya tipe teks yang benar-benar
              bisa dibuka/disunting yang didaftarkan. -->
         <activity android:name=".TxtPdfActivity" android:label="PLA TXT ke PDF" />
+        <!-- PLA PDF: pembaca PDF bawaan (PdfBox-Android, sama seperti
+             fitur TXT ke PDF — murni Java, jalan di g64 dan g32). -->
+        <activity android:name=".PdfReaderActivity" android:label="PLA PDF" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/pdf" />
+            </intent-filter>
+        </activity>
         <activity android:name=".TextEditorActivity" android:label="PLA Teks" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" /><action android:name="android.intent.action.EDIT" /><action android:name="android.intent.action.VIEW" />

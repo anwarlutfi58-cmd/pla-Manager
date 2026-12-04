@@ -166,6 +166,7 @@ class FileManagerActivity : AppCompatActivity() {
         if (f.isDirectory) { closeSelectionMode(); load(f); return }
         val ext = f.extension.lowercase()
         when {
+            ext == "pdf" -> startActivity(Intent(this, PdfReaderActivity::class.java).putExtra("path", f.absolutePath))
             ext in TextEditorActivity.TEXT_EXTS -> startActivity(Intent(this, TextEditorActivity::class.java).putExtra("path", f.absolutePath))
             ext in FileMenuHelper.codeExts -> startActivity(Intent(this, CodeEditorActivity::class.java).putExtra("path", f.absolutePath))
             ext in FileMenuHelper.audioExts -> miniPlayer.playViaService(f.absolutePath, getAudioList())

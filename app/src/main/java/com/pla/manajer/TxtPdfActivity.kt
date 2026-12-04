@@ -204,7 +204,7 @@ class TxtPdfActivity : AppCompatActivity() {
         if (prefs.pdfMode == 2) {
             // Mode gabung: minta nama dokumen gabungannya dulu.
             val input = EditText(this).apply {
-                setText(items.first().file.nameWithoutExtension + " Gabungan")
+                setText(baseTitle(items.first().name) + " Gabungan")
                 contentDescription = "Nama dokumen gabungan"
                 setSingleLine()
             }
@@ -238,7 +238,7 @@ class TxtPdfActivity : AppCompatActivity() {
                         progress("Menyiapkan berkas ${i + 1} dari ${targets.size}: ${item.name}")
                         try {
                             val text = withContext(Dispatchers.IO) { TxtPdfHelper.readText(item.file) }
-                            sections.add(TxtPdfHelper.Section(item.file.nameWithoutExtension, text))
+                            sections.add(TxtPdfHelper.Section(baseTitle(item.name), text))
                         } catch (e: TxtPdfHelper.TxtPdfException) {
                             report.add("Dilewati: ${item.name} — ${e.message}")
                         } catch (t: Throwable) {
@@ -264,7 +264,7 @@ class TxtPdfActivity : AppCompatActivity() {
                             val out = withContext(Dispatchers.IO) {
                                 val text = TxtPdfHelper.readText(item.file)
                                 TxtPdfHelper.convert(
-                                    this@TxtPdfActivity, item.file.nameWithoutExtension,
+                                    this@TxtPdfActivity, baseTitle(item.name),
                                     listOf(TxtPdfHelper.Section(null, text)), settings, password
                                 )
                             }
@@ -358,11 +358,12 @@ class TxtPdfActivity : AppCompatActivity() {
 
     private fun showPdfActions(outFile: File, source: File?) {
         if (!outFile.exists()) { toast("Berkas PDF-nya sudah tidak ada (mungkin dipindah atau dihapus)."); return }
-        val options = mutableListOf("Buka di Pembaca PDF", "Bagikan", "Edit Isi (Sunting Teksnya)")
+        val options = mutableListOf("Buka di PLA PDF", "Buka dengan Aplikasi Lain", "Bagikan", "Edit Isi (Sunting Teksnya)")
         if (source != null && source.exists()) options.add("Ubah Lagi dari Berkas Sumber")
         AlertDialog.Builder(this).setTitle(outFile.name).setItems(options.toTypedArray()) { _, which ->
             when (options[which]) {
-                "Buka di Pembaca PDF" -> openPdf(outFile)
+                "Buka di PLA PDF" -> openPdf(outFile)
+                "Buka dengan Aplikasi Lain" -> openPdfExternal(outFile)
                 "Bagikan" -> ShareHelper.shareFile(this, outFile)
                 "Edit Isi (Sunting Teksnya)" -> editPdfContent(outFile)
                 "Ubah Lagi dari Berkas Sumber" -> source?.let { runConvert(listOf(Item(it, it.name)), null) }
@@ -370,7 +371,12 @@ class TxtPdfActivity : AppCompatActivity() {
         }.setNegativeButton("Tutup", null).show()
     }
 
+    /** Buka hasil di pembaca PDF bawaan (PLA PDF), bukan aplikasi luar. */
     private fun openPdf(f: File) {
+        startActivity(Intent(this, PdfReaderActivity::class.java).putExtra("path", f.absolutePath))
+    }
+
+    private fun openPdfExternal(f: File) {
         try {
             val uri = FileProvider.getUriForFile(this, "$packageName.provider", f)
             startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW).apply {
@@ -378,9 +384,17 @@ class TxtPdfActivity : AppCompatActivity() {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }, "Buka PDF dengan"))
         } catch (_: Exception) {
-            toast("Tidak ada aplikasi pembaca PDF di HP ini.")
+            toast("Tidak ada aplikasi pembaca PDF lain di HP ini.")
         }
     }
+
+    /** Judul asal sebuah berkas: nama tampilannya TANPA akhiran.
+     * Dipakai untuk judul PDF, nama berkas hasil, dan kepala bagian
+     * mode gabung — SELALU dari nama asli yang dilihat pengguna
+     * (item.name), BUKAN dari berkas salinan cache (yang berawalan
+     * "txtpdf_"), supaya judul hasil persis judul sumbernya. */
+    private fun baseTitle(displayName: String): String =
+        displayName.substringBeforeLast('.', displayName).trim().ifEmpty { displayName }
 
     // ===== Sunting isi PDF: ekstrak teks → PLA Teks → buat ulang =====
     private fun editPdfContent(pdfFile: File) {
