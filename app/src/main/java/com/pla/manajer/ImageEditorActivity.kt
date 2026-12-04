@@ -207,10 +207,10 @@ class ImageEditorActivity : AppCompatActivity() {
         val brightness = b.seekBrightness.progress / 100f
         val contrast = b.seekContrast.progress / 100f
         val saturation = b.seekSaturation.progress / 100f
-        val filterName = b.spinnerFilters.selectedItem.toString()
-        val efekName = b.spinnerEfek.selectedItem.toString()
-        val w = b.spinnerWidth.selectedItem.toString().toInt()
-        val h = b.spinnerHeight.selectedItem.toString().toInt()
+        val filterName = b.spinnerFilters.selectedItem?.toString() ?: "Normal"
+        val efekName = b.spinnerEfek.selectedItem?.toString() ?: "Normal"
+        val w = b.spinnerWidth.selectedItem?.toString()?.toIntOrNull() ?: 1400
+        val h = b.spinnerHeight.selectedItem?.toString()?.toIntOrNull() ?: 1400
         val presetPos = b.spinnerPreset.selectedItemPosition
         val source = mutableBitmap
 
@@ -278,7 +278,7 @@ class ImageEditorActivity : AppCompatActivity() {
         // LATAR. Penjaga menangkap Throwable (bukan hanya Exception) agar
         // OutOfMemoryError saat mengompres bitmap besar pun berakhir
         // sebagai pesan gagal, bukan aplikasi tertutup.
-        val format = b.spinnerFormat.selectedItem.toString()
+        val format = b.spinnerFormat.selectedItem?.toString() ?: "JPG"
         val quality = if (b.cbCompress.isChecked) 50 else 100
         val bmp = mutableBitmap
 

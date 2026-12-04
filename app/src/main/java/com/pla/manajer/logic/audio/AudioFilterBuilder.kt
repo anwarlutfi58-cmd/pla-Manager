@@ -307,7 +307,11 @@ object AudioFilterBuilder {
             // Kotak "Gunakan SoX High Quality Resampler" SEBELUMNYA
             // MATI (tidak pernah dibaca). Kini terhubung: dicentang =
             // resampler SoX precision 28; tidak = resampler bawaan.
-            val rate = b.spinnerResampleRate.selectedItem
+            // Pilihan dibaca aman-null: bila entah bagaimana belum ada
+            // pilihan, pakai laju sampel berkas sumber (tanpa perubahan)
+            // — jangan sampai tertulis "aresample=null" yang tidak
+            // valid bagi FFmpeg.
+            val rate = b.spinnerResampleRate.selectedItem?.toString()?.toIntOrNull() ?: sourceSampleRate
             filters.add(
                 if (b.cbSoxResample.isChecked) "aresample=$rate:resampler=soxr:precision=28"
                 else "aresample=$rate")

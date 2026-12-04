@@ -7,43 +7,76 @@ import com.pla.manajer.databinding.ActivityAudioEditorBinding
 
 object AudioUiSetupHelper {
     
+    /**
+     * Terapkan aturan satu format ke spinner Bitrate & Sample Rate:
+     * pasang adapter + pilih bawaan yang aman. Dipakai saat penyiapan
+     * awal (format bawaan) dan setiap format diganti pengguna.
+     */
+    private fun applyFormatRules(activity: AppCompatActivity, b: ActivityAudioEditorBinding, fmtId: String) {
+        val rules = AudioFormatConfig.FORMAT_RULES[fmtId]
+            ?: AudioFormatConfig.FORMAT_RULES.getValue(AudioFormatConfig.FORMAT_IDS[0])
+
+        // Update Bitrate Spinner
+        val bitrates = if (rules.first == 0 && rules.second == 0) {
+            arrayOf("Auto / Lossless") // Untuk WAV/FLAC
+        } else {
+            val available = arrayOf("64k", "128k", "192k", "320k").filter { br ->
+                val kbps = br.replace("k", "").toInt()
+                kbps >= rules.first && kbps <= rules.second
+            }.toTypedArray()
+            if (available.isEmpty()) arrayOf("Auto") else available
+        }
+        b.spinnerBitrate.adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, bitrates)
+
+        // Update Sample Rate Spinner
+        b.spinnerSampleRate.adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, rules.third)
+
+        // Auto-select default yang aman
+        b.spinnerBitrate.setSelection(0)
+        b.spinnerSampleRate.setSelection(rules.third.indexOf("44100").coerceAtLeast(0))
+    }
+
     fun setupSmartSpinners(activity: AppCompatActivity, b: ActivityAudioEditorBinding) {
         // Adapter Format
         b.spinnerFormat.adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, AudioFormatConfig.FORMAT_LABELS)
-        
+
+        // PERBAIKAN NPE EKSPOR (jejak asli dari HP pengguna): adapter
+        // Bitrate & Sample Rate WAJIB terpasang sejak onCreate — TIDAK
+        // boleh hanya di dalam callback spinnerFormat seperti sebelumnya.
+        // Callback onItemSelected baru berjalan saat spinnerFormat ikut
+        // ter-layout, padahal spinnerFormat berada di halaman tab Format
+        // yang berstatus GONE selama tab lain yang aktif; akibatnya
+        // callback tidak pernah berjalan, kedua spinner itu tidak pernah
+        // beradapter, selectedItem-nya null, dan ekspor mati dengan
+        // NullPointerException di processAudio SEBELUM FFmpeg sempat
+        // jalan — persis pada pemakaian tombol Ekspor yang diketuk tanpa
+        // pernah membuka tab Format. Kini aturan format bawaan (indeks 0)
+        // diterapkan langsung di sini; callback hanya memperbarui.
+        applyFormatRules(activity, b, AudioFormatConfig.FORMAT_IDS[0])
+
         // Listener Cerdas: Saat Format Berubah
         b.spinnerFormat.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, pos: Int, id: Long) {
                 val fmtId = AudioFormatConfig.FORMAT_IDS[pos.coerceIn(0, AudioFormatConfig.FORMAT_IDS.size - 1)]
-                val rules = AudioFormatConfig.FORMAT_RULES[fmtId] ?: return
-                
-                // Update Bitrate Spinner
-                val bitrates = if (rules.first == 0 && rules.second == 0) {
-                    arrayOf("Auto / Lossless") // Untuk WAV/FLAC
-                } else {
-                    val available = arrayOf("64k", "128k", "192k", "320k").filter { br ->
-                        val kbps = br.replace("k", "").toInt()
-                        kbps >= rules.first && kbps <= rules.second
-                    }.toTypedArray()
-                    if (available.isEmpty()) arrayOf("Auto") else available
-                }
-                b.spinnerBitrate.adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, bitrates)
-                
-                // Update Sample Rate Spinner
-                b.spinnerSampleRate.adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, rules.third)
-                
-                // Auto-select default yang aman
-                b.spinnerBitrate.setSelection(0)
-                b.spinnerSampleRate.setSelection(rules.third.indexOf("44100").coerceAtLeast(0))
+                applyFormatRules(activity, b, fmtId)
             }
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
         }
-        
+
         // Spinner Lain (Static)
         b.spinnerQuality.adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, arrayOf("Kualitas Rendah", "Normal", "Tinggi"))
         b.spinnerSaveAs.adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, arrayOf("Simpan Normal", "Nada Dering", "Alarm", "Notifikasi"))
         b.spinnerBitDepth.adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, arrayOf("16-bit", "24-bit", "32-bit"))
         b.spinnerBitDepth.setSelection(1)
+
+        // Spinner laju Resample (tab Resample): adapter ini SEBELUMNYA
+        // TIDAK PERNAH dipasang di mana pun — tidak ada .adapter= di kode
+        // dan tidak ada android:entries di layout — sehingga
+        // selectedItem-nya selalu null dan pembangun filter menulis
+        // "aresample=null": perintah FFmpeg tidak valid yang menggagalkan
+        // pratinjau maupun ekspor setiap tab Resample dinyalakan.
+        b.spinnerResampleRate.adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, AudioFormatConfig.RESAMPLE_RATES)
+        b.spinnerResampleRate.setSelection(AudioFormatConfig.RESAMPLE_RATES.indexOf("44100").coerceAtLeast(0))
 
         // Pilihan ruangan mastering (butir 10b): tersimpan di Prefs.
         b.spinnerMasterRoom.adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, com.pla.manajer.logic.audio.AudioFilterBuilder.MASTERING_ROOMS)

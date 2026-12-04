@@ -18,5 +18,10 @@ object AudioFormatConfig {
         "aiff" to Triple(0, 0, arrayOf("44100", "48000"))
     )
     
+    // Laju sampel yang ditawarkan tab Resample. Adapter spinner-nya
+    // dipasang di AudioUiSetupHelper (sebelumnya tidak dipasang di mana
+    // pun sehingga pilihan selalu null -> "aresample=null").
+    val RESAMPLE_RATES = arrayOf("22050", "32000", "44100", "48000", "88200", "96000")
+
     val EQ_FREQUENCIES = intArrayOf(31, 44, 60, 80, 150, 250, 360, 460, 700, 900, 1500, 2500, 4000, 6000, 8000, 12000)
 }

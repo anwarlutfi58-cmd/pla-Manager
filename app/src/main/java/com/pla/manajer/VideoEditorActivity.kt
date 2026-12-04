@@ -352,12 +352,12 @@ class VideoEditorActivity : AppCompatActivity() {
         lastExportedFile = outputFile
 
         // Baca semua masukan UI di benang utama SEBELUM pekerjaan berat.
-        val effectFilter = VideoProHelper.getVisualFilter(b.spinnerEffects.selectedItem.toString())
-        val beautyCmd = getBeautyFilterCommand(b.spinnerVideoFilters.selectedItem.toString())
+        val effectFilter = VideoProHelper.getVisualFilter(b.spinnerEffects.selectedItem?.toString() ?: "")
+        val beautyCmd = getBeautyFilterCommand(b.spinnerVideoFilters.selectedItem?.toString() ?: "")
         val wmText = b.etWatermark.text.toString().replace("'", "").replace(":", " ")
         var wmCmd = ""
         if (wmText.isNotEmpty()) {
-            val pos = VideoProHelper.getWatermarkPosition(b.spinnerTextPos.selectedItem.toString())
+            val pos = VideoProHelper.getWatermarkPosition(b.spinnerTextPos.selectedItem?.toString() ?: "")
             val color = when (b.spinnerTextColor.selectedItemPosition) {
                 1 -> "black"; 2 -> "yellow"; 3 -> "red"; 4 -> "blue"; 5 -> "green"; else -> "white"
             }
@@ -463,12 +463,12 @@ class VideoEditorActivity : AppCompatActivity() {
         // Baca masukan UI di benang utama, lalu kerjakan penyalinan berkas
         // dan penyusunan perintah di benang LATAR (dulu semua penyalinan
         // gambar berjalan di benang utama -> berisiko ANR saat ekspor).
-        val effectFilter = VideoProHelper.getVisualFilter(b.spinnerEffects.selectedItem.toString())
-        val beautyCmd = getBeautyFilterCommand(b.spinnerVideoFilters.selectedItem.toString())
+        val effectFilter = VideoProHelper.getVisualFilter(b.spinnerEffects.selectedItem?.toString() ?: "")
+        val beautyCmd = getBeautyFilterCommand(b.spinnerVideoFilters.selectedItem?.toString() ?: "")
         val wmText = b.etWatermark.text.toString().replace("'", "").replace(":", " ")
         var wmCmd = ""
         if (wmText.isNotEmpty()) {
-            val pos = VideoProHelper.getWatermarkPosition(b.spinnerTextPos.selectedItem.toString())
+            val pos = VideoProHelper.getWatermarkPosition(b.spinnerTextPos.selectedItem?.toString() ?: "")
             val color = when (b.spinnerTextColor.selectedItemPosition) {
                 1 -> "black"; 2 -> "yellow"; 3 -> "red"; 4 -> "blue"; 5 -> "green"; else -> "white"
             }

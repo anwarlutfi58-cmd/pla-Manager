@@ -43,14 +43,19 @@ object FFmpegKit {
     }
 
     @JvmStatic
-    fun executeAsync(command: String, callback: ExecuteCallback) {
-        try {
+    fun executeAsync(command: String, callback: ExecuteCallback): FFmpegSession {
+        // Seperti FFmpegKit asli, kembalikan sesi pembawa id eksekusi
+        // agar pemanggil bisa membatalkan sesi ini secara khusus.
+        return try {
             ensureLogHook()
-            MobileFFmpeg.executeAsync(command) { _, returnCode ->
-                deliver(callback, FFmpegSession(ReturnCode(returnCode)))
+            val executionId = MobileFFmpeg.executeAsync(command) { eid, returnCode ->
+                deliver(callback, FFmpegSession(ReturnCode(returnCode), sessionId = eid))
             }
+            FFmpegSession(null, sessionId = executionId)
         } catch (t: Throwable) {
-            deliver(callback, FFmpegSession(ReturnCode(1)))
+            val failed = FFmpegSession(ReturnCode(1))
+            deliver(callback, failed)
+            failed
         }
     }
 
@@ -60,10 +65,21 @@ object FFmpegKit {
         callback: ExecuteCallback,
         @Suppress("UNUSED_PARAMETER") logCallback: LogCallback,
         @Suppress("UNUSED_PARAMETER") statisticsCallback: StatisticsCallback
-    ) {
+    ): FFmpegSession {
         // Callback log/statistik pemanggil di aplikasi saat ini selalu
         // kosong; eksekusi intinya sama dengan bentuk dua argumen.
-        executeAsync(command, callback)
+        return executeAsync(command, callback)
+    }
+
+    /** Batalkan satu eksekusi berjalan (padanan FFmpegKit.cancel(id)). */
+    @JvmStatic
+    fun cancel(sessionId: Long) {
+        try {
+            // MobileFFmpeg 4.4: nama metodenya FFmpeg.cancel(executionId)
+            // (bukan cancelExecution — itu nama di pembungkus RN/Flutter).
+            MobileFFmpeg.cancel(sessionId)
+        } catch (_: Throwable) {
+        }
     }
 
     private fun deliver(callback: ExecuteCallback, session: FFmpegSession) {

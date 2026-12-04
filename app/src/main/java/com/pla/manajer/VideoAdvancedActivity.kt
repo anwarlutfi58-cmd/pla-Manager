@@ -155,8 +155,8 @@ class VideoAdvancedActivity : AppCompatActivity() {
             0 -> "640:360"; 2 -> "1920:1080"; else -> "1280:720"
         }
         val (rw, rh) = resolution.split(":").map { it.toInt() }
-        val fps = b.spinnerFps.selectedItem.toString()
-        val bitrate = b.spinnerBitrate.selectedItem.toString()
+        val fps = b.spinnerFps.selectedItem?.toString() ?: "30"
+        val bitrate = b.spinnerBitrate.selectedItem?.toString() ?: "4M"
         val codec = if (b.spinnerCodec.selectedItemPosition == 1 && Build.VERSION.SDK_INT >= 24) "libx265" else "libx264"
 
         val transisiPos = b.spinnerTransisi.selectedItemPosition

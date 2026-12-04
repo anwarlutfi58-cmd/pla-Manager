@@ -45,7 +45,11 @@ fun interface StatisticsCallback {
 class FFmpegSession(
     val returnCode: ReturnCode?,
     val allLogsAsString: String? = null,
-    val failStackTrace: String? = null
+    val failStackTrace: String? = null,
+    // Meniru FFmpegSession.getSessionId() milik FFmpegKit asli: id
+    // eksekusi MobileFFmpeg, dipakai pengelola pratinjau untuk
+    // membatalkan pembangunan pratinjau yang sedang berjalan.
+    val sessionId: Long = 0L
 )
 
 class StreamInformation(

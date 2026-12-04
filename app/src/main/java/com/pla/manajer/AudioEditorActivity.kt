@@ -505,8 +505,13 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
             context = this, inputFile = inputFile, outputFile = outFile,
             simpleFilters = getFilters(), hasMb = needMultiband(), mbIntensity = b.seekMbIntensity.progress, xoConfig = crossoverConfig(),
             isTrim = b.cbTabTrim.isChecked, startTime = startTime, endTime = endTime,
-            format = fmt, bitDepth = b.spinnerBitDepth.selectedItem.toString(), qualityPercent = b.seekQuality.progress.coerceIn(10, 100),
-            bitrate = b.spinnerBitrate.selectedItem.toString(), sampleRate = b.spinnerSampleRate.selectedItem.toString(),
+            // Pembacaan spinner dijaga null dengan bawaan yang masuk
+            // akal (bit depth bawaan UI 24-bit; bitrate 192k = bawaan
+            // renderAudio; laju sampel mengikuti berkas sumber) — pola
+            // .selectedItem.toString() tanpa penjagaan di baris inilah
+            // yang membunuh ekspor dengan NullPointerException.
+            format = fmt, bitDepth = b.spinnerBitDepth.selectedItem?.toString() ?: "24-bit", qualityPercent = b.seekQuality.progress.coerceIn(10, 100),
+            bitrate = b.spinnerBitrate.selectedItem?.toString() ?: "192k", sampleRate = b.spinnerSampleRate.selectedItem?.toString() ?: sourceSampleRate.toString(),
             removeMeta = b.cbRemoveMetadata.isChecked,
             reverb = reverbSpec(), sourceSampleRate = sourceSampleRate, vinylCrackle = vinylOn(),
             onSuccess = { file -> runOnUiThread { b.btnProcess.isEnabled = true; notif.hideEdit(); AudioSystemHelper.registerToMediaStore(this, file, ext); b.tvProgress.text = "Berhasil disimpan di:\nPlaProjects/Edit_Audio/${file.name}"; Toast.makeText(this, "Audio berhasil diproses!", Toast.LENGTH_LONG).show() } },
