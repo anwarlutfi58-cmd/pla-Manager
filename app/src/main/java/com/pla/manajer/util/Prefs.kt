@@ -187,6 +187,56 @@ class Prefs(context: Context) {
         get() = prefs.getBoolean("eq_enabled", false)
         set(value) = prefs.edit().putBoolean("eq_enabled", value).apply()
 
+    // ===== Efek suara PEMUTAR (hanya sesi pemutar aplikasi ini) =====
+    // Aturan centang Lutfi: saklar mati = efek TIDAK ditempelkan sama
+    // sekali ke sesi pemutar (bukan sekadar dinonaktifkan). Bawaan MATI:
+    // equalizer layar pemutar lama memang selalu menyala tetapi pitanya
+    // datar dan tidak pernah tersimpan, jadi mati tidak mengubah bunyi
+    // siapa pun — pengguna menyalakan sendiri dari menu Efek Suara
+    // Pemutar bila ingin memakai.
+    var playerEqEnabled: Boolean
+        get() = prefs.getBoolean("player_eq_enabled", false)
+        set(value) = prefs.edit().putBoolean("player_eq_enabled", value).apply()
+
+    // Level pita equalizer pemutar disimpan per frekuensi tengah (Hz),
+    // dalam milibel, mengikuti pola penyimpanan EQ global.
+    fun setPlayerEqLevel(freqHz: Int, levelMb: Int) {
+        prefs.edit().putInt("player_eq_freq_$freqHz", levelMb).apply()
+    }
+
+    fun getPlayerEqLevel(freqHz: Int): Int? {
+        val key = "player_eq_freq_$freqHz"
+        return if (prefs.contains(key)) prefs.getInt(key, 0) else null
+    }
+
+    var playerBassEnabled: Boolean
+        get() = prefs.getBoolean("player_bass_enabled", false)
+        set(value) = prefs.edit().putBoolean("player_bass_enabled", value).apply()
+
+    // Kekuatan BassBoost pemutar, 0–1000 (satuan audiofx).
+    var playerBassStrength: Int
+        get() = prefs.getInt("player_bass_strength", 0)
+        set(value) = prefs.edit().putInt("player_bass_strength", value.coerceIn(0, 1000)).apply()
+
+    // ===== Saklar tampilan kartu Beranda (Pengaturan) =====
+    // Bawaan TAMPIL (true) untuk semua kartu yang selama ini selalu
+    // tampil, agar keadaan awal Beranda tidak berubah bagi pengguna.
+    var showHomeCloud: Boolean
+        get() = prefs.getBoolean("show_home_cloud", true)
+        set(value) = prefs.edit().putBoolean("show_home_cloud", value).apply()
+
+    var showHomeTrash: Boolean
+        get() = prefs.getBoolean("show_home_trash", true)
+        set(value) = prefs.edit().putBoolean("show_home_trash", value).apply()
+
+    var showHomeFavorites: Boolean
+        get() = prefs.getBoolean("show_home_favorites", true)
+        set(value) = prefs.edit().putBoolean("show_home_favorites", value).apply()
+
+    var showHomeProjects: Boolean
+        get() = prefs.getBoolean("show_home_projects", true)
+        set(value) = prefs.edit().putBoolean("show_home_projects", value).apply()
+
     var bassBoost: Int
         get() = prefs.getInt("eq_bass_boost", 0)
         set(value) = prefs.edit().putInt("eq_bass_boost", value.coerceIn(0, 1000)).apply()

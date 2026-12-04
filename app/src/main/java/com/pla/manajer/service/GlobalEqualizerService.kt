@@ -78,6 +78,11 @@ class GlobalEqualizerService : Service() {
         // Tempel ke sesi campuran global (0) — menjangkau pemutaran yang
         // tidak menyiarkan sesi efeknya sendiri.
         GlobalFxEngine.attach(0)
+        // SATU LAGU SATU RANTAI: bunyi pemutar internal aplikasi ini
+        // mulai sekarang diproses di sesi campuran global (0) ini saja.
+        // Lepas tempelan di sesi pemutarnya sendiri bila masih ada,
+        // supaya tidak melewati dua rantai yang sama.
+        try { com.pla.manajer.util.PlaAudioFx.release() } catch (_: Throwable) {}
         registerSessionReceiver()
         refreshNotification()
         return START_STICKY

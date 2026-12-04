@@ -39,10 +39,13 @@ class MusicPlaybackService : Service() {
                 val pos = PlaMediaPlayer.getCurrentPosition()
                 updateSessionState(true)
                 // Update notifikasi dengan posisi terbaru (durasi bergerak!)
-                try {
-                    val n = buildMediaStyleNotification(title, true, dur, pos)
-                    startForeground(NotificationHelper.ID_PLAYER, n)
-                } catch (_: Exception) {}
+                // Beban dikurangi: dulu SETIAP DETIK notifikasi dibangun
+                // dua kali penuh (buildMediaStyleNotification +
+                // startForeground, lalu showPlayer membangun lagi untuk
+                // ID yang sama). Sekarang cukup satu jalur — showPlayer —
+                // yang isinya sama persis (judul, posisi/durasi, tombol);
+                // layanan tetap latar depan dari startForeground awal
+                // saat lagu mulai diputar.
                 notif.showPlayer(title, true, mediaSession, dur, pos)
                 // Broadcast posisi ke Activity juga
                 notifyStateChanged(true)

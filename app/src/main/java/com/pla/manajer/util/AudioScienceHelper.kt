@@ -20,7 +20,7 @@ object AudioScienceHelper {
     // alatnya sendiri yang bersaklar (AGC / Normalisasi / Penstabil
     // Keras Suara). Efek ini kini mengerjakan persis namanya saja.
     fun getPhaseVocoder(speed: Float): String =
-        if (RubberbandRuntime.isAvailable()) "rubberband=tempo=$speed:pitch=1:formant=preserved:pitchq=quality:transients=mixed:detector=compound:phase=laminar:window=long:smoothing=on:channels=together"
+        if (RubberbandRuntime.isAvailable()) "rubberband=tempo=$speed:pitch=1:formant=preserved:pitchq=quality:transients=crisp:detector=compound:phase=laminar:window=standard:smoothing=off:channels=together"
         else atempoChain(speed) + ",aresample=resampler=soxr:precision=28"
     // asubcut baru ada sejak FFmpeg 5.0; di 32-bit diganti highpass yang
     // perannya sama (memotong sub-bass di bawah 200 Hz).
@@ -75,7 +75,7 @@ object AudioScienceHelper {
     // kebetulan 44100 — pada berkas 48000 geserannya meleset dan
     // durasinya ikut berubah.
     fun getFormantShifting(): String =
-        if (RubberbandRuntime.isAvailable()) "rubberband=pitch=1.2:formant=preserved:pitchq=quality:transients=mixed:detector=compound:phase=laminar:window=long:smoothing=on:channels=together"
+        if (RubberbandRuntime.isAvailable()) "rubberband=pitch=1.2:formant=preserved:pitchq=quality:transients=crisp:detector=compound:phase=laminar:window=standard:smoothing=off:channels=together"
         else "aresample=44100:resampler=soxr:precision=28,asetrate=52920,atempo=0.833333,aresample=44100:resampler=soxr:precision=28"
     // Koreksi pitch memakai filter rubberband yang BENAR-BENAR ada di
     // FFmpeg. Sebelumnya fungsi ini mengembalikan "autotalent" — nama itu
@@ -85,6 +85,6 @@ object AudioScienceHelper {
     // pitch=1.0 berarti nada TIDAK digeser; di 32-bit tanpa rubberband
     // koreksi ini setara lewati-saja (anull) — tidak ada nada yang diubah.
     fun getPitchCorrection(): String =
-        if (RubberbandRuntime.isAvailable()) "rubberband=pitch=1.0:formant=preserved:pitchq=quality:transients=mixed:detector=compound:phase=laminar:window=long:smoothing=on:channels=together"
+        if (RubberbandRuntime.isAvailable()) "rubberband=pitch=1.0:formant=preserved:pitchq=quality:transients=crisp:detector=compound:phase=laminar:window=standard:smoothing=off:channels=together"
         else "anull"
 }

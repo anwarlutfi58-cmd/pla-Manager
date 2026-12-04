@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
 import android.net.Uri
 import android.os.Build
@@ -19,11 +20,16 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.pla.manajer.databinding.ActivityAudioPlayerBinding
+import com.pla.manajer.service.GlobalEqualizerService
+import com.pla.manajer.ui.GlobalEqualizerActivity
 import com.pla.manajer.util.MusicPlaybackService
 import com.pla.manajer.util.NotificationHelper
+import com.pla.manajer.util.PlaAudioFx
 import com.pla.manajer.util.PlaMediaPlayer
+import com.pla.manajer.util.Prefs
 import java.io.File
 import java.io.FileOutputStream
+import kotlin.math.roundToInt
 
 class AudioPlayerActivity : AppCompatActivity() {
     private lateinit var b: ActivityAudioPlayerBinding
@@ -32,8 +38,16 @@ class AudioPlayerActivity : AppCompatActivity() {
     private var filePaths: List<String> = emptyList()
     private var isShuffle = false
     private var repeatMode = 0
+    // Efek suara PEMUTAR (sesi pemutar aplikasi ini saja). Instansi
+    // dibuat SEKALI per sesi audio; nilai parameternya (level pita,
+    // kekuatan bass) diubah REAL-TIME pada instansi yang hidup lewat
+    // setBandLevel/setStrength — tidak pernah dibuat ulang hanya
+    // karena ada siaran keadaan atau penggeser digeser.
     private var equalizer: Equalizer? = null
-    private val savedBandLevels = mutableMapOf<Short, Short>()
+    private var equalizerSession = -1
+    private var playerBass: BassBoost? = null
+    private var playerBassSession = -1
+    private val fxPrefs by lazy { Prefs(this) }
     private lateinit var notif: NotificationHelper
 
     /** FIX: Terima judul + durasi + posisi langsung dari Service (sumber kebenaran) */
@@ -64,7 +78,13 @@ class AudioPlayerActivity : AppCompatActivity() {
                         b.tvCurrent.text = formatTime(position)
                         b.tvTotal.text = formatTime(duration)
                     }
-                    attachEqualizer()
+                    // Siaran keadaan hanya memperbarui tampilan.
+                    // ensurePlayerFx() tidak membuat ulang efek pada
+                    // sesi yang sama — dulu attachEqualizer() di sini
+                    // me-release + membuat Equalizer baru TIAP 1 DETIK,
+                    // dan itulah bunyi megap-megap seperti listrik
+                    // padam-nyala yang dilaporkan pengguna.
+                    ensurePlayerFx()
                 }
                 ACTION_FINISHED -> updateTombolPutar(false)
             }
@@ -115,7 +135,7 @@ class AudioPlayerActivity : AppCompatActivity() {
         b.btnShuffle.setOnClickListener { isShuffle = !isShuffle; b.btnShuffle.setColorFilter(if (isShuffle) 0xFF00BFA5.toInt() else 0xFF555555.toInt()); Toast.makeText(this, if (isShuffle) "Acak Aktif" else "Acak Mati", Toast.LENGTH_SHORT).show() }
         b.btnRepeat.setOnClickListener { repeatMode = (repeatMode + 1) % 3; updateRepeatIcon(); Toast.makeText(this, when (repeatMode) { 0 -> "Ulangi: Mati"; 1 -> "Ulangi: Semua"; else -> "Ulangi: Lagu Ini" }, Toast.LENGTH_SHORT).show() }
         b.btnShare.setOnClickListener { shareCurrentSong() }
-        b.btnEqualizer.setOnClickListener { showEqualizerDialog() }
+        b.btnEqualizer.setOnClickListener { showPlayerEffectsDialog() }
 
         // FIX: Kalau musik SUDAH DIPUTAR (dari mini-player/file manager), JANGAN restart!
         // Hanya tampilkan UI sesuai state Service saat ini.
@@ -130,7 +150,7 @@ class AudioPlayerActivity : AppCompatActivity() {
                 if (dur > 0) { b.seekBar.max = dur; b.seekBar.progress = pos; b.tvCurrent.text = formatTime(pos); b.tvTotal.text = formatTime(dur) }
             }
             b.tvCounter.text = "${currentIndex + 1} dari ${filePaths.size}"
-            attachEqualizer()
+            ensurePlayerFx()
         } else {
             // Belum ada musik → mulai baru
             startPlaybackService()
@@ -180,10 +200,81 @@ class AudioPlayerActivity : AppCompatActivity() {
         ContextCompat.registerReceiver(this, stateReceiver, f, ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
-    private fun attachEqualizer() {
+    /**
+     * Pastikan efek pemutar sesuai saklarnya masing-masing.
+     * Aturan centang: saklar MATI = efek TIDAK ditempelkan sama sekali
+     * (instansi dilepas). Saklar MENYALA = instansi dibuat SEKALI per
+     * sesi audio; lagu baru (sesi baru) membuat instansi baru satu
+     * kali, dan sesudah itu semua perubahan penggeser diterapkan
+     * REAL-TIME ke instansi yang hidup.
+     */
+    private fun ensurePlayerFx() {
+        ensurePlayerEq()
+        ensurePlayerBass()
+    }
+
+    private fun ensurePlayerEq() {
+        if (!fxPrefs.playerEqEnabled) { releasePlayerEq(); return }
         val sid = PlaMediaPlayer.audioSessionId; if (sid <= 0) return
+        if (equalizer != null && equalizerSession == sid) {
+            // Sesi sama: instansi yang hidup dipakai terus, tidak
+            // dibuat ulang. Nilai pitanya diubah lewat setBandLevel.
+            try { equalizer?.enabled = true } catch (_: Throwable) {}
+            return
+        }
         equalizer?.release()
-        equalizer = Equalizer(0, sid).apply { enabled = true; savedBandLevels.forEach { (band, level) -> setBandLevel(band, level) } }
+        equalizerSession = sid
+        equalizer = try {
+            Equalizer(0, sid).apply {
+                enabled = true
+                // Terapkan level tersimpan (per frekuensi) satu kali
+                // saat instansi sesi ini dibuat.
+                for (i in 0 until numberOfBands) {
+                    val band = i.toShort()
+                    val freq = try { getCenterFreq(band) / 1000 } catch (_: Throwable) { 0 }
+                    val saved = if (freq > 0) fxPrefs.getPlayerEqLevel(freq) else null
+                    if (saved != null) {
+                        try { setBandLevel(band, saved.toShort()) } catch (_: Throwable) {}
+                    }
+                }
+            }
+        } catch (_: Throwable) { null }
+    }
+
+    private fun releasePlayerEq() {
+        try { equalizer?.release() } catch (_: Throwable) {}
+        equalizer = null
+        equalizerSession = -1
+    }
+
+    private fun ensurePlayerBass() {
+        if (!fxPrefs.playerBassEnabled) { releasePlayerBass(); return }
+        val sid = PlaMediaPlayer.audioSessionId; if (sid <= 0) return
+        if (playerBass != null && playerBassSession == sid) {
+            try { playerBass?.enabled = true } catch (_: Throwable) {}
+            applyPlayerBassStrength()
+            return
+        }
+        playerBass?.release()
+        playerBassSession = sid
+        playerBass = try {
+            BassBoost(0, sid).apply { enabled = true }
+        } catch (_: Throwable) { null }
+        applyPlayerBassStrength()
+    }
+
+    /** Kekuatan bass diterapkan ke instansi yang HIDUP — real-time. */
+    private fun applyPlayerBassStrength() {
+        val bass = playerBass ?: return
+        if (bass.strengthSupported) {
+            try { bass.setStrength(fxPrefs.playerBassStrength.toShort()) } catch (_: Throwable) {}
+        }
+    }
+
+    private fun releasePlayerBass() {
+        try { playerBass?.release() } catch (_: Throwable) {}
+        playerBass = null
+        playerBassSession = -1
     }
 
     private fun updateTombolPutar(isPlaying: Boolean) {
@@ -205,16 +296,204 @@ class AudioPlayerActivity : AppCompatActivity() {
         catch (e: Exception) { Toast.makeText(this, "Gagal: ${e.message}", Toast.LENGTH_SHORT).show() }
     }
 
-    private fun showEqualizerDialog() {
-        if (equalizer == null) { Toast.makeText(this, "Tidak ada audio diputar", Toast.LENGTH_SHORT).show(); return }
-        val scroll = android.widget.ScrollView(this); val layout = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.VERTICAL; setPadding(50, 20, 50, 20) }; scroll.addView(layout)
-        val range = equalizer!!.bandLevelRange
-        for (i in 0 until equalizer!!.numberOfBands) {
-            val band = i.toShort(); val freq = equalizer!!.getCenterFreq(band) / 1000
-            layout.addView(android.widget.TextView(this).apply { text = if (freq >= 1000) "${freq/1000} kHz" else "$freq Hz"; setTextColor(0xFFFFFFFF.toInt()); setPadding(0, 20, 0, 0) })
-            layout.addView(SeekBar(this).apply { max = (range[1] - range[0]).toInt(); progress = ((savedBandLevels[band] ?: equalizer!!.getBandLevel(band)) - range[0]).toInt(); setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener { override fun onProgressChanged(sb: SeekBar?, p: Int, u: Boolean) { if (u) { val lv = (p + range[0]).toShort(); equalizer!!.setBandLevel(band, lv); savedBandLevels[band] = lv } }; override fun onStartTrackingTouch(sb: SeekBar?) {}; override fun onStopTrackingTouch(sb: SeekBar?) {} }) })
+    /**
+     * Menu EFEK SUARA PEMUTAR — satu pintu, tiga bagian bernama jelas:
+     * 1) Equalizer Pemutar (audiofx sesi pemutar, milik aplikasi ini),
+     * 2) Penguat Bass Pemutar (audiofx sesi pemutar),
+     * 3) Equalizer Global (mesin semua aplikasi — saklar + status +
+     *    tombol ke layarnya sendiri; 32 pita & Bass Boost global TIDAK
+     *    didobel di sini).
+     * Dulu tombol ini membuka panel equalizer perangkat tanpa nama
+     * pemilik dan tanpa saklar, sehingga terlihat seperti "equalizer
+     * sistem" dan tercampur dengan yang global.
+     * Semua penggeser di menu ini REAL-TIME: nilainya ditulis langsung
+     * ke instansi efek yang sedang hidup (setBandLevel / setStrength)
+     * selagi lagu diputar — bukan render, bukan buat ulang efek, bukan
+     * menunggu lagu berikutnya.
+     */
+    private fun showPlayerEffectsDialog() {
+        val scroll = android.widget.ScrollView(this)
+        val layout = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(50, 20, 50, 20)
         }
-        AlertDialog.Builder(this).setTitle("Efek Suara (Equalizer)").setView(scroll).setPositiveButton("Tutup", null).show()
+        scroll.addView(layout)
+
+        fun header(text: String) = android.widget.TextView(this).apply {
+            this.text = text
+            textSize = 16f
+            setTextColor(0xFF00BFA5.toInt())
+            setPadding(0, 28, 0, 4)
+            contentDescription = text
+        }
+        fun note(text: String) = android.widget.TextView(this).apply {
+            this.text = text
+            textSize = 12f
+            setTextColor(0xFFB0B0B0.toInt())
+            setPadding(0, 0, 0, 8)
+        }
+
+        // ===== BAGIAN 1: EQUALIZER PEMUTAR =====
+        layout.addView(header("Equalizer Pemutar"))
+        layout.addView(note("Hanya untuk musik yang diputar di aplikasi ini. Menggeser pita langsung mengubah bunyi saat itu juga, selagi lagu diputar."))
+        val eqBandContainer = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+        }
+        val eqSwitch = android.widget.Switch(this).apply {
+            text = "Aktifkan Equalizer Pemutar"
+            contentDescription = "Saklar Equalizer Pemutar"
+            setTextColor(0xFFFFFFFF.toInt())
+            isChecked = fxPrefs.playerEqEnabled
+        }
+        layout.addView(eqSwitch)
+        layout.addView(eqBandContainer)
+
+        fun populateEqBands() {
+            eqBandContainer.removeAllViews()
+            val eq = equalizer
+            if (eq == null) {
+                eqBandContainer.addView(note("Equalizer pemutar belum menempel — saklarnya harus menyala dan ada lagu yang sedang diputar."))
+                return
+            }
+            val range = eq.bandLevelRange
+            for (i in 0 until eq.numberOfBands) {
+                val band = i.toShort()
+                val freq = try { eq.getCenterFreq(band) / 1000 } catch (_: Throwable) { 0 }
+                val freqText = if (freq >= 1000) "${freq / 1000} kHz" else "$freq Hz"
+                val level = try { eq.getBandLevel(band).toInt() } catch (_: Throwable) { 0 }
+                val label = android.widget.TextView(this).apply {
+                    text = "$freqText : ${(level / 100.0).roundToInt()} dB"
+                    setTextColor(0xFFFFFFFF.toInt())
+                    setPadding(0, 16, 0, 0)
+                }
+                eqBandContainer.addView(label)
+                eqBandContainer.addView(SeekBar(this).apply {
+                    max = (range[1] - range[0]).toInt()
+                    progress = level - range[0]
+                    isEnabled = fxPrefs.playerEqEnabled
+                    contentDescription = "Pita Equalizer Pemutar $freqText, ${(level / 100.0).roundToInt()} desibel"
+                    setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                        override fun onProgressChanged(sb: SeekBar?, p: Int, u: Boolean) {
+                            if (u) {
+                                val lv = (p + range[0]).toShort()
+                                // REAL-TIME: tulis langsung ke instansi
+                                // Equalizer yang sedang hidup.
+                                try { equalizer?.setBandLevel(band, lv) } catch (_: Throwable) {}
+                                if (freq > 0) fxPrefs.setPlayerEqLevel(freq, lv.toInt())
+                                label.text = "$freqText : ${(lv / 100.0).roundToInt()} dB"
+                                contentDescription = "Pita Equalizer Pemutar $freqText, ${(lv / 100.0).roundToInt()} desibel"
+                            }
+                        }
+                        override fun onStartTrackingTouch(sb: SeekBar?) {}
+                        override fun onStopTrackingTouch(sb: SeekBar?) {}
+                    })
+                })
+            }
+        }
+        populateEqBands()
+        eqSwitch.setOnCheckedChangeListener { _, checked ->
+            fxPrefs.playerEqEnabled = checked
+            if (checked) {
+                ensurePlayerEq()
+                if (equalizer == null) Toast.makeText(this, "Putar lagu dulu agar Equalizer Pemutar bisa menempel.", Toast.LENGTH_SHORT).show()
+            } else {
+                // Saklar mati = efek dilepas dari sesi, bukan hanya diam.
+                releasePlayerEq()
+            }
+            populateEqBands()
+        }
+
+        // ===== BAGIAN 2: PENGUAT BASS PEMUTAR =====
+        layout.addView(header("Penguat Bass Pemutar"))
+        layout.addView(note("Hanya untuk musik yang diputar di aplikasi ini. Menggeser kekuatan langsung mengubah bunyi saat itu juga."))
+        val bassSwitch = android.widget.Switch(this).apply {
+            text = "Aktifkan Penguat Bass Pemutar"
+            contentDescription = "Saklar Penguat Bass Pemutar"
+            setTextColor(0xFFFFFFFF.toInt())
+            isChecked = fxPrefs.playerBassEnabled
+        }
+        layout.addView(bassSwitch)
+        val bassLabel = android.widget.TextView(this).apply {
+            text = "Bass Pemutar: ${fxPrefs.playerBassStrength / 10}%"
+            setTextColor(0xFFFFFFFF.toInt())
+            setPadding(0, 12, 0, 0)
+        }
+        layout.addView(bassLabel)
+        val bassSeek = SeekBar(this).apply {
+            max = 100
+            progress = fxPrefs.playerBassStrength / 10
+            isEnabled = fxPrefs.playerBassEnabled
+            contentDescription = "Penggeser Bass Pemutar, ${fxPrefs.playerBassStrength / 10} persen"
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar?, p: Int, u: Boolean) {
+                    if (u) {
+                        fxPrefs.playerBassStrength = p * 10
+                        // REAL-TIME: kekuatan baru ditulis langsung ke
+                        // instansi BassBoost yang sedang hidup.
+                        applyPlayerBassStrength()
+                        bassLabel.text = "Bass Pemutar: $p%"
+                        contentDescription = "Penggeser Bass Pemutar, $p persen"
+                    }
+                }
+                override fun onStartTrackingTouch(sb: SeekBar?) {}
+                override fun onStopTrackingTouch(sb: SeekBar?) {}
+            })
+        }
+        layout.addView(bassSeek)
+        bassSwitch.setOnCheckedChangeListener { _, checked ->
+            fxPrefs.playerBassEnabled = checked
+            if (checked) {
+                ensurePlayerBass()
+                if (playerBass == null) Toast.makeText(this, "Putar lagu dulu agar Penguat Bass Pemutar bisa menempel.", Toast.LENGTH_SHORT).show()
+            } else {
+                releasePlayerBass()
+            }
+            bassSeek.isEnabled = checked
+        }
+
+        // ===== BAGIAN 3: EQUALIZER GLOBAL (SEMUA APLIKASI) =====
+        layout.addView(header("Equalizer Global"))
+        layout.addView(note("Untuk SEMUA aplikasi di HP ini (YouTube, Spotify, dan pemutar ini juga). Setelan lengkapnya — 32 pita dan Bass Boost global — ada di layar Equalizer Global, tidak didobel di sini. Bila Equalizer Global menyala, suara pemutar ini diproses oleh mesin global dalam satu rantai; Equalizer Pemutar dan Bass Pemutar di atas adalah lapisan tambahan milik pemutar ini saja, hanya bekerja bila saklarnya masing-masing menyala."))
+        val globalStatus = android.widget.TextView(this).apply {
+            setTextColor(0xFF80CBC4.toInt())
+            setPadding(0, 4, 0, 4)
+        }
+        fun refreshGlobalStatus() {
+            val t = if (fxPrefs.eqEnabled) "Status: Equalizer Global MENYALA" else "Status: Equalizer Global MATI"
+            globalStatus.text = t
+            globalStatus.contentDescription = t
+        }
+        refreshGlobalStatus()
+        layout.addView(globalStatus)
+        val globalSwitch = android.widget.Switch(this).apply {
+            text = "Aktifkan Equalizer Global"
+            contentDescription = "Saklar Equalizer Global"
+            setTextColor(0xFFFFFFFF.toInt())
+            isChecked = fxPrefs.eqEnabled
+            setOnCheckedChangeListener { _, checked ->
+                fxPrefs.eqEnabled = checked
+                PlaAudioFx.applyAll()
+                if (checked) {
+                    val intent = Intent(this@AudioPlayerActivity, GlobalEqualizerService::class.java)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+                    Toast.makeText(this@AudioPlayerActivity, "Equalizer Global AKTIF untuk semua aplikasi.", Toast.LENGTH_SHORT).show()
+                } else {
+                    stopService(Intent(this@AudioPlayerActivity, GlobalEqualizerService::class.java))
+                    Toast.makeText(this@AudioPlayerActivity, "Equalizer Global MATI.", Toast.LENGTH_SHORT).show()
+                }
+                refreshGlobalStatus()
+            }
+        }
+        layout.addView(globalSwitch)
+        layout.addView(android.widget.Button(this).apply {
+            text = "Buka Layar Equalizer Global"
+            contentDescription = "Buka Layar Equalizer Global"
+            setOnClickListener {
+                startActivity(Intent(this@AudioPlayerActivity, GlobalEqualizerActivity::class.java))
+            }
+        })
+
+        AlertDialog.Builder(this).setTitle("Efek Suara Pemutar").setView(scroll).setPositiveButton("Tutup", null).show()
     }
 
     /** FIX: Seekbar update real-time dari PlaMediaPlayer (fallback kalau broadcast terlambat) */
@@ -240,7 +519,7 @@ class AudioPlayerActivity : AppCompatActivity() {
             val dur = PlaMediaPlayer.getDuration(); val pos = PlaMediaPlayer.getCurrentPosition()
             if (dur > 0) { b.seekBar.max = dur; b.seekBar.progress = pos; b.tvCurrent.text = formatTime(pos); b.tvTotal.text = formatTime(dur) }
         }
-        attachEqualizer()
+        ensurePlayerFx()
         handler.removeCallbacks(seekRunnable); handler.postDelayed(seekRunnable, 500)
     }
 
@@ -248,6 +527,7 @@ class AudioPlayerActivity : AppCompatActivity() {
         super.onDestroy()
         handler.removeCallbacksAndMessages(null)
         try { unregisterReceiver(stateReceiver) } catch (_: Exception) {}
-        equalizer?.release()
+        releasePlayerEq()
+        releasePlayerBass()
     }
 }

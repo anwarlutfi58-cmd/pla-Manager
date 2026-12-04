@@ -82,7 +82,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="Tampilkan Tab 'Buat APK' di Manajer Aplikasi"
+                android:text="Tampilkan Pembuat Aplikasi (PLA Buat APK) di Beranda &amp; Manajer Aplikasi"
                 android:textSize="14sp" />
 
             <com.google.android.material.materialswitch.MaterialSwitch
@@ -100,6 +100,58 @@
                 android:text="NYALA = kartu PLA TXT ke PDF tampil di Beranda dan pilihan Ubah ke PDF muncul di halaman berkas. MATI = keduanya disembunyikan."
                 android:textColor="?android:attr/textColorSecondary"
                 android:textSize="12sp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="32dp"
+                android:text="Tampilan Beranda"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="Atur kartu apa saja yang tampil di Beranda sesuai keinginanmu. Bawaan semuanya tampil; matikan saklar untuk menyembunyikan kartunya dari Beranda."
+                android:textColor="?android:attr/textColorSecondary"
+                android:textSize="12sp" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/swShowHomeCloud"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:contentDescription="Saklar tampilkan kartu Cloud di Beranda"
+                android:text="Tampilkan Kartu Cloud di Beranda"
+                android:textSize="14sp" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/swShowHomeTrash"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:contentDescription="Saklar tampilkan kartu Sampah di Beranda"
+                android:text="Tampilkan Kartu Sampah di Beranda"
+                android:textSize="14sp" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/swShowHomeFavorites"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:contentDescription="Saklar tampilkan kartu Favorit di Beranda"
+                android:text="Tampilkan Kartu Favorit di Beranda"
+                android:textSize="14sp" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/swShowHomeProjects"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:contentDescription="Saklar tampilkan kartu Proyek di Beranda"
+                android:text="Tampilkan Kartu Proyek di Beranda"
+                android:textSize="14sp" />
 
             <TextView
                 android:layout_width="wrap_content"

@@ -109,6 +109,21 @@ object GlobalFxEngine {
     @Synchronized
     fun attach(sessionId: Int, packageName: String? = null): Boolean {
         if (sessionId < 0) return false
+        // GERBANG SAKLAR: mesin ini hanya boleh menempel bila saklar
+        // Equalizer Global (Prefs.eqEnabled) MENYALA. Dulu attach()
+        // dipanggil PlaMediaPlayer pada SETIAP lagu tanpa memeriksa
+        // saklar, jadi objek DynamicsProcessing + Limiter + BassBoost
+        // selalu dibuat dan ditempelkan ke sesi pemutar walau pengguna
+        // tidak pernah menyalakan equalizer — aktivasi diam-diam.
+        // Sekarang saklar mati = tidak ada satu pun objek efek dari
+        // mesin ini yang menempel, di sesi mana pun.
+        if (prefs?.eqEnabled != true) return false
+        // CEGAH PROSES DOBEL untuk bunyi aplikasi sendiri: sesi pemutar
+        // internal datang lewat PlaAudioFx dengan packageName null.
+        // Bila sesi campuran global (0) sudah menempel, bunyi pemutar
+        // sudah diproses di sana — menempel lagi di sesinya sendiri
+        // berarti satu lagu melewati dua rantai yang sama.
+        if (sessionId != 0 && packageName == null && sessions.containsKey(0)) return false
         if (packageName != null) sessionPackages[sessionId] = packageName
         sessions[sessionId]?.let { applyTo(it); return true }
         val fx = SessionFx(sessionId)
@@ -151,8 +166,12 @@ object GlobalFxEngine {
             builder.setPreEqAllChannelsTo(preEq)
             // Limiter pengaman ujung rantai: ambang -1 dB, rasio 10,
             // tanpa makeup gain — mencegah pecah tanpa memotong kasar.
+            // Waktu lepas 250 ms (dulu 60 ms): lepas 60 ms terlalu cepat
+            // sehingga gain menekan-lalu-lepas mengikuti hentakan bass
+            // dan keras suara terdengar bergelombang/memompa; 250 ms
+            // melepaskan gain dengan halus tanpa denyut.
             builder.setLimiterAllChannelsTo(
-                DynamicsProcessing.Limiter(true, true, 0, 1f, 60f, 10f, -1f, 0f)
+                DynamicsProcessing.Limiter(true, true, 0, 1f, 250f, 10f, -1f, 0f)
             )
             DynamicsProcessing(0, sessionId, builder.build())
         } catch (_: Throwable) {

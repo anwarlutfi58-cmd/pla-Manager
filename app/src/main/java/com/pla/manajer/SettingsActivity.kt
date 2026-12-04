@@ -65,6 +65,39 @@ class SettingsActivity : AppCompatActivity() {
                 Toast.LENGTH_LONG).show()
         }
 
+        // ===== TAMPILAN BERANDA: kartu-kartu ini bisa diatur pengguna =====
+        // Bawaan semuanya TAMPIL (keadaan Beranda tidak berubah); saklar
+        // mati menyembunyikan kartunya dari Beranda saja — halamannya
+        // sendiri tetap ada dan bisa dibuka dari tempat lain.
+        b.swShowHomeCloud.isChecked = prefs.showHomeCloud
+        b.swShowHomeCloud.setOnCheckedChangeListener { _, isChecked ->
+            prefs.showHomeCloud = isChecked
+            Toast.makeText(this,
+                if (isChecked) "Kartu Cloud DITAMPILKAN di Beranda." else "Kartu Cloud DISEMBUNYIKAN dari Beranda.",
+                Toast.LENGTH_SHORT).show()
+        }
+        b.swShowHomeTrash.isChecked = prefs.showHomeTrash
+        b.swShowHomeTrash.setOnCheckedChangeListener { _, isChecked ->
+            prefs.showHomeTrash = isChecked
+            Toast.makeText(this,
+                if (isChecked) "Kartu Sampah DITAMPILKAN di Beranda." else "Kartu Sampah DISEMBUNYIKAN dari Beranda.",
+                Toast.LENGTH_SHORT).show()
+        }
+        b.swShowHomeFavorites.isChecked = prefs.showHomeFavorites
+        b.swShowHomeFavorites.setOnCheckedChangeListener { _, isChecked ->
+            prefs.showHomeFavorites = isChecked
+            Toast.makeText(this,
+                if (isChecked) "Kartu Favorit DITAMPILKAN di Beranda." else "Kartu Favorit DISEMBUNYIKAN dari Beranda.",
+                Toast.LENGTH_SHORT).show()
+        }
+        b.swShowHomeProjects.isChecked = prefs.showHomeProjects
+        b.swShowHomeProjects.setOnCheckedChangeListener { _, isChecked ->
+            prefs.showHomeProjects = isChecked
+            Toast.makeText(this,
+                if (isChecked) "Kartu Proyek DITAMPILKAN di Beranda." else "Kartu Proyek DISEMBUNYIKAN dari Beranda.",
+                Toast.LENGTH_SHORT).show()
+        }
+
         b.swShowHidden.isChecked = prefs.showHiddenFiles
         updateHiddenSwitchLabel(prefs.showHiddenFiles)
         b.swShowHidden.setOnCheckedChangeListener { _, isChecked ->

@@ -153,15 +153,37 @@ object AudioFilterBuilder {
             if (semis != 0f) {
                 val factor = Math.pow(2.0, semis / 12.0)
                 if (com.pla.manajer.util.RubberbandRuntime.isAvailable()) {
-                    // MUTU NADA DITINGKATKAN (keluhan: hasil ubah nada
-                    // tidak bersih & loyo). Sebelumnya rubberband polos
-                    // (setelan bawaan: formant bergeser, mutu nada
-                    // "consistency", jendela standar) — karakter suara
-                    // ikut berubah dan tenaga turun. Kini setelan mutu
-                    // tinggi rubberband: formant dipertahankan,
-                    // pitchq=quality, transien campuran, detektor
-                    // compound, fase laminar, jendela panjang, smoothing
-                    // menyala, kanal bersama.
+                    // MUTU NADA (keluhan awal: hasil ubah nada tidak
+                    // bersih & loyo) — formant dipertahankan dan
+                    // pitchq=quality agar karakter suara tidak berubah
+                    // dan tenaga tidak turun.
+                    //
+                    // PERBAIKAN GEMA-DI-DALAM-NADA (keluhan: menaikkan
+                    // nada membuat bunyi MENGGEMA seperti di aula, dan
+                    // gema membesar mengikuti geseran — terbukti dengan
+                    // UJI NYATA di FFmpeg 8.1.2, BUKAN dari Mastering:
+                    // pada skenario hanya tab ini yang menyala, grafik
+                    // hanya memuat rubberband ini sendiri, jadi gemanya
+                    // memang lahir di dalam alat nada). Susunan lama
+                    // (window=long + smoothing=on + transients=mixed)
+                    // mengoles bunyi melewati jeda: pada berkas musik
+                    // uji, sisa bunyi di celah antar-nada hanya
+                    // -21..-31 dB dari puncak (terdengar sebagai gema
+                    // ruangan), dan hentakan 20 ms berdering sampai
+                    // 0,16 detik dengan cuping dering tambahan.
+                    // Penyebabnya terpisah terbukti: window=long
+                    // sendirian menghasilkan cuping dering + ekor
+                    // 0,10 detik; smoothing=on mengisi celah
+                    // (-37 dB lawan -73 dB tanpa smoothing).
+                    // Susunan baru — window=standard (bawaan pustaka),
+                    // smoothing=off, transients=crisp — terukur:
+                    // celah antar-nada bersih -52..-78 dB, ekor
+                    // hentakan <= 0,01 detik di +1/+2/+4 seminada,
+                    // dan nada 440 Hz tetap tepat sasaran
+                    // (466,0 / 494,0 / 554,0 Hz untuk +1/+2/+4;
+                    // target 466,16 / 493,88 / 554,37). window=short
+                    // ditolak: ekornya mirip tetapi nadanya meleset
+                    // (467,3 Hz pada +1).
                     //
                     // PERBAIKAN NAMA OPSI (terbukti dengan UJI NYATA):
                     // opsi detektor rubberband bernama "detector",
@@ -179,7 +201,7 @@ object AudioFilterBuilder {
                     // terukur bergeser ke 494 Hz (+2 seminada); nama
                     // opsi juga cocok dengan string libavfilter.so
                     // arm64 di AAR ffmpeg-kit-full-gpl 8.1.9.
-                    filters.add("rubberband=pitch=$factor:formant=preserved:pitchq=quality:transients=mixed:detector=compound:phase=laminar:window=long:smoothing=on:channels=together")
+                    filters.add("rubberband=pitch=$factor:formant=preserved:pitchq=quality:transients=crisp:detector=compound:phase=laminar:window=standard:smoothing=off:channels=together")
                 } else {
                     // Padanan 32-bit (FFmpeg 4.4 tanpa rubberband): geser
                     // nada lewat laju sampel lalu pulihkan durasi dengan

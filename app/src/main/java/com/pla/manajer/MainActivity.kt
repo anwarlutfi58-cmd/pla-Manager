@@ -134,6 +134,13 @@ class MainActivity : AppCompatActivity() {
         b.cardEditVideo.visibility = if (prefs.showVideoEditor) View.VISIBLE else View.GONE
         b.cardTxtPdf.visibility = if (prefs.showTxtPdf) View.VISIBLE else View.GONE
         b.cardGithub.visibility = if (prefs.showGithubBuilder) View.VISIBLE else View.GONE
+        // Kartu Beranda yang diatur pengguna di Pengaturan > Tampilan
+        // Beranda. Bawaan semuanya tampil; saklar mati = kartu hilang
+        // dari Beranda saat Beranda dibuka kembali.
+        b.cardCloud.visibility = if (prefs.showHomeCloud) View.VISIBLE else View.GONE
+        b.cardTrash.visibility = if (prefs.showHomeTrash) View.VISIBLE else View.GONE
+        b.cardFavorites.visibility = if (prefs.showHomeFavorites) View.VISIBLE else View.GONE
+        b.cardProjects.visibility = if (prefs.showHomeProjects) View.VISIBLE else View.GONE
 
         if (prefs.eqEnabled) {
             b.cardGlobalEq.visibility = View.VISIBLE

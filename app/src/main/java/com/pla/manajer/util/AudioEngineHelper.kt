@@ -103,7 +103,7 @@ object AudioEngineHelper {
             if (chorus) f.add("chorus=0.6:0.9:50|60:0.4|0.32:0.25|0.4:2|1.3")
             if (autoTuneProgress > 0) {
                 val strength = autoTuneProgress / 100.0 * 0.5
-                f.add("rubberband=pitch=1.0:formant=preserved:pitchq=quality:transients=mixed:detector=compound:phase=laminar:window=long:smoothing=on:channels=together")
+                f.add("rubberband=pitch=1.0:formant=preserved:pitchq=quality:transients=crisp:detector=compound:phase=laminar:window=standard:smoothing=off:channels=together")
             }
         }
 

@@ -27,6 +27,23 @@ object PlaAudioFx {
 
     fun attach(sessionId: Int) {
         if (sessionId <= 0) return
+        // SAKLAR MATI = TIDAK MENEMPEL SAMA SEKALI. Dulu attach() ini
+        // dipanggil PlaMediaPlayer pada setiap lagu tanpa syarat, jadi
+        // mesin global (DynamicsProcessing 32 pita + Limiter + BassBoost)
+        // selalu dibuat dan ditempelkan ke sesi pemutar walau saklar
+        // Equalizer Global tidak pernah dinyalakan pengguna. Sekarang:
+        // saklar mati → putar bersih, dan sisa tempelan lama dilepas.
+        if (!prefs.eqEnabled) {
+            release()
+            return
+        }
+        // SATU LAGU SATU RANTAI: bila sesi campuran global (0) sudah
+        // menempel (layanan Equalizer Global berjalan), bunyi pemutar
+        // diproses di sana — jangan ditempeli lagi di sesinya sendiri.
+        if (GlobalFxEngine.globalMixAttached()) {
+            release()
+            return
+        }
         if (attachedSession == sessionId && GlobalFxEngine.isAttached(sessionId)) {
             applyAll()
             return
@@ -39,6 +56,13 @@ object PlaAudioFx {
     }
 
     fun applyAll() {
+        // Saklar mati berarti tidak boleh ada tempelan mesin global di
+        // mana pun — bukan hanya dinonaktifkan, tetapi dilepas.
+        if (!prefs.eqEnabled) {
+            GlobalFxEngine.releaseAll()
+            attachedSession = -1
+            return
+        }
         GlobalFxEngine.applyAll()
     }
 
