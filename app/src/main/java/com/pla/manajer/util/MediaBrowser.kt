@@ -1,6 +1,7 @@
 package com.pla.manajer.util
 
 import android.content.Context
+import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import java.io.File
@@ -39,28 +40,42 @@ object MediaBrowser {
     }
 
     private fun queryUri(context: Context, uri: android.net.Uri, out: MutableList<File>, extFilter: Set<String>?) {
+        val showHidden = Prefs(context).showHiddenFiles
+        val hasRelPath = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+        val projection = mutableListOf(
+            MediaStore.MediaColumns.DATA,
+            MediaStore.MediaColumns.DISPLAY_NAME,
+            MediaStore.MediaColumns.SIZE
+        )
+        if (hasRelPath) projection.add(MediaStore.MediaColumns.RELATIVE_PATH)
         context.contentResolver.query(
             uri,
-            arrayOf(MediaStore.MediaColumns.DATA, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.SIZE),
-            null, null, null
+            projection.toTypedArray(),
+            // Saringan titik di TINGKAT KUERI: baris bertitik gugur dari
+            // sumbernya, bukan hanya disembunyikan sesudah diambil.
+            hiddenExclusionSelection(showHidden),
+            null, null
         )?.use { cursor ->
             val dataIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
             val nameIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
             val sizeIdx = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE)
+            val relIdx = if (hasRelPath) cursor.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH) else -1
             while (cursor.moveToNext()) {
                 val path = if (dataIdx >= 0) cursor.getString(dataIdx) else null
                 val size = if (sizeIdx >= 0) cursor.getLong(sizeIdx) else 0L
                 if (path.isNullOrEmpty() || size <= 0) continue
+                val name = if (nameIdx >= 0) cursor.getString(nameIdx) ?: "" else ""
                 if (extFilter != null) {
-                    val name = if (nameIdx >= 0) cursor.getString(nameIdx) ?: "" else ""
                     val ext = name.substringAfterLast('.', "").lowercase()
                     if (ext !in extFilter) continue
                 }
                 // Abaikan folder sistem & aplikasi
                 if (path.contains("/Android/data/") || path.contains("/Android/obb/")) continue
-                // Saklar berkas tersembunyi (diawali titik): nonaktif = lewati
-                // berkas apa pun yang nama atau folder induknya diawali titik.
-                if (!Prefs(context).showHiddenFiles && isHiddenPath(path)) continue
+                // Saringan sesudah-ambil (lapis kedua): berdasarkan nama
+                // tampilan + jalur relatif + DATA, supaya baris yang DATA-nya
+                // kosong/basi tetap tertangkap oleh dua kolom lainnya.
+                val relPath = if (relIdx >= 0) cursor.getString(relIdx) else null
+                if (!showHidden && isHiddenRow(name, relPath, path)) continue
                 out.add(File(path))
             }
         }
@@ -69,6 +84,43 @@ object MediaBrowser {
     /** true bila nama berkas atau salah satu folder induknya diawali titik. */
     fun isHiddenPath(path: String): Boolean =
         path.replace('\\', '/').split('/').any { it.length > 1 && it.startsWith(".") }
+
+    /**
+     * Saringan titik untuk satu baris MediaStore, memakai TIGA kolom:
+     * nama tampilan, jalur relatif, dan jalur DATA. DATA bisa kosong
+     * (Android 10+) atau basi (berkas sudah diganti nama) — dua kolom
+     * lainnya menjadi dasar saringan supaya baris titik tidak lolos
+     * hanya karena DATA-nya tidak bisa dipercaya.
+     */
+    fun isHiddenRow(displayName: String?, relativePath: String?, dataPath: String?): Boolean {
+        if (!displayName.isNullOrEmpty() && displayName.startsWith(".")) return true
+        if (!relativePath.isNullOrEmpty() && isHiddenPath(relativePath)) return true
+        if (!dataPath.isNullOrEmpty() && isHiddenPath(dataPath)) return true
+        return false
+    }
+
+    /**
+     * Klausa selection SQL untuk membuang baris titik langsung di kueri
+     * MediaStore (null bila saklar menyala = tampilkan semua). Nama
+     * tampilan berawalan titik selalu dibuang; folder titik dibuang
+     * lewat RELATIVE_PATH (API 29+) atau, di Android lama, lewat pola
+     * segmen titik pada DATA. Kolom yang NULL dibiarkan lolos klausa
+     * ini — saringan sesudah-ambil (isHiddenRow) yang menentukannya.
+     */
+    fun hiddenExclusionSelection(showHidden: Boolean): String? {
+        if (showHidden) return null
+        val name = MediaStore.MediaColumns.DISPLAY_NAME
+        val sb = StringBuilder("($name IS NULL OR $name NOT LIKE '.%')")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val rel = MediaStore.MediaColumns.RELATIVE_PATH
+            sb.append(" AND ($rel IS NULL OR $rel NOT LIKE '.%')")
+            sb.append(" AND ($rel IS NULL OR $rel NOT LIKE '%/.%')")
+        } else {
+            val data = MediaStore.MediaColumns.DATA
+            sb.append(" AND ($data IS NULL OR $data NOT LIKE '%/.%')")
+        }
+        return sb.toString()
+    }
 
     /** Folder tingkat atas yang berisi media — dikelompokkan dari database, bukan scan manual */
     fun findMediaFolders(context: Context, type: String): List<File> {

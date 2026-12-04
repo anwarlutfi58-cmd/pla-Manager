@@ -40,7 +40,20 @@ object FileActionsHelper {
         val input = EditText(activity).apply { setText(f.name) }
         AlertDialog.Builder(activity).setTitle("Ganti Nama").setView(input).setPositiveButton("Simpan") { _, _ ->
             val newName = input.text.toString().trim()
-            if (newName.isNotEmpty() && f.renameTo(File(f.parentFile, newName))) { Toast.makeText(activity, "Berhasil diganti", Toast.LENGTH_SHORT).show(); onDone() }
+            val target = File(f.parentFile, newName)
+            if (newName.isNotEmpty() && f.renameTo(target)) {
+                // Minta indeks media diperbarui untuk jalur lama dan baru
+                // SAAT INI JUGA. Tanpa ini, MediaStore bisa terus memuat
+                // nama/jalur lama (baris basi) — misalnya berkas yang baru
+                // diganti nama jadi berawalan titik tetap terhitung dengan
+                // nama lamanya yang tidak bertitik.
+                try {
+                    android.media.MediaScannerConnection.scanFile(
+                        activity, arrayOf(f.absolutePath, target.absolutePath), null, null
+                    )
+                } catch (_: Exception) {}
+                Toast.makeText(activity, "Berhasil diganti", Toast.LENGTH_SHORT).show(); onDone()
+            }
             else Toast.makeText(activity, "Gagal mengganti nama", Toast.LENGTH_SHORT).show()
         }.setNegativeButton("Batal", null).show()
     }

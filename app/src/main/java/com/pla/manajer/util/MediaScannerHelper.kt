@@ -2,7 +2,9 @@ package com.pla.manajer.util
 
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import android.provider.MediaStore
+import java.io.File
 
 object MediaScannerHelper {
     data class Stats(val size: Long, val count: Int)
@@ -62,6 +64,13 @@ object MediaScannerHelper {
      * - Filter yang sama dengan halaman kategori (MediaBrowser): ukuran
      *   > 0 dan bukan di /Android/data/ atau /Android/obb/, supaya angka
      *   beranda cocok dengan jumlah isi halaman kategorinya.
+     * - Saringan berkas titik DUA LAPIS (ronde saklar): klausa selection
+     *   di kueri (nama tampilan + jalur relatif) lalu isHiddenRow sesudah
+     *   ambil — DATA saja tidak cukup karena bisa kosong/basi. Baris
+     *   yang berkasnya sudah tidak ada di jalur terdaftar (baris basi,
+     *   mis. berkas diganti nama jadi bertitik) dibuang lewat pemeriksaan
+     *   keberadaan berkas; biayanya satu pemeriksaan disk per baris di
+     *   benang latar, sebanding dengan iterasi kursor yang sudah ada.
      */
     fun getAllCategoryStats(context: Context): Map<String, Stats> {
         val img = collectionStats(context, MediaStore.Images.Media.EXTERNAL_CONTENT_URI)
@@ -83,19 +92,41 @@ object MediaScannerHelper {
         var size = 0L
         var count = 0
         try {
+            val showHidden = Prefs(context).showHiddenFiles
+            val hasRelPath = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+            val projection = mutableListOf(
+                MediaStore.MediaColumns.DATA,
+                MediaStore.MediaColumns.SIZE,
+                MediaStore.MediaColumns.DISPLAY_NAME
+            )
+            if (hasRelPath) projection.add(MediaStore.MediaColumns.RELATIVE_PATH)
+            // Saringan titik lapis pertama langsung di kueri (lihat
+            // MediaBrowser.hiddenExclusionSelection).
+            val exclusion = MediaBrowser.hiddenExclusionSelection(showHidden)
+            val selection = if (exclusion != null)
+                "${MediaStore.MediaColumns.SIZE} > 0 AND ($exclusion)"
+            else "${MediaStore.MediaColumns.SIZE} > 0"
             context.contentResolver.query(
-                uri,
-                arrayOf(MediaStore.MediaColumns.DATA, MediaStore.MediaColumns.SIZE),
-                "${MediaStore.MediaColumns.SIZE} > 0", null, null
+                uri, projection.toTypedArray(), selection, null, null
             )?.use { cursor ->
                 val dataIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
                 val sizeIdx = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE)
-                val showHidden = Prefs(context).showHiddenFiles
+                val nameIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
+                val relIdx = if (hasRelPath) cursor.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH) else -1
                 while (cursor.moveToNext()) {
                     val path = if (dataIdx >= 0) cursor.getString(dataIdx) ?: "" else ""
                     if (isExcludedAppPath(path)) continue
-                    // Saklar berkas tersembunyi: nonaktif = berkas titik tidak terhitung.
-                    if (!showHidden && MediaBrowser.isHiddenPath(path)) continue
+                    // Baris basi: berkas di jalur terdaftar sudah tidak ada
+                    // (mis. diganti nama jadi bertitik tetapi indeks belum
+                    // berubah) — jangan dihitung. Dulu jalur ini menghitung
+                    // baris hanya dari DATA tanpa pernah memeriksa disk,
+                    // jadi baris hantu ikut terhitung selamanya.
+                    if (path.isEmpty() || !File(path).exists()) continue
+                    // Saringan titik lapis kedua: nama tampilan + jalur
+                    // relatif + DATA (DATA bisa kosong/basi).
+                    val name = if (nameIdx >= 0) cursor.getString(nameIdx) else null
+                    val relPath = if (relIdx >= 0) cursor.getString(relIdx) else null
+                    if (!showHidden && MediaBrowser.isHiddenRow(name, relPath, path)) continue
                     size += if (sizeIdx >= 0) cursor.getLong(sizeIdx) else 0L
                     count++
                 }
@@ -113,29 +144,42 @@ object MediaScannerHelper {
         var otherSize = 0L; var otherCount = 0
         try {
             val uri = MediaStore.Files.getContentUri("external")
-            val projection = arrayOf(
+            val showHidden = Prefs(context).showHiddenFiles
+            val hasRelPath = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+            val projection = mutableListOf(
                 MediaStore.MediaColumns.SIZE,
                 MediaStore.MediaColumns.DATA,
                 MediaStore.MediaColumns.DISPLAY_NAME,
                 MediaStore.MediaColumns.MIME_TYPE,
                 MediaStore.Files.FileColumns.MEDIA_TYPE
             )
-            // SIZE > 0 membuang entri hantu/kosong dari MediaStore.
+            if (hasRelPath) projection.add(MediaStore.MediaColumns.RELATIVE_PATH)
+            // SIZE > 0 membuang entri hantu/kosong dari MediaStore;
+            // saringan titik lapis pertama langsung di kueri.
+            val exclusion = MediaBrowser.hiddenExclusionSelection(showHidden)
+            val selection = if (exclusion != null)
+                "${MediaStore.MediaColumns.SIZE} > 0 AND ($exclusion)"
+            else "${MediaStore.MediaColumns.SIZE} > 0"
             context.contentResolver.query(
-                uri, projection,
-                "${MediaStore.MediaColumns.SIZE} > 0", null, null
+                uri, projection.toTypedArray(), selection, null, null
             )?.use { cursor ->
                 val sizeIdx = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE)
                 val dataIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
                 val nameIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
                 val mimeIdx = cursor.getColumnIndex(MediaStore.MediaColumns.MIME_TYPE)
                 val mediaTypeIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.MEDIA_TYPE)
-                val showHidden = Prefs(context).showHiddenFiles
+                val relIdx = if (hasRelPath) cursor.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH) else -1
                 while (cursor.moveToNext()) {
                     val size = if (sizeIdx >= 0) cursor.getLong(sizeIdx) else 0L
                     val path = if (dataIdx >= 0) cursor.getString(dataIdx) ?: "" else ""
                     if (isExcludedAppPath(path)) continue
-                    if (!showHidden && MediaBrowser.isHiddenPath(path)) continue
+                    // Baris basi (berkas di jalur terdaftar sudah tidak
+                    // ada) dibuang — sama seperti collectionStats.
+                    if (path.isEmpty() || !File(path).exists()) continue
+                    // Saringan titik lapis kedua dari tiga kolom.
+                    val relPath = if (relIdx >= 0) cursor.getString(relIdx) else null
+                    val rowName = if (nameIdx >= 0) cursor.getString(nameIdx) else null
+                    if (!showHidden && MediaBrowser.isHiddenRow(rowName, relPath, path)) continue
                     val name = if (nameIdx >= 0) cursor.getString(nameIdx) ?: "" else ""
                     val mime = if (mimeIdx >= 0) cursor.getString(mimeIdx) ?: "" else ""
                     val mediaType = if (mediaTypeIdx >= 0) cursor.getInt(mediaTypeIdx) else 0
