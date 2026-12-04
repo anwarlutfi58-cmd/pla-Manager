@@ -54,7 +54,10 @@ class StreamInformation(
 )
 
 class MediaInformation(
-    val streams: List<StreamInformation>?
+    val streams: List<StreamInformation>?,
+    // Durasi media (detik, teks) — meniru FFmpegKit asli; dipakai
+    // editor audio untuk menghitung titik mulai fade keluar.
+    val duration: String? = null
 )
 
 class FFprobeSession(

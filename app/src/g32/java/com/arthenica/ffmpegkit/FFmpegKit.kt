@@ -108,7 +108,8 @@ object FFprobeKit {
                         sampleRate = try { s.sampleRate } catch (_: Throwable) { null }
                     )
                 }
-                FFprobeSession(MediaInformation(streams))
+                val duration = try { info.duration } catch (_: Throwable) { null }
+                FFprobeSession(MediaInformation(streams, duration))
             }
         } catch (t: Throwable) {
             FFprobeSession(null)
