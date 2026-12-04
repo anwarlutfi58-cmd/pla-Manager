@@ -1,0 +1,303 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="?android:attr/colorBackground">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="PLA TXT ke PDF"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Ubah berkas teks menjadi PDF sungguhan — bisa banyak sekaligus, atau digabung jadi satu PDF untuk tugas kuliah dan dokumen kerja. Hasil tersimpan di folder PlaProjects/TXT_ke_PDF."
+            android:textSize="13sp"
+            android:textColor="?android:attr/textColorSecondary" />
+
+        <Button
+            android:id="@+id/btnPick"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="Pilih Berkas Teks (Bisa Banyak)"
+            android:contentDescription="Pilih berkas teks, bisa banyak sekaligus" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="Berkas yang Akan Diubah"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvEmptyFiles"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Belum ada berkas dipilih."
+            android:textSize="13sp"
+            android:textColor="?android:attr/textColorSecondary" />
+
+        <LinearLayout
+            android:id="@+id/llFiles"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+
+        <Button
+            android:id="@+id/btnMode"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="Mode Konversi: Banyak Berkas, Banyak PDF" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="Pengaturan Halaman dan Teks"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/btnPaper"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Ukuran Kertas: A4" />
+
+        <Button
+            android:id="@+id/btnOrient"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Orientasi: Tegak" />
+
+        <Button
+            android:id="@+id/btnMargin"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Margin: Sedang" />
+
+        <Button
+            android:id="@+id/btnAlign"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Perataan Teks: Kiri" />
+
+        <Button
+            android:id="@+id/btnFontKind"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Jenis Huruf: Biasa" />
+
+        <TextView
+            android:id="@+id/tvFontSizeVal"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="Ukuran Huruf: 12 poin"
+            android:textSize="14sp" />
+
+        <SeekBar
+            android:id="@+id/seekFont"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="11"
+            android:progress="3"
+            android:contentDescription="Ukuran huruf PDF" />
+
+        <TextView
+            android:id="@+id/tvSpacingVal"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Spasi Baris: 1,4 kali"
+            android:textSize="14sp" />
+
+        <SeekBar
+            android:id="@+id/seekSpacing"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="10"
+            android:progress="4"
+            android:contentDescription="Spasi baris PDF" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/swTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="Judul Dokumen sebagai Kepala Halaman Pertama"
+            android:textSize="14sp" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/swPages"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Nomor Halaman di Kaki (Halaman X dari Y)"
+            android:textSize="14sp" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/swDate"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Tanggal Pembuatan di Kaki Halaman"
+            android:textSize="14sp" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/swNamePattern"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Tambahkan Tanggal pada Nama Hasil"
+            android:textSize="14sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="Nama Penulis (untuk data PDF, boleh kosong)"
+            android:textSize="13sp" />
+
+        <EditText
+            android:id="@+id/etAuthor"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="Nama penulis"
+            android:contentDescription="Nama penulis untuk data PDF"
+            android:inputType="textPersonName"
+            android:maxLines="1" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="Tanda Air Teks (boleh kosong)"
+            android:textSize="13sp" />
+
+        <EditText
+            android:id="@+id/etWatermark"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="Contoh: nama atau organisasi"
+            android:contentDescription="Teks tanda air, boleh kosong"
+            android:inputType="text"
+            android:maxLines="1" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="Kata Sandi PDF (boleh kosong, tidak disimpan)"
+            android:textSize="13sp" />
+
+        <EditText
+            android:id="@+id/etPassword"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="Kata sandi untuk membuka PDF hasil"
+            android:contentDescription="Kata sandi PDF hasil, boleh kosong, tidak disimpan"
+            android:inputType="textPassword"
+            android:maxLines="1" />
+
+        <Button
+            android:id="@+id/btnConvert"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:text="Ubah ke PDF Sekarang"
+            android:contentDescription="Ubah ke PDF sekarang" />
+
+        <TextView
+            android:id="@+id/tvProgress"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text=""
+            android:textSize="14sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="Hasil Terakhir"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:id="@+id/llResults"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="Riwayat Hasil"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvEmptyHistory"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Belum ada riwayat. PDF yang dibuat fitur ini akan tercatat di sini."
+            android:textSize="13sp"
+            android:textColor="?android:attr/textColorSecondary" />
+
+        <LinearLayout
+            android:id="@+id/llHistory"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="Sunting PDF Hasil"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Pilih PDF yang dibuat fitur ini untuk menyunting isi teksnya. Teksnya akan dibuka di PLA Teks; setelah disimpan, buat ulang PDF-nya dari daftar berkas di atas. Yang disunting adalah isi teksnya — tata letak PDF dibuat ulang mengikuti teks hasil suntingan."
+            android:textSize="13sp"
+            android:textColor="?android:attr/textColorSecondary" />
+
+        <Button
+            android:id="@+id/btnPickPdf"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Pilih PDF untuk Disunting Teksnya"
+            android:contentDescription="Pilih PDF untuk disunting teksnya" />
+
+        <Button
+            android:id="@+id/btnBack"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="Kembali"
+            android:contentDescription="Kembali" />
+
+    </LinearLayout>
+</ScrollView>

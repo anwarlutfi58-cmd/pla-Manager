@@ -243,6 +243,11 @@
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="PLA Edit Video" android:textSize="12sp" android:textColor="#333333" android:layout_marginTop="4dp"/>
             </LinearLayout>
 
+            <LinearLayout android:id="@+id/cardTxtPdf" android:contentDescription="PLA TXT ke PDF" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:orientation="vertical" android:gravity="center" android:padding="8dp" android:background="?attr/selectableItemBackground">
+                <ImageView android:importantForAccessibility="no" android:layout_width="40dp" android:layout_height="40dp" android:src="@android:drawable/ic_menu_edit" app:tint="#FF9800"/>
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="TXT ke PDF" android:textSize="12sp" android:textColor="#333333" android:layout_marginTop="4dp"/>
+            </LinearLayout>
+
             <!-- TOMBOL BARU: EQUALIZER 32 BAND -->
             <LinearLayout android:id="@+id/cardGlobalEq" android:contentDescription="Equalizer 32 Band" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:orientation="vertical" android:gravity="center" android:padding="8dp" android:background="?attr/selectableItemBackground">
                 <ImageView android:importantForAccessibility="no" android:layout_width="40dp" android:layout_height="40dp" android:src="@android:drawable/ic_lock_silent_mode_off" app:tint="#E91E63"/>

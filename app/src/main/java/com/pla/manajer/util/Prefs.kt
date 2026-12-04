@@ -82,6 +82,95 @@ class Prefs(context: Context) {
         get() = prefs.getBoolean("show_github_builder", false)
         set(value) = prefs.edit().putBoolean("show_github_builder", value).apply()
 
+    // Saklar fitur PLA TXT ke PDF. Pola sama dengan saklar editor lain:
+    // bawaan NONAKTIF — kartu di Beranda dan pilihan "Ubah ke PDF" di
+    // halaman berkas hanya tampil bila pengguna mengaktifkannya di
+    // Pengaturan.
+    var showTxtPdf: Boolean
+        get() = prefs.getBoolean("show_txt_pdf", false)
+        set(value) = prefs.edit().putBoolean("show_txt_pdf", value).apply()
+
+    // Ukuran huruf (pt) untuk PDF hasil PLA TXT ke PDF, 9–20.
+    var pdfFontSize: Int
+        get() = prefs.getInt("pdf_font_size", 12)
+        set(value) = prefs.edit().putInt("pdf_font_size", value.coerceIn(9, 20)).apply()
+
+    // ===== Pengaturan halaman & teks PLA TXT ke PDF (semua tersimpan) =====
+    // Ukuran kertas: 0 = A4, 1 = Letter, 2 = Legal/F4.
+    var pdfPaperSize: Int
+        get() = prefs.getInt("pdf_paper_size", 0)
+        set(value) = prefs.edit().putInt("pdf_paper_size", value.coerceIn(0, 2)).apply()
+
+    // Orientasi: false = tegak (potret), true = rebah (lanskap).
+    var pdfLandscape: Boolean
+        get() = prefs.getBoolean("pdf_landscape", false)
+        set(value) = prefs.edit().putBoolean("pdf_landscape", value).apply()
+
+    // Margin: 0 = sempit (36 pt), 1 = sedang (54 pt), 2 = lebar (72 pt).
+    var pdfMargin: Int
+        get() = prefs.getInt("pdf_margin", 1)
+        set(value) = prefs.edit().putInt("pdf_margin", value.coerceIn(0, 2)).apply()
+
+    // Spasi baris dalam persen (100–200; bawaan 140 = 1,4 kali ukuran huruf).
+    var pdfLineSpacing: Int
+        get() = prefs.getInt("pdf_line_spacing", 140)
+        set(value) = prefs.edit().putInt("pdf_line_spacing", value.coerceIn(100, 200)).apply()
+
+    // Perataan: false = kiri, true = rata kanan-kiri (justify).
+    var pdfJustify: Boolean
+        get() = prefs.getBoolean("pdf_justify", false)
+        set(value) = prefs.edit().putBoolean("pdf_justify", value).apply()
+
+    // Jenis huruf: false = biasa (Helvetica), true = monospace (Courier).
+    var pdfMonoFont: Boolean
+        get() = prefs.getBoolean("pdf_mono_font", false)
+        set(value) = prefs.edit().putBoolean("pdf_mono_font", value).apply()
+
+    // Judul dokumen sebagai kepala halaman pertama.
+    var pdfShowTitle: Boolean
+        get() = prefs.getBoolean("pdf_show_title", true)
+        set(value) = prefs.edit().putBoolean("pdf_show_title", value).apply()
+
+    // Nomor halaman "Halaman X dari Y" di kaki halaman.
+    var pdfPageNumbers: Boolean
+        get() = prefs.getBoolean("pdf_page_numbers", true)
+        set(value) = prefs.edit().putBoolean("pdf_page_numbers", value).apply()
+
+    // Tanggal pembuatan di kaki halaman (opsional).
+    var pdfShowDate: Boolean
+        get() = prefs.getBoolean("pdf_show_date", false)
+        set(value) = prefs.edit().putBoolean("pdf_show_date", value).apply()
+
+    // Nama penulis untuk metadata PDF. Kosong = diisi nama aplikasi
+    // ("PLA TXT ke PDF") — BUKAN nama pengguna karangan.
+    var pdfAuthor: String
+        get() = prefs.getString("pdf_author", "") ?: ""
+        set(value) = prefs.edit().putString("pdf_author", value).apply()
+
+    // Pola nama hasil: false = nama asli, true = nama asli + tanggal.
+    var pdfNameWithDate: Boolean
+        get() = prefs.getBoolean("pdf_name_with_date", false)
+        set(value) = prefs.edit().putBoolean("pdf_name_with_date", value).apply()
+
+    // Teks tanda air (kosong = tanpa tanda air). Dgambar miring pudar di
+    // tengah tiap halaman.
+    var pdfWatermark: String
+        get() = prefs.getString("pdf_watermark", "") ?: ""
+        set(value) = prefs.edit().putString("pdf_watermark", value).apply()
+
+    // Mode konversi: 0 = satu berkas satu PDF, 1 = banyak berkas banyak
+    // PDF (keduanya: tiap berkas jadi PDF sendiri), 2 = banyak berkas
+    // DIGABUNG jadi satu PDF.
+    var pdfMode: Int
+        get() = prefs.getInt("pdf_mode", 1)
+        set(value) = prefs.edit().putInt("pdf_mode", value.coerceIn(0, 2)).apply()
+
+    // Riwayat hasil PLA TXT ke PDF (JSON array; tiap entri: name, path,
+    // source, pages, time). Dibatasi 50 entri terbaru.
+    var pdfHistoryJson: String
+        get() = prefs.getString("pdf_history", "[]") ?: "[]"
+        set(value) = prefs.edit().putString("pdf_history", value).apply()
+
     var showDateTime: Boolean
         get() = prefs.getBoolean("show_date_time", false)
         set(value) = prefs.edit().putBoolean("show_date_time", value).apply()

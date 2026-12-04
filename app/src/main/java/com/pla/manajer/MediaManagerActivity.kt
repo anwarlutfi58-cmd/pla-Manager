@@ -146,7 +146,22 @@ class MediaManagerActivity : AppCompatActivity() {
 
     // ===== MENU & BUKA FILE =====
     private fun showSmartMenu(f: File) { FileMenuHelper.showMenu(this, f, onPlayAudio = { miniPlayer.playViaService(it.absolutePath, getAudioList()) }, onRename = { FileActionsHelper.rename(this, it) { refresh() } }, onCopy = {}, onMove = {}, onDelete = { FileActionsHelper.confirmDelete(this, listOf(it), notif) { refresh() } }, onZip = { FileActionsHelper.zipOne(this, it, notif) { refresh() } }, onUnzip = { FileActionsHelper.unzip(this, it, notif) { refresh() } }, onViewZip = { FileActionsHelper.showZipContents(this, it) }, onCloseSelection = { closeSelection() }) }
-    private fun showMultiMenu(files: List<File>) { val opts = arrayOf("Bagikan Semua", "Jadikan ZIP Bersama", "Batalkan Tanda"); AlertDialog.Builder(this).setTitle("Opsi (${files.size})").setItems(opts) { _, w -> when (opts[w]) { "Bagikan Semua" -> FileActionsHelper.shareMultiple(this, files); "Jadikan ZIP Bersama" -> FileActionsHelper.zipMultiple(this, files, notif) { closeSelection() }; "Batalkan Tanda" -> closeSelection() } }.show() }
+    private fun showMultiMenu(files: List<File>) {
+        val opts = mutableListOf("Bagikan Semua", "Jadikan ZIP Bersama")
+        val textFiles = files.filter { it.isFile && it.extension.lowercase() in TextEditorActivity.TEXT_EXTS }
+        if (prefs.showTxtPdf && textFiles.isNotEmpty()) opts.add("Ubah ke PDF")
+        opts.add("Batalkan Tanda")
+        AlertDialog.Builder(this).setTitle("Opsi (${files.size})").setItems(opts.toTypedArray()) { _, w -> when (opts[w]) {
+            "Bagikan Semua" -> FileActionsHelper.shareMultiple(this, files)
+            "Jadikan ZIP Bersama" -> FileActionsHelper.zipMultiple(this, files, notif) { closeSelection() }
+            "Ubah ke PDF" -> {
+                startActivity(Intent(this, TxtPdfActivity::class.java)
+                    .putStringArrayListExtra("paths", ArrayList(textFiles.map { it.absolutePath })))
+                closeSelection()
+            }
+            "Batalkan Tanda" -> closeSelection()
+        } }.show()
+    }
     private fun open(f: File) { if (f.isDirectory) { loadDir(f); return }; val ext = f.extension.lowercase(); when { ext in FileMenuHelper.audioExts -> miniPlayer.playViaService(f.absolutePath, getAudioList()); ext in FileMenuHelper.imageExts -> startActivity(Intent(this, ImageEditorActivity::class.java).putExtra("file_path", f.absolutePath)); else -> openExternal(f) } }
     private fun openExternal(f: File) { try { val uri = FileProvider.getUriForFile(this, "$packageName.provider", f); val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(f.extension.lowercase()) ?: "*/*"; startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW).apply { setDataAndType(uri, mime); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }, "Buka dengan")) } catch (_: Exception) { toast("Gagal buka file") } }
     private fun handleBack() { if (adapter.isSelectionMode) { closeSelection(); return }; if (currentDir != null) loadRoots() else finish() }

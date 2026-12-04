@@ -211,8 +211,22 @@ class FileManagerActivity : AppCompatActivity() {
 
     // ===== MULTI-SELECT =====
     private fun showMultiSelectMenu(files: List<File>) {
-        val options = arrayOf("Bagikan Semua", "Jadikan ZIP Bersama", "Batalkan Tanda")
-        AlertDialog.Builder(this).setTitle("Opsi Lainnya (${files.size} item)").setItems(options) { _, which -> when (options[which]) { "Bagikan Semua" -> shareMultiple(files); "Jadikan ZIP Bersama" -> zipMultiple(files); "Batalkan Tanda" -> closeSelectionMode() } }.show()
+        val options = mutableListOf("Bagikan Semua", "Jadikan ZIP Bersama")
+        // PLA TXT ke PDF: tawarkan hanya bila saklarnya aktif di
+        // Pengaturan dan ada berkas teks di antara yang ditandai.
+        val textFiles = files.filter { it.isFile && it.extension.lowercase() in TextEditorActivity.TEXT_EXTS }
+        if (prefs.showTxtPdf && textFiles.isNotEmpty()) options.add("Ubah ke PDF")
+        options.add("Batalkan Tanda")
+        AlertDialog.Builder(this).setTitle("Opsi Lainnya (${files.size} item)").setItems(options.toTypedArray()) { _, which -> when (options[which]) {
+            "Bagikan Semua" -> shareMultiple(files)
+            "Jadikan ZIP Bersama" -> zipMultiple(files)
+            "Ubah ke PDF" -> {
+                startActivity(Intent(this, TxtPdfActivity::class.java)
+                    .putStringArrayListExtra("paths", ArrayList(textFiles.map { it.absolutePath })))
+                closeSelectionMode()
+            }
+            "Batalkan Tanda" -> closeSelectionMode()
+        } }.show()
     }
 
     private fun shareMultiple(files: List<File>) {

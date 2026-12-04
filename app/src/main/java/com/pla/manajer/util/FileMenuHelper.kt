@@ -16,8 +16,10 @@ object FileMenuHelper {
     val videoExts = listOf("mp4", "mkv", "avi", "mov", "webm")
     val codeExts = listOf("kt", "java", "py", "js", "html", "css", "json", "md", "xml", "gradle", "kts", "txt", "properties", "yml", "yaml", "cpp", "c", "h")
 
-    /** Bangun daftar opsi menu sesuai jenis file */
-    fun buildOptions(f: File): List<String> {
+    /** Bangun daftar opsi menu sesuai jenis file. [txtPdfEnabled] =
+     * saklar PLA TXT ke PDF di Pengaturan sedang aktif; hanya saat itu
+     * pilihan "Ubah ke PDF" ditawarkan untuk berkas teks. */
+    fun buildOptions(f: File, txtPdfEnabled: Boolean = false): List<String> {
         val ext = f.extension.lowercase()
         val options = mutableListOf<String>()
 
@@ -36,6 +38,7 @@ object FileMenuHelper {
                 ext == "apk" -> options.add("Instal APK")
                 ext in codeExts -> options.add("Edit Kode/Teks")
             }
+            if (txtPdfEnabled && ext in TextEditorActivity.TEXT_EXTS) options.add("Ubah ke PDF")
             options.add("Jadikan ZIP")
         }
         return options
@@ -56,7 +59,8 @@ object FileMenuHelper {
         onShortcut: ((File) -> Unit)? = null,
         onCloseSelection: () -> Unit
     ) {
-        val options = buildOptions(f)
+        val txtPdfOn = try { Prefs(activity).showTxtPdf } catch (_: Exception) { false }
+        val options = buildOptions(f, txtPdfOn)
         AlertDialog.Builder(activity).setTitle(f.name).setItems(options.toTypedArray()) { _, which ->
             when (options[which]) {
                 "Buka" -> { /* handled by caller's open() */ }
@@ -74,6 +78,7 @@ object FileMenuHelper {
                 "Edit Gambar" -> activity.startActivity(Intent(activity, ImageEditorActivity::class.java).putExtra("file_path", f.absolutePath))
                 "Edit Video" -> activity.startActivity(Intent(activity, VideoEditorActivity::class.java).putExtra("file_path", f.absolutePath))
                 "Edit Kode/Teks" -> activity.startActivity(Intent(activity, CodeEditorActivity::class.java).putExtra("path", f.absolutePath))
+                "Ubah ke PDF" -> activity.startActivity(Intent(activity, TxtPdfActivity::class.java).putStringArrayListExtra("paths", arrayListOf(f.absolutePath)))
                 "Instal APK" -> installApk(activity, f)
             }
             onCloseSelection()

@@ -128,6 +128,14 @@ dependencies {
     // Mesin FFmpeg per varian (lihat blok productFlavors di atas).
     "g64Implementation"("dev.ffmpegkit-maintained:ffmpeg-kit-full-gpl:8.1.9")
     "g32Implementation"("com.arthenica:mobile-ffmpeg-full-gpl:4.4.LTS")
+    // PLA TXT ke PDF: PdfBox-Android — pustaka PDF MURNI JAVA (tanpa
+    // pustaka native), jadi berjalan sama di varian g64 (arm64) maupun
+    // g32 (armeabi-v7a/Realme C30) dan TIDAK melewati penjaga
+    // FfmpegSupport. Dipakai untuk MEMBUAT PDF teks sungguhan (bisa
+    // dipilih/dicari teksnya) sekaligus MEMBACA KEMBALI isinya
+    // (verifikasi header + jumlah halaman, dan ekstraksi teks untuk
+    // menyunting PDF hasil buatan fitur ini sendiri).
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.code.gson:gson:2.10.1")
 }

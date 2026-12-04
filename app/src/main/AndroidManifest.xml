@@ -67,6 +67,7 @@
 
         <!-- PLA Teks: editor teks bawaan. Hanya tipe teks yang benar-benar
              bisa dibuka/disunting yang didaftarkan. -->
+        <activity android:name=".TxtPdfActivity" android:label="PLA TXT ke PDF" />
         <activity android:name=".TextEditorActivity" android:label="PLA Teks" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" /><action android:name="android.intent.action.EDIT" /><action android:name="android.intent.action.VIEW" />

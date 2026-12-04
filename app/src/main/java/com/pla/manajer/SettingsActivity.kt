@@ -56,6 +56,15 @@ class SettingsActivity : AppCompatActivity() {
         b.swShowVideoEditor.setOnCheckedChangeListener { _, isChecked -> prefs.showVideoEditor = isChecked }
         b.swShowGithubBuilder.setOnCheckedChangeListener { _, isChecked -> prefs.showGithubBuilder = isChecked }
 
+        b.swShowTxtPdf.isChecked = prefs.showTxtPdf
+        b.swShowTxtPdf.setOnCheckedChangeListener { _, isChecked ->
+            prefs.showTxtPdf = isChecked
+            Toast.makeText(this,
+                if (isChecked) "PLA TXT ke PDF AKTIF: kartunya tampil di Beranda dan pilihan Ubah ke PDF muncul di halaman berkas."
+                else "PLA TXT ke PDF NONAKTIF: kartunya disembunyikan dari Beranda dan pilihan Ubah ke PDF tidak muncul di halaman berkas.",
+                Toast.LENGTH_LONG).show()
+        }
+
         b.swShowHidden.isChecked = prefs.showHiddenFiles
         updateHiddenSwitchLabel(prefs.showHiddenFiles)
         b.swShowHidden.setOnCheckedChangeListener { _, isChecked ->

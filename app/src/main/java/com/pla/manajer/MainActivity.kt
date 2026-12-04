@@ -117,6 +117,7 @@ class MainActivity : AppCompatActivity() {
         b.cardEditImage.setOnClickListener { pickImageLauncher.launch("image/*") }
         b.cardEditAudio.setOnClickListener { pickAudioLauncher.launch("audio/*") }
         b.cardEditVideo.setOnClickListener { startActivity(Intent(this, VideoEditorActivity::class.java)) }
+        b.cardTxtPdf.setOnClickListener { startActivity(Intent(this, TxtPdfActivity::class.java)) }
         b.cardGlobalEq.setOnClickListener { startActivity(Intent(this, GlobalEqualizerActivity::class.java)) }
 
         refreshStorageInfo()
@@ -131,6 +132,7 @@ class MainActivity : AppCompatActivity() {
         b.cardEditImage.visibility = if (prefs.showImageEditor) View.VISIBLE else View.GONE
         b.cardEditAudio.visibility = if (prefs.showAudioEditor) View.VISIBLE else View.GONE
         b.cardEditVideo.visibility = if (prefs.showVideoEditor) View.VISIBLE else View.GONE
+        b.cardTxtPdf.visibility = if (prefs.showTxtPdf) View.VISIBLE else View.GONE
         b.cardGithub.visibility = if (prefs.showGithubBuilder) View.VISIBLE else View.GONE
 
         if (prefs.eqEnabled) {
