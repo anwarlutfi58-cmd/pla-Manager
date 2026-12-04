@@ -88,10 +88,15 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
         AudioUiSetupHelper.resetAllCheckboxes(b)
         AudioUiSetupHelper.bindSlidersToDirtyPreview(b) { previewMgr.invalidatePreview() }
 
-        // Pemeriksaan dukungan rubberband dari daftar filter pustaka
-        // yang benar-benar termuat (satu kali, di latar). Hasil tidak
-        // pasti dianggap didukung; tidak ada label "tidak mendukung"
-        // yang mematikan bagian Nada & Kecepatan.
+        // Sesi editor baru: bebaskan kunci jalur nada sesi sebelumnya,
+        // lalu mulai pemeriksaan dukungan rubberband dari daftar filter
+        // pustaka yang benar-benar termuat (satu kali, di latar). Hasil
+        // tidak pasti dianggap didukung; tidak ada label "tidak
+        // mendukung" yang mematikan bagian Nada & Kecepatan. Keputusan
+        // jalur nada dibekukan pada pemakaian pertama sesi ini (lihat
+        // RubberbandRuntime) agar pratinjau dan ekspor tidak pernah
+        // memakai jalur yang berbeda di tengah jalan.
+        com.pla.manajer.util.RubberbandRuntime.beginSession()
         com.pla.manajer.util.RubberbandRuntime.resolveAsync()
 
         // Kotak batas durasi pratinjau: pilihan pengguna yang TERLIHAT
@@ -173,6 +178,20 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
         // halaman kini berada dalam satu hierarchy layout activity.
         tabPages.forEachIndexed { i, page ->
             page.visibility = if (i == position) View.VISIBLE else View.GONE
+        }
+        if (position == 2) {
+            // Halaman Nada & Kecepatan dibuka: beri tahu pengguna mesin
+            // nada mana yang dipakai, dengan kata sehari-hari, dan
+            // umumkan lewat TalkBack. Memanggil isAvailable() di sini
+            // sekaligus MEMBEKUKAN jalur nada sesi ini, jadi keterangan
+            // ini adalah jalur yang sungguhan dipakai pratinjau dan
+            // ekspor sesudahnya — tidak berubah di tengah jalan.
+            val info = if (com.pla.manajer.util.RubberbandRuntime.isAvailable())
+                "Mesin nada yang dipakai: mesin bermutu tinggi. Nada digeser dengan bersih dan suara tetap jernih."
+            else
+                "Mesin nada yang dipakai: mesin cadangan, karena mesin bermutu tinggi tidak ada di HP ini. Nada dan kecepatan tetap bisa diubah seperti biasa."
+            b.tvSpeedInfo.text = info
+            b.tvSpeedInfo.announceForAccessibility(info)
         }
         if (position == 13) {
             // Khusus Tab 3D/Spatial pakai Fragment di container tersendiri

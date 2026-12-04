@@ -12,9 +12,16 @@ object AudioScienceHelper {
     // rubberband TIDAK ADA di FFmpeg 4.4 varian 32-bit (terbukti dari AAR
     // MobileFFmpeg); di sana tempo diganti atempo (WSOLA) yang setara
     // fungsinya. Di 64-bit tetap rubberband seperti sebelumnya.
+    // CATATAN ATURAN CENTANG: fungsi ini (dan getFormantShifting di
+    // bawah) SEBELUMNYA menempelkan dynaudnorm + alimiter di ekor
+    // rantainya — penormal dinamis yang mengubah keras suara naik-turun
+    // TANPA saklarnya sendiri, menumpang pada efek tempo/nada. Ekor itu
+    // kini DICABUT: penormalan dinamis hanya boleh masuk grafik lewat
+    // alatnya sendiri yang bersaklar (AGC / Normalisasi / Penstabil
+    // Keras Suara). Efek ini kini mengerjakan persis namanya saja.
     fun getPhaseVocoder(speed: Float): String =
-        if (RubberbandRuntime.isAvailable()) "rubberband=tempo=$speed:pitch=1:formant=preserved:pitchq=quality:transients=mixed:detection=compound:phase=laminar:window=long:smoothing=on:channels=together,dynaudnorm=p=0.9:m=5,alimiter=limit=0.95:attack=5:release=80:level=false"
-        else atempoChain(speed) + ",aresample=resampler=soxr:precision=28,dynaudnorm=p=0.9:m=5,alimiter=limit=0.95:attack=5:release=80:level=false"
+        if (RubberbandRuntime.isAvailable()) "rubberband=tempo=$speed:pitch=1:formant=preserved:pitchq=quality:transients=mixed:detection=compound:phase=laminar:window=long:smoothing=on:channels=together"
+        else atempoChain(speed) + ",aresample=resampler=soxr:precision=28"
     // asubcut baru ada sejak FFmpeg 5.0; di 32-bit diganti highpass yang
     // perannya sama (memotong sub-bass di bawah 200 Hz).
     fun getHPSS(): String =
@@ -64,8 +71,8 @@ object AudioScienceHelper {
     // Di 32-bit (tanpa rubberband): geser nada 1.2x lewat laju sampel
     // 44100 (dasar paling umum berkas musik) + atempo pemulih durasi.
     fun getFormantShifting(): String =
-        if (RubberbandRuntime.isAvailable()) "rubberband=pitch=1.2:formant=preserved:pitchq=quality:transients=mixed:detection=compound:phase=laminar:window=long:smoothing=on:channels=together,dynaudnorm=p=0.9:m=5,alimiter=limit=0.95:attack=5:release=80:level=false"
-        else "asetrate=52920,atempo=0.833333,aresample=44100:resampler=soxr:precision=28,dynaudnorm=p=0.9:m=5,alimiter=limit=0.95:attack=5:release=80:level=false"
+        if (RubberbandRuntime.isAvailable()) "rubberband=pitch=1.2:formant=preserved:pitchq=quality:transients=mixed:detection=compound:phase=laminar:window=long:smoothing=on:channels=together"
+        else "asetrate=52920,atempo=0.833333,aresample=44100:resampler=soxr:precision=28"
     // Koreksi pitch memakai filter rubberband yang BENAR-BENAR ada di
     // FFmpeg. Sebelumnya fungsi ini mengembalikan "autotalent" — nama itu
     // BUKAN filter FFmpeg (tidak ada di libavfilter), sehingga saat ekspor

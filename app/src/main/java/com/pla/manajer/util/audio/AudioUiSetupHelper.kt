@@ -197,7 +197,21 @@ object AudioUiSetupHelper {
 
     fun bindSlidersToDirtyPreview(b: ActivityAudioEditorBinding, onDirty: () -> Unit) {
         val listener = object : android.widget.SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(sb: android.widget.SeekBar?, progress: Int, fromUser: Boolean) { refreshValueLabels(b); onDirty() }
+            override fun onProgressChanged(sb: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
+                refreshValueLabels(b); onDirty()
+                // Halaman Nada & Kecepatan: kotak pengaktifnya tereset
+                // mati setiap editor dibuka, sehingga dulu penggeser
+                // bisa digeser dan labelnya berubah tetapi suaranya
+                // TIDAK berubah sama sekali — halaman terasa mati dan
+                // pengguna tidak tahu sebabnya (tidak ada penjelasan
+                // yang terbaca). Kini menggeser penggeser nada/kecepatan
+                // dengan tangan otomatis mencentang kotak pengaktifnya
+                // dan mengumumkannya lewat TalkBack.
+                if (fromUser && (sb === b.seekTempo || sb === b.seekPitch) && !b.cbTabSpeed.isChecked) {
+                    b.cbTabSpeed.isChecked = true
+                    b.cbTabSpeed.announceForAccessibility("Nada dan Kecepatan aktif")
+                }
+            }
             override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
             override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {}
         }

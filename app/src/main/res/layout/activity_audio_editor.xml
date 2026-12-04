@@ -37,7 +37,7 @@
          simpan). Kotak ini hanya membatasi render pratinjau ke 60 detik
          pertama bila pengguna sendiri mencentangnya agar lebih cepat;
          tidak ada batas yang berlaku diam-diam. -->
-    <CheckBox android:id="@+id/cbPreviewLimit60" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginHorizontal="16dp" android:text="Pratinjau 60 detik pertama saja (lebih cepat; bawaan mati = pratinjau penuh)" android:textColor="#FFFFFF" android:contentDescription="Batasi pratinjau ke 60 detik pertama. Bawaan tidak dicentang, pratinjau memutar seluruh berkas."/>
+    <CheckBox android:id="@+id/cbPreviewLimit60" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginHorizontal="16dp" android:text="Putar contoh 60 detik pertama saja (lebih cepat). Tidak dicentang: putar seluruh berkas." android:textColor="#FFFFFF" android:contentDescription="Bila dicentang, tombol Putar hanya memutar 60 detik pertama agar cepat. Bila tidak dicentang, tombol Putar memutar seluruh berkas. Bawaan tidak dicentang."/>
 
     <!-- TAB LAYOUT -->
     <com.google.android.material.tabs.TabLayout
@@ -51,7 +51,7 @@
 
         <com.google.android.material.tabs.TabItem android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Potong" />
         <com.google.android.material.tabs.TabItem android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Format" />
-        <com.google.android.material.tabs.TabItem android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Kecepatan" />
+        <com.google.android.material.tabs.TabItem android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Nada &amp; Kecepatan" />
         <com.google.android.material.tabs.TabItem android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="EQ &amp; Master" />
         <com.google.android.material.tabs.TabItem android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Stereo" />
         <com.google.android.material.tabs.TabItem android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Loudness" />
@@ -146,8 +146,10 @@
             android:paddingHorizontal="16dp"
             android:paddingTop="16dp">
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
-                <CheckBox android:id="@+id/cbTabSpeed" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Aktifkan Tab Kecepatan dan Nada" android:textColor="#FFFFFF" android:checked="true"/>
-                <CheckBox android:id="@+id/cbPitchDynamics" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Kompensasi Tenaga setelah Ubah Nada (penormal dinamis + limiter pengaman)" android:textColor="#FFFFFF"/>
+                <CheckBox android:id="@+id/cbTabSpeed" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Aktifkan Nada dan Kecepatan" android:textColor="#FFFFFF" android:checked="true"/>
+                <TextView android:id="@+id/tvSpeedHelp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Penggeser di halaman ini bekerja bila kotak di atas dicentang. Menggeser penggeser akan mencentang kotak itu sendiri, jadi boleh langsung menggeser. Nada mengubah tinggi rendah suara tanpa mengubah kecepatan. Kecepatan mengubah cepat lambat suara tanpa mengubah nada. Posisi tengah berarti suara asli, tidak diubah." android:textColor="#CCCCCC" android:layout_marginBottom="8dp"/>
+                <TextView android:id="@+id/tvSpeedInfo" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Mesin nada: sedang diperiksa." android:textColor="#CCCCCC" android:layout_marginBottom="8dp"/>
+                <CheckBox android:id="@+id/cbPitchDynamics" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Penstabil Keras Suara setelah Nada Diubah" android:textColor="#FFFFFF" android:contentDescription="Penstabil keras suara. Bila dicentang, keras suara diratakan sesudah nada diubah supaya tidak naik turun. Bawaan tidak dicentang."/>
                 <TextView android:id="@+id/tvTempoLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Kecepatan: 1.00x" android:textColor="#FFFFFF" android:textStyle="bold"/>
                 <SeekBar android:id="@+id/seekTempo" android:layout_width="match_parent" android:layout_height="48dp" android:max="100" android:progress="50" android:layout_marginBottom="16dp" android:splitTrack="false" android:paddingHorizontal="16dp"/>
                 <TextView android:id="@+id/tvPitchLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Nada: 0 (Tetap)" android:textColor="#FFFFFF" android:textStyle="bold"/>
