@@ -18,7 +18,7 @@ object FileActionsHelper {
 
     fun confirmDelete(activity: AppCompatActivity, files: List<File>, notif: NotificationHelper, onDone: () -> Unit) {
         AlertDialog.Builder(activity).setTitle("Hapus ${files.size} file?").setMessage("File akan dihapus permanen.")
-            .setPositiveButton("HAPUS") { _, _ -> activity.lifecycleScope.launch { withContext(Dispatchers.IO) { files.forEach { it.delete() } }; Toast.makeText(activity, "${files.size} file dihapus", Toast.LENGTH_SHORT).show(); onDone() } }
+            .setPositiveButton("HAPUS") { _, _ -> activity.lifecycleScope.launch { withContext(Dispatchers.IO) { files.forEach { it.delete() } }; Toast.makeText(activity, "${files.size} file dihapus", Toast.LENGTH_SHORT).show(); CompletionSound.play(activity); onDone() } }
             .setNegativeButton("Batal", null).show()
     }
 
@@ -28,11 +28,9 @@ object FileActionsHelper {
             .setItems(options) { _, which ->
                 val dest = when (which) { 0 -> Environment.getExternalStorageDirectory(); 1 -> MediaBrowser.getSdCard(activity); else -> Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS) }
                 if (dest == null) { Toast.makeText(activity, "Tujuan tidak tersedia", Toast.LENGTH_SHORT).show(); return@setItems }
-                activity.lifecycleScope.launch {
-                    notif.showFile(if (isMove) "Memindah" else "Menyalin", "${files.size} file...")
-                    try { withContext(Dispatchers.IO) { files.forEach { src -> val dst = File(dest, src.name); if (isMove) FileUtils.move(src, dst) else FileUtils.copy(src, dst) } }; notif.showFile("Selesai", "Berhasil"); onDone() }
-                    catch (e: Exception) { Toast.makeText(activity, "Gagal: ${e.message}", Toast.LENGTH_SHORT).show() }
-                }
+                // Lewat mesin tempel bersama (FileTransferManager):
+                // kotak proses, penanganan nama sama, suara selesai.
+                FileTransferManager.start(activity, files, dest, isMove) { onDone() }
             }.show()
     }
 
@@ -52,7 +50,7 @@ object FileActionsHelper {
                         activity, arrayOf(f.absolutePath, target.absolutePath), null, null
                     )
                 } catch (_: Exception) {}
-                Toast.makeText(activity, "Berhasil diganti", Toast.LENGTH_SHORT).show(); onDone()
+                Toast.makeText(activity, "Berhasil diganti", Toast.LENGTH_SHORT).show(); CompletionSound.play(activity); onDone()
             }
             else Toast.makeText(activity, "Gagal mengganti nama", Toast.LENGTH_SHORT).show()
         }.setNegativeButton("Batal", null).show()
@@ -74,7 +72,7 @@ object FileActionsHelper {
     }
 
     fun shareMultiple(activity: AppCompatActivity, files: List<File>) {
-        try { val uris = ArrayList<Uri>(); files.forEach { uris.add(FileProvider.getUriForFile(activity, "${activity.packageName}.provider", it)) }; activity.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND_MULTIPLE).apply { type = "*/*"; putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }, "Bagikan via")) }
+        try { val uris = ArrayList<Uri>(); files.forEach { uris.add(FileProvider.getUriForFile(activity, "${activity.packageName}.provider", it)) }; activity.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND_MULTIPLE).apply { type = "*/*"; putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }, "Bagikan via")); CompletionSound.play(activity) }
         catch (e: Exception) { Toast.makeText(activity, "Gagal: ${e.message}", Toast.LENGTH_SHORT).show() }
     }
 

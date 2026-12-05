@@ -231,6 +231,15 @@ class Prefs(context: Context) {
         get() = prefs.getBoolean("eq_enabled", false)
         set(value) = prefs.edit().putBoolean("eq_enabled", value).apply()
 
+    // Suara penanda SELESAI operasi berkas (permintaan Lutfi
+    // 2026-12-05): bunyi singkat ±1 detik diputar HANYA saat operasi
+    // berhasil — menempel (salin/pindah), menghapus, ganti nama,
+    // mengirim. Bawaan MENYALA; bunyinya disintesis CompletionSound,
+    // tidak ada berkas suara berhak cipta.
+    var soundOpsComplete: Boolean
+        get() = prefs.getBoolean("sound_ops_complete", true)
+        set(value) = prefs.edit().putBoolean("sound_ops_complete", value).apply()
+
     // ===== Pemisah Suara: keluaran PEMUTAR MUSIK aplikasi ini =====
     // 0 = Ikuti Sistem (bawaan), 1 = Speaker HP, 2 = Bluetooth.
     // Diterapkan ke MediaPlayer pemutar kita sendiri lewat

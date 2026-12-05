@@ -43,8 +43,11 @@ class FileManagerActivity : AppCompatActivity() {
     private lateinit var miniPlayer: MiniPlayerHelper
     private var allFiles: List<File> = emptyList()
     private var currentSortedFiles: List<File> = emptyList()
-    private var clipboard: File? = null
-    private var isCut = false
+    // Papan salinan TIDAK lagi milik halaman ini: sejak paket
+    // Salin/Tempel, keadaannya tingkat aplikasi (FileClipboard),
+    // supaya tombol Tempel tidak hilang saat pengguna berpindah dari
+    // memori telepon ke kartu SD (halaman penjelajah baru).
+    private val clipboardListener: () -> Unit = { runOnUiThread { updatePasteBar() } }
     // Nilai saklar berkas tersembunyi saat halaman ini dibuat/dimuat terakhir;
     // dibandingkan di onResume agar perubahan saklar di Pengaturan langsung
     // memuat ulang daftar dan hitungan isi folder.
@@ -102,7 +105,14 @@ class FileManagerActivity : AppCompatActivity() {
         b.btnSort.setOnClickListener { showSortDialog() }
         b.btnRefresh.setOnClickListener { refreshFromButton() }
         b.btnTopBack.setOnClickListener { finish() }
-        b.fabPaste.setOnClickListener { pasteHere() }
+        b.btnPaste.setOnClickListener { pasteHere() }
+        b.btnCancelPaste.setOnClickListener {
+            FileClipboard.clear()
+            updatePasteBar()
+            toast("Salinan dibatalkan")
+        }
+        FileClipboard.addListener(clipboardListener)
+        updatePasteBar()
 
         b.btnDeleteSelected.setOnClickListener { val f = adapter.selectedFiles.toList(); if (f.isNotEmpty()) showDeleteDialog(f) }
         b.btnCopySelected.setOnClickListener { val f = adapter.selectedFiles.toList(); if (f.isNotEmpty()) { showCopyMoveDialog(f, false); closeSelectionMode() } }
@@ -122,7 +132,7 @@ class FileManagerActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (clipboard != null) b.fabPaste.show() else b.fabPaste.hide()
+        updatePasteBar()
         miniPlayer.update()
         // Saklar berkas tersembunyi diganti di Pengaturan saat halaman ini
         // masih hidup di latar: muat ulang folder saat ini agar daftar dan
@@ -220,8 +230,8 @@ class FileManagerActivity : AppCompatActivity() {
         FileMenuHelper.showMenu(this, f,
             onPlayAudio = { file -> miniPlayer.playViaService(file.absolutePath, getAudioList()) },
             onRename = { renameDialog(it) },
-            onCopy = { clipboard = it; isCut = false; b.fabPaste.show(); toast("Disalin: ${it.name}") },
-            onMove = { clipboard = it; isCut = true; b.fabPaste.show(); toast("Siap pindah: ${it.name}") },
+            onCopy = { FileClipboard.set(listOf(it), cut = false); updatePasteBar(); toast("Disalin: ${it.name}") },
+            onMove = { FileClipboard.set(listOf(it), cut = true); updatePasteBar(); toast("Siap pindah: ${it.name}") },
             onDelete = { showDeleteDialog(listOf(it)) },
             onZip = { zipFile(it) },
             onUnzip = { unzipFile(it) },
@@ -262,12 +272,12 @@ class FileManagerActivity : AppCompatActivity() {
         lifecycleScope.launch {
             notif.showFile("Menghapus", "Memindah ke Sampah..."); val dao = (application as PlaApp).database.trashDao()
             withContext(Dispatchers.IO) { val trashDir = File(prefs.trashFolder).apply { mkdirs() }; files.forEach { f -> val target = File(trashDir, "${System.currentTimeMillis()}_${f.name}"); FileUtils.move(f, target); dao.add(TrashItem(originalPath = f.absolutePath, trashPath = target.absolutePath, name = f.name, isDir = f.isDirectory)) } }
-            load(currentDir); notif.showFile("Selesai", "Dipindah ke Sampah")
+            load(currentDir); notif.showFile("Selesai", "Dipindah ke Sampah"); CompletionSound.play(this@FileManagerActivity)
         }
     }
 
     private fun deletePermanent(files: List<File>) {
-        lifecycleScope.launch { notif.showFile("Menghapus", "Menghapus permanen..."); withContext(Dispatchers.IO) { files.forEach { if (it.isDirectory) it.deleteRecursively() else it.delete() } }; load(currentDir); notif.showFile("Selesai", "Dihapus permanen") }
+        lifecycleScope.launch { notif.showFile("Menghapus", "Menghapus permanen..."); withContext(Dispatchers.IO) { files.forEach { if (it.isDirectory) it.deleteRecursively() else it.delete() } }; load(currentDir); notif.showFile("Selesai", "Dihapus permanen"); CompletionSound.play(this@FileManagerActivity) }
     }
 
     // ===== SALIN / PINDAH =====
@@ -278,7 +288,9 @@ class FileManagerActivity : AppCompatActivity() {
     }
 
     private fun performCopyMove(files: List<File>, destDir: File, isMove: Boolean) {
-        lifecycleScope.launch { notif.showFile(if (isMove) "Memindah" else "Menyalin", "${files.size} item → ${destDir.name}"); try { withContext(Dispatchers.IO) { files.forEach { src -> val dst = File(destDir, src.name); if (isMove) FileUtils.move(src, dst) else FileUtils.copy(src, dst) } }; load(currentDir); notif.showFile("Selesai", "Berhasil") } catch (e: Exception) { toast("Gagal: ${e.message}") } }
+        // Lewat mesin tempel bersama: ada kotak proses, penanganan
+        // nama sama, dan suara selesai — bukan lagi salin diam-diam.
+        FileTransferManager.start(this, files, destDir, isMove) { load(currentDir) }
     }
 
     // ===== MULTI-SELECT =====
@@ -310,7 +322,7 @@ class FileManagerActivity : AppCompatActivity() {
     }
 
     private fun shareMultiple(files: List<File>) {
-        try { val uris = ArrayList<Uri>(); files.filter { it.isFile }.forEach { uris.add(FileProvider.getUriForFile(this, "$packageName.provider", it)) }; if (uris.isEmpty()) { toast("Tidak ada file"); return }; startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND_MULTIPLE).apply { type = "*/*"; putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }, "Bagikan via")) }
+        try { val uris = ArrayList<Uri>(); files.filter { it.isFile }.forEach { uris.add(FileProvider.getUriForFile(this, "$packageName.provider", it)) }; if (uris.isEmpty()) { toast("Tidak ada file"); return }; startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND_MULTIPLE).apply { type = "*/*"; putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }, "Bagikan via")); CompletionSound.play(this) }
         catch (e: Exception) { toast("Gagal: ${e.message}") }
     }
 
@@ -426,9 +438,43 @@ class FileManagerActivity : AppCompatActivity() {
     }
 
     private fun showCreateDialog() { val input = EditText(this).apply { hint = "Nama folder / file.kt"; setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14f) }; AlertDialog.Builder(this).setTitle("Buat Baru").setView(input).setPositiveButton("Buat") { _, _ -> val path = input.text.toString().trim(); if (path.isNotEmpty()) { lifecycleScope.launch { withContext(Dispatchers.IO) { FileUtils.createSmartPath(currentDir, path) }; load(currentDir); toast("Dibuat: $path") } } }.setNegativeButton("Batal", null).show() }
-    private fun renameDialog(f: File) { val input = EditText(this).apply { setText(f.name) }; AlertDialog.Builder(this).setTitle("Ganti Nama").setView(input).setPositiveButton("OK") { _, _ -> val target = File(f.parentFile, input.text.toString()); if (f.renameTo(target)) { try { android.media.MediaScannerConnection.scanFile(this, arrayOf(f.absolutePath, target.absolutePath), null, null) } catch (_: Exception) {}; load(currentDir) } else toast("Gagal rename") }.setNegativeButton("Batal", null).show() }
+    private fun renameDialog(f: File) { val input = EditText(this).apply { setText(f.name) }; AlertDialog.Builder(this).setTitle("Ganti Nama").setView(input).setPositiveButton("OK") { _, _ -> val target = File(f.parentFile, input.text.toString()); if (f.renameTo(target)) { try { android.media.MediaScannerConnection.scanFile(this, arrayOf(f.absolutePath, target.absolutePath), null, null) } catch (_: Exception) {}; CompletionSound.play(this); load(currentDir) } else toast("Gagal rename") }.setNegativeButton("Batal", null).show() }
     private fun zipFile(f: File) { lifecycleScope.launch { notif.showFile("Kompres ZIP", f.name); val out = File(f.parentFile, f.name + ".zip"); withContext(Dispatchers.IO) { FileUtils.zip(f, out) }; load(currentDir); notif.showFile("Kompres selesai", "Berhasil") } }
     private fun unzipFile(f: File) { lifecycleScope.launch { notif.showFile("Ekstrak", f.name); val out = File(f.parentFile, f.nameWithoutExtension); withContext(Dispatchers.IO) { FileUtils.unzip(f, out) }; load(currentDir); notif.showFile("Ekstrak selesai", "Berhasil") } }
-    private fun pasteHere() { val src = clipboard ?: return; if (!src.exists()) { clipboard = null; b.fabPaste.hide(); return }; lifecycleScope.launch { val dst = File(currentDir, src.name); withContext(Dispatchers.IO) { if (isCut) FileUtils.move(src, dst) else FileUtils.copy(src, dst) }; if (isCut) { clipboard = null; b.fabPaste.hide() }; load(currentDir); toast("Selesai") } }
+    /** Bilah Tempel + Batalkan mengikuti keadaan papan salinan aplikasi. */
+    private fun updatePasteBar() {
+        if (!::b.isInitialized) return
+        if (FileClipboard.isEmpty) {
+            b.pasteBar.visibility = View.GONE
+        } else {
+            b.pasteBar.visibility = View.VISIBLE
+            val label = "Tempel (${FileClipboard.count} berkas)"
+            b.btnPaste.text = label
+            b.btnPaste.contentDescription = "$label di folder ini"
+        }
+    }
+
+    private fun pasteHere() {
+        if (FileClipboard.isEmpty) return
+        val items = FileClipboard.items
+        val cut = FileClipboard.isCut
+        if (items.none { it.exists() }) {
+            FileClipboard.clear(); updatePasteBar()
+            toast("Berkas yang disalin sudah tidak ada")
+            return
+        }
+        FileTransferManager.start(this, items, currentDir, cut) { result ->
+            // PINDAH yang selesai penuh mengosongkan papan salinan;
+            // SALIN membiarkannya supaya bisa ditempel di tempat lain.
+            if (cut && !result.stopped && result.failedCount == 0) FileClipboard.clear()
+            updatePasteBar()
+            load(currentDir)
+        }
+    }
+
+    override fun onDestroy() {
+        FileClipboard.removeListener(clipboardListener)
+        super.onDestroy()
+    }
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 }

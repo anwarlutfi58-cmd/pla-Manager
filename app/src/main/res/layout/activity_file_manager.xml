@@ -79,9 +79,39 @@
         </LinearLayout>
     </LinearLayout>
 
-    <com.google.android.material.floatingactionbutton.FloatingActionButton
-        android:id="@+id/fabPaste" android:layout_width="wrap_content" android:layout_height="wrap_content"
-        android:layout_gravity="bottom|end" android:layout_margin="16dp"
-        android:contentDescription="Tempel" android:visibility="gone"
-        app:backgroundTint="#4CAF50" app:srcCompat="@drawable/ic_save" />
+    <!-- BILAH TEMPEL + BATALKAN (paket Salin/Tempel): papan salinan
+         sekarang tingkat aplikasi (FileClipboard), jadi bilah ini
+         tampil di memori telepon, kartu SD, dan folder mana pun
+         selama ada salinan yang menunggu ditempel. Kedua tombol
+         selalu berdampingan. -->
+    <LinearLayout
+        android:id="@+id/pasteBar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:background="?attr/colorSurface"
+        android:elevation="8dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="8dp"
+        android:visibility="gone">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnPaste"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1"
+            android:contentDescription="Tempel berkas yang disalin di folder ini"
+            android:text="Tempel" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnCancelPaste"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:contentDescription="Batalkan salinan yang menunggu"
+            android:text="Batalkan"
+            style="@style/Widget.Material3.Button.OutlinedButton" />
+    </LinearLayout>
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

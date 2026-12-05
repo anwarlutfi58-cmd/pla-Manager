@@ -23,6 +23,36 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
+        android:text="Suara Operasi Berkas"
+        android:textSize="16sp"
+        android:textStyle="bold"
+        android:contentDescription="Bagian Suara Operasi Berkas" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="Bunyi penanda singkat, sekitar 1 detik seperti bunyi selesai di komputer, diputar saat operasi berkas berhasil selesai: menempel (salin atau pindah), menghapus, ganti nama, dan mengirim. Bunyi hanya diputar bila operasinya berhasil."
+        android:textSize="13sp" />
+
+    <com.google.android.material.materialswitch.MaterialSwitch
+        android:id="@+id/swSoundOpsComplete"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="Suara Selesai Operasi Berkas"
+        android:textSize="14sp" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginTop="24dp"
+        android:background="?attr/colorOutlineVariant" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
         android:text="Pemisah Suara"
         android:textSize="16sp"
         android:textStyle="bold"

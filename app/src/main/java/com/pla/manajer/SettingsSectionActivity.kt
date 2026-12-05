@@ -18,6 +18,7 @@ import com.pla.manajer.databinding.SettingsSectionHomeBinding
 import com.pla.manajer.databinding.SettingsSectionSoundBinding
 import com.pla.manajer.service.GlobalEqualizerService
 import com.pla.manajer.util.AudioOutputRouter
+import com.pla.manajer.util.CompletionSound
 import com.pla.manajer.util.DotFileDiagnostics
 import com.pla.manajer.util.PlaAudioFx
 import com.pla.manajer.util.PlaMediaPlayer
@@ -320,6 +321,15 @@ class SettingsSectionActivity : AppCompatActivity() {
                 stopService(Intent(this, GlobalEqualizerService::class.java))
                 Toast.makeText(this, "Equalizer MATI. Kartu EQ disembunyikan dari beranda.", Toast.LENGTH_SHORT).show()
             }
+        }
+        // Suara penanda selesai operasi berkas (paket Salin/Tempel):
+        // bawaan MENYALA; bunyinya disintesis CompletionSound dan
+        // hanya diputar saat operasi benar-benar berhasil.
+        v.swSoundOpsComplete.isChecked = prefs.soundOpsComplete
+        v.swSoundOpsComplete.setOnCheckedChangeListener { _, isChecked ->
+            prefs.soundOpsComplete = isChecked
+            Toast.makeText(this, if (isChecked) "Suara selesai operasi berkas AKTIF" else "Suara selesai operasi berkas MATI", Toast.LENGTH_SHORT).show()
+            if (isChecked) CompletionSound.play(this)
         }
         bindAudioSeparator(v, prefs)
         bindSplitAdvanced(v, prefs)

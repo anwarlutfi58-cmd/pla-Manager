@@ -47,6 +47,8 @@ object ShareHelper {
             }
             
             context.startActivity(Intent.createChooser(intent, "Bagikan File via"))
+            // Suara penanda: pengiriman dimulai dengan berhasil.
+            CompletionSound.play(context)
         } catch (e: Exception) {
             android.widget.Toast.makeText(context, "Gagal membagikan: ${e.message}", android.widget.Toast.LENGTH_LONG).show()
         }
