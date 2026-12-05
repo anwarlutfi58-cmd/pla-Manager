@@ -87,7 +87,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:contentDescription="Buka menu Editor Teks dan Aksesibilitas. Atur ukuran font editor dan petunjuk screen reader."
+                android:contentDescription="Buka menu Editor Teks dan Aksesibilitas. Atur ukuran font editor, petunjuk screen reader, dan warna aksen aplikasi."
                 android:minHeight="56dp"
                 android:text="Editor Teks dan Aksesibilitas"
                 android:textSize="16sp" />

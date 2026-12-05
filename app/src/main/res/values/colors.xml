@@ -7,4 +7,92 @@
     <color name="surface">#FAFAFA</color>
     <color name="on_surface">#1A1C1E</color>
     <color name="surface_dark">#121212</color>
+
+    <!-- 20 warna aksen pilihan pengguna (menu Editor Teks dan
+         Aksesibilitas > Warna Aksen Aplikasi, permintaan Lutfi
+         2026-12-05). Tiap warna punya 4 nilai: aksen utama, warna di
+         atas aksen (on), wadah aksen (container), dan warna di atas
+         wadah. Nomor 1 (Biru) persis warna aksen bawaan aplikasi
+         (#5B8DEF) supaya tampilan tidak berubah sebelum pengguna
+         memilih warna lain. -->
+    <color name="accent01">#5B8DEF</color>
+    <color name="accent01_on">#FFFFFF</color>
+    <color name="accent01_container">#D8E4FF</color>
+    <color name="accent01_on_container">#001B3D</color>
+    <color name="accent02">#D32F2F</color>
+    <color name="accent02_on">#FFFFFF</color>
+    <color name="accent02_container">#F9DEDC</color>
+    <color name="accent02_on_container">#410E0B</color>
+    <color name="accent03">#EC407A</color>
+    <color name="accent03_on">#FFFFFF</color>
+    <color name="accent03_container">#FCE4EC</color>
+    <color name="accent03_on_container">#4A0E22</color>
+    <color name="accent04">#8E24AA</color>
+    <color name="accent04_on">#FFFFFF</color>
+    <color name="accent04_container">#EEDCF5</color>
+    <color name="accent04_on_container">#2A0A33</color>
+    <color name="accent05">#283593</color>
+    <color name="accent05_on">#FFFFFF</color>
+    <color name="accent05_container">#DDE1F7</color>
+    <color name="accent05_on_container">#0D1242</color>
+    <color name="accent06">#039BE5</color>
+    <color name="accent06_on">#FFFFFF</color>
+    <color name="accent06_container">#D6F0FD</color>
+    <color name="accent06_on_container">#02293D</color>
+    <color name="accent07">#00897B</color>
+    <color name="accent07_on">#FFFFFF</color>
+    <color name="accent07_container">#CDEAE6</color>
+    <color name="accent07_on_container">#01302B</color>
+    <color name="accent08">#43A047</color>
+    <color name="accent08_on">#FFFFFF</color>
+    <color name="accent08_container">#DCEDDD</color>
+    <color name="accent08_on_container">#0E3311</color>
+    <color name="accent09">#7CB342</color>
+    <color name="accent09_on">#1A1C1E</color>
+    <color name="accent09_container">#EAF3DC</color>
+    <color name="accent09_on_container">#23330C</color>
+    <color name="accent10">#827717</color>
+    <color name="accent10_on">#FFFFFF</color>
+    <color name="accent10_container">#F0EDD2</color>
+    <color name="accent10_on_container">#2E2B07</color>
+    <color name="accent11">#F9A825</color>
+    <color name="accent11_on">#1A1C1E</color>
+    <color name="accent11_container">#FDF0D5</color>
+    <color name="accent11_on_container">#3D2C02</color>
+    <color name="accent12">#F57C00</color>
+    <color name="accent12_on">#1A1C1E</color>
+    <color name="accent12_container">#FDEBD2</color>
+    <color name="accent12_on_container">#3D2000</color>
+    <color name="accent13">#6D4C41</color>
+    <color name="accent13_on">#FFFFFF</color>
+    <color name="accent13_container">#EAE0DC</color>
+    <color name="accent13_on_container">#241511</color>
+    <color name="accent14">#757575</color>
+    <color name="accent14_on">#FFFFFF</color>
+    <color name="accent14_container">#E6E6E6</color>
+    <color name="accent14_on_container">#262626</color>
+    <color name="accent15">#212121</color>
+    <color name="accent15_on">#FFFFFF</color>
+    <color name="accent15_container">#E0E0E0</color>
+    <color name="accent15_on_container">#1A1C1E</color>
+    <color name="accent16">#FAFAFA</color>
+    <color name="accent16_on">#1A1C1E</color>
+    <color name="accent16_container">#EEEEEE</color>
+    <color name="accent16_on_container">#1A1C1E</color>
+    <color name="accent17">#C49000</color>
+    <color name="accent17_on">#1A1C1E</color>
+    <color name="accent17_container">#F7ECD0</color>
+    <color name="accent17_on_container">#3A2B00</color>
+    <color name="accent18">#90A4AE</color>
+    <color name="accent18_on">#1A1C1E</color>
+    <color name="accent18_container">#E8EEF1</color>
+    <color name="accent18_on_container">#22303A</color>
+    <color name="accent19">#C51162</color>
+    <color name="accent19_on">#FFFFFF</color>
+    <color name="accent19_container">#FADCE9</color>
+    <color name="accent19_on_container">#42061F</color>
+    <color name="accent20">#8E1414</color>
+    <color name="accent20_on">#FFFFFF</color>
+    <color name="accent20_container">#F3DCDC</color>
+    <color name="accent20_on_container">#330707</color>
 </resources>

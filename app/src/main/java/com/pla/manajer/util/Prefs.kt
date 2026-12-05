@@ -16,6 +16,15 @@ class Prefs(context: Context) {
         get() = prefs.getBoolean("screen_reader_hints", true)
         set(value) = prefs.edit().putBoolean("screen_reader_hints", value).apply()
 
+    // Warna aksen aplikasi terpilih (permintaan Lutfi 2026-12-05):
+    // indeks ke AccentColors.ENTRIES (0 = Nomor 1). Bawaan 0 = Biru
+    // #5B8DEF, yaitu warna aksen aplikasi yang sudah ada, jadi
+    // tampilan tidak berubah sebelum pengguna memilih warna lain.
+    // Diterapkan sebagai overlay tema oleh PlaApp.
+    var accentColorIndex: Int
+        get() = prefs.getInt("accent_color_index", 0)
+        set(value) = prefs.edit().putInt("accent_color_index", value).apply()
+
     var lastPath: String
         get() = prefs.getString("last_path", ctx.getExternalFilesDir(null)?.absolutePath ?: "/") ?: "/"
         set(value) = prefs.edit().putString("last_path", value).apply()

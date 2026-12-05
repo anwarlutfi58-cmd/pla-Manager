@@ -231,5 +231,66 @@ class SettingsSectionActivity : AppCompatActivity() {
 
         v.swReader.isChecked = prefs.screenReaderHints
         v.swReader.setOnCheckedChangeListener { _, v2 -> prefs.screenReaderHints = v2 }
+
+        bindAccentColors(v, prefs)
+    }
+
+    // ===== Warna Aksen Aplikasi (di menu Editor Teks dan
+    // Aksesibilitas; permintaan Lutfi 2026-12-05: bebas memilih
+    // antara 1 sampai 20 warna) =====
+    // 20 tombol radio bernomor + bernama Bahasa Indonesia. Lingkaran
+    // tiap tombol diwarnai warna itu sendiri sebagai petunjuk visual;
+    // label TalkBack menyebut nomor, nama, dan keadaan terpilih.
+    // Pilihan disimpan di Prefs.accentColorIndex dan diterapkan ke
+    // seluruh aplikasi oleh PlaApp lewat overlay tema.
+    private fun bindAccentColors(v: SettingsSectionEditorBinding, prefs: Prefs) {
+        val buttons = ArrayList<com.google.android.material.radiobutton.MaterialRadioButton>()
+
+        fun refreshAccentTexts(selectedIndex: Int) {
+            val e = com.pla.manajer.util.AccentColors.entryAt(selectedIndex)
+            v.tvAccentCurrent.text = "Warna aksen sekarang: Nomor ${e.number} — ${e.name}"
+            v.tvAccentCurrent.contentDescription =
+                "Warna aksen sekarang: Nomor ${e.number}, ${e.name}"
+            buttons.forEachIndexed { i, rb ->
+                val entry = com.pla.manajer.util.AccentColors.entryAt(i)
+                rb.contentDescription =
+                    if (i == selectedIndex) "Warna ${entry.number}, ${entry.name}, terpilih"
+                    else "Warna ${entry.number}, ${entry.name}"
+            }
+        }
+
+        com.pla.manajer.util.AccentColors.ENTRIES.forEachIndexed { i, e ->
+            val rb = com.google.android.material.radiobutton.MaterialRadioButton(this)
+            rb.id = android.view.View.generateViewId()
+            rb.text = "${e.number}. ${e.name}"
+            rb.buttonTintList = android.content.res.ColorStateList.valueOf(
+                androidx.core.content.ContextCompat.getColor(this, e.colorRes)
+            )
+            rb.minHeight = (48 * resources.displayMetrics.density).toInt()
+            rb.layoutParams = android.widget.RadioGroup.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            v.rgAccent.addView(rb)
+            buttons.add(rb)
+        }
+
+        val initialIndex = prefs.accentColorIndex
+        refreshAccentTexts(initialIndex)
+        v.rgAccent.check((buttons.getOrNull(initialIndex) ?: buttons[0]).id)
+
+        v.rgAccent.setOnCheckedChangeListener { _, checkedId ->
+            val idx = buttons.indexOfFirst { it.id == checkedId }
+            if (idx < 0 || idx == prefs.accentColorIndex) return@setOnCheckedChangeListener
+            prefs.accentColorIndex = idx
+            refreshAccentTexts(idx)
+            val e = com.pla.manajer.util.AccentColors.entryAt(idx)
+            Toast.makeText(this,
+                "Warna aksen diganti: Nomor ${e.number} — ${e.name}. Warna baru berlaku di seluruh aplikasi.",
+                Toast.LENGTH_LONG).show()
+            // Buat ulang halaman ini agar warna barunya langsung
+            // terlihat; halaman lain menyusul lewat PlaApp.
+            recreate()
+        }
     }
 }

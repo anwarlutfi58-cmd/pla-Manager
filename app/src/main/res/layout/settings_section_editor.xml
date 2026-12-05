@@ -26,4 +26,35 @@
         android:text="Tampilkan Petunjuk Screen Reader"
         android:textSize="14sp" />
 
+    <TextView
+        android:id="@+id/tvAccentTitle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="32dp"
+        android:text="Warna Aksen Aplikasi"
+        android:textSize="16sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/tvAccentCurrent"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="Warna aksen sekarang: Nomor 1 — Biru"
+        android:textSize="14sp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="Pilih satu dari 20 warna di bawah ini. Warna pilihan mewarnai tombol utama, saklar yang aktif, dan sorotan pilihan di seluruh aplikasi. Warna teks isi tidak berubah."
+        android:textSize="12sp" />
+
+    <RadioGroup
+        android:id="@+id/rgAccent"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:orientation="vertical" />
+
 </LinearLayout>

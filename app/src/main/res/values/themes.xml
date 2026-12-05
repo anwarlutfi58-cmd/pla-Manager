@@ -8,4 +8,234 @@
         <item name="android:statusBarColor">?attr/colorSurface</item>
         <item name="android:windowLightStatusBar" tools:targetApi="m">?attr/isLightTheme</item>
     </style>
+
+    <!-- Overlay tema per warna aksen (1–20). Diterapkan di atas
+         Theme.PlaManajer oleh PlaApp (ActivityLifecycleCallbacks)
+         sesuai Prefs.accentColorIndex. Hanya atribut aksen yang
+         diganti (colorPrimary dan keluarganya) — warna teks isi dan
+         permukaan TIDAK disentuh, jadi keterbacaan tetap terjaga.
+         Overlay 01 memakai nilai yang sama persis dengan tema
+         bawaan, jadi tidak ada perubahan tampilan sebelum pengguna
+         memilih warna lain. -->
+    <style name="ThemeOverlay.Pla" />
+    <style name="ThemeOverlay.Pla.Accent01">
+        <item name="colorPrimary">@color/accent01</item>
+        <item name="colorOnPrimary">@color/accent01_on</item>
+        <item name="colorPrimaryContainer">@color/accent01_container</item>
+        <item name="colorOnPrimaryContainer">@color/accent01_on_container</item>
+        <item name="colorSecondary">@color/accent01</item>
+        <item name="colorOnSecondary">@color/accent01_on</item>
+        <item name="colorSecondaryContainer">@color/accent01_container</item>
+        <item name="colorOnSecondaryContainer">@color/accent01_on_container</item>
+        <item name="colorSurfaceTint">@color/accent01</item>
+    </style>
+    <style name="ThemeOverlay.Pla.Accent02">
+        <item name="colorPrimary">@color/accent02</item>
+        <item name="colorOnPrimary">@color/accent02_on</item>
+        <item name="colorPrimaryContainer">@color/accent02_container</item>
+        <item name="colorOnPrimaryContainer">@color/accent02_on_container</item>
+        <item name="colorSecondary">@color/accent02</item>
+        <item name="colorOnSecondary">@color/accent02_on</item>
+        <item name="colorSecondaryContainer">@color/accent02_container</item>
+        <item name="colorOnSecondaryContainer">@color/accent02_on_container</item>
+        <item name="colorSurfaceTint">@color/accent02</item>
+    </style>
+    <style name="ThemeOverlay.Pla.Accent03">
+        <item name="colorPrimary">@color/accent03</item>
+        <item name="colorOnPrimary">@color/accent03_on</item>
+        <item name="colorPrimaryContainer">@color/accent03_container</item>
+        <item name="colorOnPrimaryContainer">@color/accent03_on_container</item>
+        <item name="colorSecondary">@color/accent03</item>
+        <item name="colorOnSecondary">@color/accent03_on</item>
+        <item name="colorSecondaryContainer">@color/accent03_container</item>
+        <item name="colorOnSecondaryContainer">@color/accent03_on_container</item>
+        <item name="colorSurfaceTint">@color/accent03</item>
+    </style>
+    <style name="ThemeOverlay.Pla.Accent04">
+        <item name="colorPrimary">@color/accent04</item>
+        <item name="colorOnPrimary">@color/accent04_on</item>
+        <item name="colorPrimaryContainer">@color/accent04_container</item>
+        <item name="colorOnPrimaryContainer">@color/accent04_on_container</item>
+        <item name="colorSecondary">@color/accent04</item>
+        <item name="colorOnSecondary">@color/accent04_on</item>
+        <item name="colorSecondaryContainer">@color/accent04_container</item>
+        <item name="colorOnSecondaryContainer">@color/accent04_on_container</item>
+        <item name="colorSurfaceTint">@color/accent04</item>
+    </style>
+    <style name="ThemeOverlay.Pla.Accent05">
+        <item name="colorPrimary">@color/accent05</item>
+        <item name="colorOnPrimary">@color/accent05_on</item>
+        <item name="colorPrimaryContainer">@color/accent05_container</item>
+        <item name="colorOnPrimaryContainer">@color/accent05_on_container</item>
+        <item name="colorSecondary">@color/accent05</item>
+        <item name="colorOnSecondary">@color/accent05_on</item>
+        <item name="colorSecondaryContainer">@color/accent05_container</item>
+        <item name="colorOnSecondaryContainer">@color/accent05_on_container</item>
+        <item name="colorSurfaceTint">@color/accent05</item>
+    </style>
+    <style name="ThemeOverlay.Pla.Accent06">
+        <item name="colorPrimary">@color/accent06</item>
+        <item name="colorOnPrimary">@color/accent06_on</item>
+        <item name="colorPrimaryContainer">@color/accent06_container</item>
+        <item name="colorOnPrimaryContainer">@color/accent06_on_container</item>
+        <item name="colorSecondary">@color/accent06</item>
+        <item name="colorOnSecondary">@color/accent06_on</item>
+        <item name="colorSecondaryContainer">@color/accent06_container</item>
+        <item name="colorOnSecondaryContainer">@color/accent06_on_container</item>
+        <item name="colorSurfaceTint">@color/accent06</item>
+    </style>
+    <style name="ThemeOverlay.Pla.Accent07">
+        <item name="colorPrimary">@color/accent07</item>
+        <item name="colorOnPrimary">@color/accent07_on</item>
+        <item name="colorPrimaryContainer">@color/accent07_container</item>
+        <item name="colorOnPrimaryContainer">@color/accent07_on_container</item>
+        <item name="colorSecondary">@color/accent07</item>
+        <item name="colorOnSecondary">@color/accent07_on</item>
+        <item name="colorSecondaryContainer">@color/accent07_container</item>
+        <item name="colorOnSecondaryContainer">@color/accent07_on_container</item>
+        <item name="colorSurfaceTint">@color/accent07</item>
+    </style>
+    <style name="ThemeOverlay.Pla.Accent08">
+        <item name="colorPrimary">@color/accent08</item>
+        <item name="colorOnPrimary">@color/accent08_on</item>
+        <item name="colorPrimaryContainer">@color/accent08_container</item>
+        <item name="colorOnPrimaryContainer">@color/accent08_on_container</item>
+        <item name="colorSecondary">@color/accent08</item>
+        <item name="colorOnSecondary">@color/accent08_on</item>
+        <item name="colorSecondaryContainer">@color/accent08_container</item>
+        <item name="colorOnSecondaryContainer">@color/accent08_on_container</item>
+        <item name="colorSurfaceTint">@color/accent08</item>
+    </style>
+    <style name="ThemeOverlay.Pla.Accent09">
+        <item name="colorPrimary">@color/accent09</item>
+        <item name="colorOnPrimary">@color/accent09_on</item>
+        <item name="colorPrimaryContainer">@color/accent09_container</item>
+        <item name="colorOnPrimaryContainer">@color/accent09_on_container</item>
+        <item name="colorSecondary">@color/accent09</item>
+        <item name="colorOnSecondary">@color/accent09_on</item>
+        <item name="colorSecondaryContainer">@color/accent09_container</item>
+        <item name="colorOnSecondaryContainer">@color/accent09_on_container</item>
+        <item name="colorSurfaceTint">@color/accent09</item>
+    </style>
+    <style name="ThemeOverlay.Pla.Accent10">
+        <item name="colorPrimary">@color/accent10</item>
+        <item name="colorOnPrimary">@color/accent10_on</item>
+        <item name="colorPrimaryContainer">@color/accent10_container</item>
+        <item name="colorOnPrimaryContainer">@color/accent10_on_container</item>
+        <item name="colorSecondary">@color/accent10</item>
+        <item name="colorOnSecondary">@color/accent10_on</item>
+        <item name="colorSecondaryContainer">@color/accent10_container</item>
+        <item name="colorOnSecondaryContainer">@color/accent10_on_container</item>
+        <item name="colorSurfaceTint">@color/accent10</item>
+    </style>
+    <style name="ThemeOverlay.Pla.Accent11">
+        <item name="colorPrimary">@color/accent11</item>
+        <item name="colorOnPrimary">@color/accent11_on</item>
+        <item name="colorPrimaryContainer">@color/accent11_container</item>
+        <item name="colorOnPrimaryContainer">@color/accent11_on_container</item>
+        <item name="colorSecondary">@color/accent11</item>
+        <item name="colorOnSecondary">@color/accent11_on</item>
+        <item name="colorSecondaryContainer">@color/accent11_container</item>
+        <item name="colorOnSecondaryContainer">@color/accent11_on_container</item>
+        <item name="colorSurfaceTint">@color/accent11</item>
+    </style>
+    <style name="ThemeOverlay.Pla.Accent12">
+        <item name="colorPrimary">@color/accent12</item>
+        <item name="colorOnPrimary">@color/accent12_on</item>
+        <item name="colorPrimaryContainer">@color/accent12_container</item>
+        <item name="colorOnPrimaryContainer">@color/accent12_on_container</item>
+        <item name="colorSecondary">@color/accent12</item>
+        <item name="colorOnSecondary">@color/accent12_on</item>
+        <item name="colorSecondaryContainer">@color/accent12_container</item>
+        <item name="colorOnSecondaryContainer">@color/accent12_on_container</item>
+        <item name="colorSurfaceTint">@color/accent12</item>
+    </style>
+    <style name="ThemeOverlay.Pla.Accent13">
+        <item name="colorPrimary">@color/accent13</item>
+        <item name="colorOnPrimary">@color/accent13_on</item>
+        <item name="colorPrimaryContainer">@color/accent13_container</item>
+        <item name="colorOnPrimaryContainer">@color/accent13_on_container</item>
+        <item name="colorSecondary">@color/accent13</item>
+        <item name="colorOnSecondary">@color/accent13_on</item>
+        <item name="colorSecondaryContainer">@color/accent13_container</item>
+        <item name="colorOnSecondaryContainer">@color/accent13_on_container</item>
+        <item name="colorSurfaceTint">@color/accent13</item>
+    </style>
+    <style name="ThemeOverlay.Pla.Accent14">
+        <item name="colorPrimary">@color/accent14</item>
+        <item name="colorOnPrimary">@color/accent14_on</item>
+        <item name="colorPrimaryContainer">@color/accent14_container</item>
+        <item name="colorOnPrimaryContainer">@color/accent14_on_container</item>
+        <item name="colorSecondary">@color/accent14</item>
+        <item name="colorOnSecondary">@color/accent14_on</item>
+        <item name="colorSecondaryContainer">@color/accent14_container</item>
+        <item name="colorOnSecondaryContainer">@color/accent14_on_container</item>
+        <item name="colorSurfaceTint">@color/accent14</item>
+    </style>
+    <style name="ThemeOverlay.Pla.Accent15">
+        <item name="colorPrimary">@color/accent15</item>
+        <item name="colorOnPrimary">@color/accent15_on</item>
+        <item name="colorPrimaryContainer">@color/accent15_container</item>
+        <item name="colorOnPrimaryContainer">@color/accent15_on_container</item>
+        <item name="colorSecondary">@color/accent15</item>
+        <item name="colorOnSecondary">@color/accent15_on</item>
+        <item name="colorSecondaryContainer">@color/accent15_container</item>
+        <item name="colorOnSecondaryContainer">@color/accent15_on_container</item>
+        <item name="colorSurfaceTint">@color/accent15</item>
+    </style>
+    <style name="ThemeOverlay.Pla.Accent16">
+        <item name="colorPrimary">@color/accent16</item>
+        <item name="colorOnPrimary">@color/accent16_on</item>
+        <item name="colorPrimaryContainer">@color/accent16_container</item>
+        <item name="colorOnPrimaryContainer">@color/accent16_on_container</item>
+        <item name="colorSecondary">@color/accent16</item>
+        <item name="colorOnSecondary">@color/accent16_on</item>
+        <item name="colorSecondaryContainer">@color/accent16_container</item>
+        <item name="colorOnSecondaryContainer">@color/accent16_on_container</item>
+        <item name="colorSurfaceTint">@color/accent16</item>
+    </style>
+    <style name="ThemeOverlay.Pla.Accent17">
+        <item name="colorPrimary">@color/accent17</item>
+        <item name="colorOnPrimary">@color/accent17_on</item>
+        <item name="colorPrimaryContainer">@color/accent17_container</item>
+        <item name="colorOnPrimaryContainer">@color/accent17_on_container</item>
+        <item name="colorSecondary">@color/accent17</item>
+        <item name="colorOnSecondary">@color/accent17_on</item>
+        <item name="colorSecondaryContainer">@color/accent17_container</item>
+        <item name="colorOnSecondaryContainer">@color/accent17_on_container</item>
+        <item name="colorSurfaceTint">@color/accent17</item>
+    </style>
+    <style name="ThemeOverlay.Pla.Accent18">
+        <item name="colorPrimary">@color/accent18</item>
+        <item name="colorOnPrimary">@color/accent18_on</item>
+        <item name="colorPrimaryContainer">@color/accent18_container</item>
+        <item name="colorOnPrimaryContainer">@color/accent18_on_container</item>
+        <item name="colorSecondary">@color/accent18</item>
+        <item name="colorOnSecondary">@color/accent18_on</item>
+        <item name="colorSecondaryContainer">@color/accent18_container</item>
+        <item name="colorOnSecondaryContainer">@color/accent18_on_container</item>
+        <item name="colorSurfaceTint">@color/accent18</item>
+    </style>
+    <style name="ThemeOverlay.Pla.Accent19">
+        <item name="colorPrimary">@color/accent19</item>
+        <item name="colorOnPrimary">@color/accent19_on</item>
+        <item name="colorPrimaryContainer">@color/accent19_container</item>
+        <item name="colorOnPrimaryContainer">@color/accent19_on_container</item>
+        <item name="colorSecondary">@color/accent19</item>
+        <item name="colorOnSecondary">@color/accent19_on</item>
+        <item name="colorSecondaryContainer">@color/accent19_container</item>
+        <item name="colorOnSecondaryContainer">@color/accent19_on_container</item>
+        <item name="colorSurfaceTint">@color/accent19</item>
+    </style>
+    <style name="ThemeOverlay.Pla.Accent20">
+        <item name="colorPrimary">@color/accent20</item>
+        <item name="colorOnPrimary">@color/accent20_on</item>
+        <item name="colorPrimaryContainer">@color/accent20_container</item>
+        <item name="colorOnPrimaryContainer">@color/accent20_on_container</item>
+        <item name="colorSecondary">@color/accent20</item>
+        <item name="colorOnSecondary">@color/accent20_on</item>
+        <item name="colorSecondaryContainer">@color/accent20_container</item>
+        <item name="colorOnSecondaryContainer">@color/accent20_on_container</item>
+        <item name="colorSurfaceTint">@color/accent20</item>
+    </style>
 </resources>
