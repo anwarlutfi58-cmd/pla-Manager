@@ -1,5 +1,8 @@
 package com.pla.manajer
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -14,8 +17,10 @@ import com.pla.manajer.databinding.SettingsSectionHiddenBinding
 import com.pla.manajer.databinding.SettingsSectionHomeBinding
 import com.pla.manajer.databinding.SettingsSectionSoundBinding
 import com.pla.manajer.service.GlobalEqualizerService
+import com.pla.manajer.util.DotFileDiagnostics
 import com.pla.manajer.util.PlaAudioFx
 import com.pla.manajer.util.Prefs
+import kotlin.concurrent.thread
 
 /**
  * Halaman satu menu Pengaturan. Dibuka dari daftar menu di
@@ -37,6 +42,9 @@ class SettingsSectionActivity : AppCompatActivity() {
     }
 
     private lateinit var b: ActivitySettingsSectionBinding
+
+    /** Teks hasil "Periksa Berkas Titik" terakhir (untuk tombol Salin). */
+    private var dotCheckResultText: String? = null
 
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
@@ -143,6 +151,41 @@ class SettingsSectionActivity : AppCompatActivity() {
                 if (isChecked) "Sembunyikan berkas titik AKTIF: berkas dan folder berawalan titik sekarang MENGHILANG — tidak tampil dan tidak terhitung di Beranda, kategori, dan penjelajah."
                 else "Sembunyikan berkas titik NONAKTIF: semua berkas sekarang TAMPIL BERKUMPUL, termasuk berkas dan folder berawalan titik, dan ikut terhitung.",
                 Toast.LENGTH_LONG).show()
+        }
+
+        // ===== Diagnostik "Periksa Berkas Titik" =====
+        // HANYA MEMBACA: menjalankan DotFileDiagnostics di benang latar
+        // dan menampilkan hasilnya sebagai teks. Tidak mengubah saklar,
+        // saringan, atau angka apa pun — tujuannya mengumpulkan bukti
+        // dari HP ini kenapa berkas titik tetap tampil/terhitung.
+        v.btnCheckDotFiles.setOnClickListener {
+            v.btnCheckDotFiles.isEnabled = false
+            v.btnCopyDotCheck.isEnabled = false
+            v.tvDotCheckResult.text = "Sedang memeriksa berkas titik… tunggu sebentar, pemeriksaan membaca seluruh daftar musik, gambar, dan video."
+            val appContext = applicationContext
+            thread {
+                val result = try {
+                    DotFileDiagnostics.run(appContext)
+                } catch (e: Exception) {
+                    "Pemeriksaan gagal jalan: ${e.message ?: "kesalahan tidak diketahui"}"
+                }
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    dotCheckResultText = result
+                    v.tvDotCheckResult.text = result
+                    v.btnCheckDotFiles.isEnabled = true
+                    v.btnCopyDotCheck.isEnabled = true
+                    Toast.makeText(this,
+                        "Pemeriksaan selesai. Hasilnya tampil di bawah tombol Periksa Berkas Titik — geser ke bawah untuk membacanya, atau ketuk Salin Hasil Pemeriksaan.",
+                        Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        v.btnCopyDotCheck.setOnClickListener {
+            val text = dotCheckResultText ?: return@setOnClickListener
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("Hasil Pemeriksaan Berkas Titik", text))
+            Toast.makeText(this, "Hasil pemeriksaan disalin. Tempelkan ke chat untuk dikirim ke Mawar.", Toast.LENGTH_LONG).show()
         }
     }
 

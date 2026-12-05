@@ -21,4 +21,40 @@
         android:textColor="?android:attr/textColorSecondary"
         android:textSize="12sp" />
 
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btnCheckDotFiles"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="20dp"
+        android:contentDescription="Periksa Berkas Titik: menjalankan pemeriksaan kenapa berkas titik tampil atau tersembunyi di HP ini"
+        android:text="Periksa Berkas Titik" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="Tombol di atas hanya MEMERIKSA dan menampilkan buktinya — tidak mengubah saklar, saringan, atau angka apa pun. Hasilnya bisa disalin lalu dikirim ke Mawar."
+        android:textColor="?android:attr/textColorSecondary"
+        android:textSize="12sp" />
+
+    <TextView
+        android:id="@+id/tvDotCheckResult"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:focusable="true"
+        android:text="Hasil pemeriksaan akan tampil di sini."
+        android:textIsSelectable="true"
+        android:textSize="13sp" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btnCopyDotCheck"
+        style="?attr/materialButtonOutlinedStyle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:contentDescription="Salin Hasil Pemeriksaan Berkas Titik ke papan klip"
+        android:enabled="false"
+        android:text="Salin Hasil Pemeriksaan" />
+
 </LinearLayout>
