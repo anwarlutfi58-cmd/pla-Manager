@@ -57,4 +57,27 @@
         android:enabled="false"
         android:text="Salin Hasil Pemeriksaan" />
 
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:text="Berkas Tersembunyi oleh Tombol"
+        android:textSize="15sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="Ini daftar berkas dan folder yang Anda sembunyikan sendiri lewat tombol Sembunyikan di menu tiap berkas/folder. Namanya tidak diubah sama sekali — aplikasi hanya mencatat jalurnya. Ketuk Tampilkan Lagi agar berkas atau folder itu muncul kembali dengan nama aslinya. Menyembunyikan folder berarti seluruh isinya ikut tersembunyi."
+        android:textColor="?android:attr/textColorSecondary"
+        android:textSize="12sp" />
+
+    <LinearLayout
+        android:id="@+id/layoutUserHiddenList"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:orientation="vertical" />
+
 </LinearLayout>

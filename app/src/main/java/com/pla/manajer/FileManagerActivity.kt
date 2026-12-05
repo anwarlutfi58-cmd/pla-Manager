@@ -49,6 +49,10 @@ class FileManagerActivity : AppCompatActivity() {
     // dibandingkan di onResume agar perubahan saklar di Pengaturan langsung
     // memuat ulang daftar dan hitungan isi folder.
     private var lastShowHidden = false
+    // Himpunan jalur tersembunyi-tombol terakhir yang diketahui; dibandingkan
+    // di onResume agar "Tampilkan Lagi" dari Pengaturan langsung
+    // memunculkan butirnya lagi di sini.
+    private var lastHiddenPaths: Set<String> = emptySet()
 
     private val allFilesPerm = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -65,6 +69,7 @@ class FileManagerActivity : AppCompatActivity() {
         setContentView(b.root)
         prefs = Prefs(this); notif = NotificationHelper(this)
         lastShowHidden = prefs.showHiddenFiles
+        lastHiddenPaths = prefs.hiddenPaths
         currentDir = File(intent.getStringExtra("initial_path") ?: prefs.lastPath)
 
         adapter = FileAdapter(
@@ -116,8 +121,10 @@ class FileManagerActivity : AppCompatActivity() {
         // masih hidup di latar: muat ulang folder saat ini agar daftar dan
         // jumlah isi folder langsung mengikuti posisi saklar baru (cache
         // lama dihitung dengan posisi saklar sebelumnya).
-        if (::prefs.isInitialized && ::currentDir.isInitialized && prefs.showHiddenFiles != lastShowHidden) {
+        if (::prefs.isInitialized && ::currentDir.isInitialized &&
+            (prefs.showHiddenFiles != lastShowHidden || prefs.hiddenPaths != lastHiddenPaths)) {
             lastShowHidden = prefs.showHiddenFiles
+            lastHiddenPaths = prefs.hiddenPaths
             cachePath = null
             load(currentDir)
         }
@@ -171,6 +178,7 @@ class FileManagerActivity : AppCompatActivity() {
             onUnzip = { unzipFile(it) },
             onViewZip = { showZipContents(it) },
             onShortcut = { createShortcut(it) },
+            onHide = { lastHiddenPaths = prefs.hiddenPaths; cachePath = null; load(currentDir) },
             onCloseSelection = { closeSelectionMode() }
         )
     }
@@ -226,7 +234,7 @@ class FileManagerActivity : AppCompatActivity() {
 
     // ===== MULTI-SELECT =====
     private fun showMultiSelectMenu(files: List<File>) {
-        val options = mutableListOf("Bagikan Semua", "Jadikan ZIP Bersama")
+        val options = mutableListOf("Bagikan Semua", "Jadikan ZIP Bersama", "Sembunyikan Semua")
         // PLA TXT ke PDF: tawarkan hanya bila saklarnya aktif di
         // Pengaturan dan ada berkas teks di antara yang ditandai.
         val textFiles = files.filter { it.isFile && it.extension.lowercase() in TextEditorActivity.TEXT_EXTS }
@@ -235,6 +243,14 @@ class FileManagerActivity : AppCompatActivity() {
         AlertDialog.Builder(this).setTitle("Opsi Lainnya (${files.size} item)").setItems(options.toTypedArray()) { _, which -> when (options[which]) {
             "Bagikan Semua" -> shareMultiple(files)
             "Jadikan ZIP Bersama" -> zipMultiple(files)
+            "Sembunyikan Semua" -> {
+                files.forEach { prefs.hidePath(it.absolutePath) }
+                toast("${files.size} item disembunyikan. Buka Pengaturan Berkas Tersembunyi untuk menampilkannya lagi.")
+                lastHiddenPaths = prefs.hiddenPaths
+                cachePath = null
+                closeSelectionMode()
+                load(currentDir)
+            }
             "Ubah ke PDF" -> {
                 startActivity(Intent(this, TxtPdfActivity::class.java)
                     .putStringArrayListExtra("paths", ArrayList(textFiles.map { it.absolutePath })))
@@ -278,7 +294,15 @@ class FileManagerActivity : AppCompatActivity() {
         // MediaBrowser.isHiddenPath yang sama persis dengan Beranda dan
         // halaman kategori (dulu di sini hanya nama entri yang diperiksa,
         // jadi isi folder bertitik tetap tampil lewat penjelajah ini).
-        val visibleFiles = if (prefs.showHiddenFiles) allFiles else allFiles.filter { !MediaBrowser.isHiddenPath(it.absolutePath) }
+        // Saringan tombol Sembunyikan berlaku SELALU (apa pun posisi
+        // saklar titik): butir yang disembunyikan pengguna sendiri —
+        // atau berada di dalam folder yang ia sembunyikan — tidak
+        // tampil di daftar penjelajah.
+        val userHidden = prefs.hiddenPaths
+        val visibleFiles = allFiles.filter { f ->
+            (prefs.showHiddenFiles || !MediaBrowser.isHiddenPath(f.absolutePath)) &&
+                !MediaBrowser.isPathHiddenByUser(f.absolutePath, userHidden)
+        }
         val filtered = if (q.isEmpty()) visibleFiles else visibleFiles.filter { it.name.lowercase().contains(q) }
         // Logika mengikuti arti kanonis di atas persis (folder tetap di depan).
         // Cara lama salah arah untuk beberapa mode: mode 1 (Nama Z-A) jatuh ke
@@ -331,9 +355,15 @@ class FileManagerActivity : AppCompatActivity() {
             val (files, counts) = withContext(Dispatchers.IO) {
                 val list = FileUtils.listFiles(dir)
                 val showHidden = prefs.showHiddenFiles
+                val userHidden = prefs.hiddenPaths
                 val map = HashMap<String, Int>()
                 for (f in list) if (f.isDirectory) {
-                    map[f.absolutePath] = f.listFiles()?.count { showHidden || !MediaBrowser.isHiddenPath(it.absolutePath) } ?: 0
+                    // Isi yang disembunyikan lewat tombol tidak ikut
+                    // terhitung dalam angka isi folder.
+                    map[f.absolutePath] = f.listFiles()?.count {
+                        (showHidden || !MediaBrowser.isHiddenPath(it.absolutePath)) &&
+                            !MediaBrowser.isPathHiddenByUser(it.absolutePath, userHidden)
+                    } ?: 0
                 }
                 Pair(list, map)
             }

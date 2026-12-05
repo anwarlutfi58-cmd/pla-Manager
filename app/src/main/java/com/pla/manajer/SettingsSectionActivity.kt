@@ -46,6 +46,17 @@ class SettingsSectionActivity : AppCompatActivity() {
     /** Teks hasil "Periksa Berkas Titik" terakhir (untuk tombol Salin). */
     private var dotCheckResultText: String? = null
 
+    /** Penyegar daftar "Berkas Tersembunyi oleh Tombol" (hanya diisi
+     * saat menu Berkas Tersembunyi yang dibuka); dipanggil lagi dari
+     * onResume karena butir bisa disembunyikan dari halaman lain saat
+     * halaman ini menunggu di latar. */
+    private var refreshUserHiddenListAction: (() -> Unit)? = null
+
+    override fun onResume() {
+        super.onResume()
+        refreshUserHiddenListAction?.invoke()
+    }
+
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
         b = ActivitySettingsSectionBinding.inflate(layoutInflater)
@@ -187,6 +198,72 @@ class SettingsSectionActivity : AppCompatActivity() {
             cm.setPrimaryClip(ClipData.newPlainText("Hasil Pemeriksaan Berkas Titik", text))
             Toast.makeText(this, "Hasil pemeriksaan disalin. Tempelkan ke chat untuk dikirim ke Mawar.", Toast.LENGTH_LONG).show()
         }
+
+        // ===== Daftar "Berkas Tersembunyi oleh Tombol" =====
+        // Jalan kembali dari tombol Sembunyikan di menu berkas/folder:
+        // tiap jalur yang tercatat di Prefs.hiddenPaths tampil di sini
+        // dengan tombol "Tampilkan Lagi". Nama berkas TIDAK pernah
+        // diubah oleh fitur ini — yang dihapus dari daftar ini
+        // hanyalah catatan jalurnya, dan butirnya muncul lagi persis
+        // dengan nama aslinya. Entri yang berkasnya sudah tidak ada
+        // tetap ditampilkan (bertanda jelas) dan tombolnya menghapus
+        // catatan itu.
+        fun refreshUserHiddenList() {
+            v.layoutUserHiddenList.removeAllViews()
+            val paths = prefs.hiddenPaths.sortedBy { it.lowercase() }
+            if (paths.isEmpty()) {
+                val tv = android.widget.TextView(this)
+                tv.text = "Belum ada berkas atau folder yang disembunyikan dengan tombol."
+                tv.textSize = 13f
+                tv.contentDescription = "Belum ada berkas atau folder yang disembunyikan dengan tombol."
+                v.layoutUserHiddenList.addView(tv)
+                return
+            }
+            for (path in paths) {
+                val file = java.io.File(path)
+                val exists = file.exists()
+                val isDir = exists && file.isDirectory
+                val kind = if (isDir) "Folder" else "Berkas"
+                val name = file.name.ifEmpty { path }
+                val tv = android.widget.TextView(this)
+                tv.text = buildString {
+                    append("$kind: $name")
+                    append("\n$path")
+                    if (!exists) append("\n(berkas sudah tidak ada)")
+                }
+                tv.textSize = 13f
+                tv.setPadding(0, 20, 0, 4)
+                tv.contentDescription = buildString {
+                    append("$kind $name. Jalur: $path. ")
+                    append(
+                        if (exists) "Sedang disembunyikan."
+                        else "Berkas sudah tidak ada. Tombol Tampilkan Lagi akan menghapus catatan ini."
+                    )
+                }
+                v.layoutUserHiddenList.addView(tv)
+
+                val btn = com.google.android.material.button.MaterialButton(this)
+                btn.text = "Tampilkan Lagi"
+                btn.contentDescription =
+                    if (exists) "Tampilkan lagi $kind $name"
+                    else "Hapus catatan $kind $name yang sudah tidak ada"
+                btn.layoutParams = android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+                btn.setOnClickListener {
+                    prefs.unhidePath(path)
+                    Toast.makeText(this,
+                        if (exists) "$kind $name ditampilkan lagi."
+                        else "Catatan $kind $name dihapus.",
+                        Toast.LENGTH_SHORT).show()
+                    refreshUserHiddenList()
+                }
+                v.layoutUserHiddenList.addView(btn)
+            }
+        }
+        refreshUserHiddenListAction = { refreshUserHiddenList() }
+        refreshUserHiddenList()
     }
 
     // ===== Menu Rincian Berkas =====

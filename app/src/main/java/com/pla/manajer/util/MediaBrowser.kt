@@ -41,6 +41,7 @@ object MediaBrowser {
 
     private fun queryUri(context: Context, uri: android.net.Uri, out: MutableList<File>, extFilter: Set<String>?) {
         val showHidden = Prefs(context).showHiddenFiles
+        val userHidden = Prefs(context).hiddenPaths
         val hasRelPath = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
         val projection = mutableListOf(
             MediaStore.MediaColumns.DATA,
@@ -76,6 +77,10 @@ object MediaBrowser {
                 // kosong/basi tetap tertangkap oleh dua kolom lainnya.
                 val relPath = if (relIdx >= 0) cursor.getString(relIdx) else null
                 if (!showHidden && isHiddenRow(name, relPath, path)) continue
+                // Saringan tombol Sembunyikan: jalur yang disembunyikan
+                // pengguna sendiri (atau di dalam folder tersembunyinya)
+                // tidak pernah tampil, apa pun posisi saklar titik.
+                if (isPathHiddenByUser(path, userHidden)) continue
                 out.add(File(path))
             }
         }
@@ -84,6 +89,29 @@ object MediaBrowser {
     /** true bila nama berkas atau salah satu folder induknya diawali titik. */
     fun isHiddenPath(path: String): Boolean =
         path.replace('\\', '/').split('/').any { it.length > 1 && it.startsWith(".") }
+
+    /**
+     * true bila jalur ini disembunyikan pengguna LEWAT TOMBOL
+     * "Sembunyikan" (himpunan jalur di Prefs.hiddenPaths). Cocok bila
+     * jalurnya PERSIS sama dengan entri tersembunyi, ATAU berada DI
+     * DALAM folder tersembunyi (awalan jalur + pemisah) — jadi
+     * menyembunyikan folder menyembunyikan seluruh isinya. Nama berkas
+     * tidak pernah diubah; ini murni catatan aplikasi. Mekanisme ini
+     * BERDAMPINGAN dengan saringan titik (isHiddenPath/isHiddenRow):
+     * titik panggilan yang sama memeriksa keduanya.
+     */
+    fun isPathHiddenByUser(path: String?, hiddenPaths: Set<String>): Boolean {
+        if (path.isNullOrEmpty() || hiddenPaths.isEmpty()) return false
+        val p = path.replace('\\', '/')
+        return hiddenPaths.any { entry ->
+            val hp = entry.replace('\\', '/').trimEnd('/')
+            hp.isNotEmpty() && (p == hp || p.startsWith("$hp/"))
+        }
+    }
+
+    /** Bentuk praktis: membaca himpunan jalur tersembunyi dari Prefs. */
+    fun isPathHiddenByUser(context: Context, path: String?): Boolean =
+        isPathHiddenByUser(path, Prefs(context).hiddenPaths)
 
     /**
      * Saringan titik untuk satu baris MediaStore, memakai TIGA kolom:
@@ -131,6 +159,7 @@ object MediaBrowser {
             // queryAllMediaFiles sudah menyaring jalur tersembunyi sesuai
             // saklar; pemeriksaan ini hanya pengaman dengan aturan yang sama.
             if (!Prefs(context).showHiddenFiles && isHiddenPath(parent.absolutePath)) continue
+            if (isPathHiddenByUser(context, parent.absolutePath)) continue
             val key = parent.absolutePath
             if (!folderMap.containsKey(key)) folderMap[key] = parent
         }

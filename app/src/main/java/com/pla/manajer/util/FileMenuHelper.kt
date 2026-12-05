@@ -24,12 +24,12 @@ object FileMenuHelper {
         val options = mutableListOf<String>()
 
         if (f.isDirectory) {
-            options.addAll(listOf("Buka", "Ganti Nama", "Salin", "Pindah", "Hapus", "Jadikan ZIP", "Buat Pintasan Layar Beranda"))
+            options.addAll(listOf("Buka", "Ganti Nama", "Salin", "Pindah", "Sembunyikan", "Hapus", "Jadikan ZIP", "Buat Pintasan Layar Beranda"))
         } else if (ext in audioExts) {
             // FIX: Audio TANPA "Buka" — hanya "Putar Musik"
-            options.addAll(listOf("Putar Musik", "Bagikan", "Edit Audio", "Ganti Nama", "Salin", "Pindah", "Hapus", "Jadikan ZIP"))
+            options.addAll(listOf("Putar Musik", "Bagikan", "Edit Audio", "Ganti Nama", "Salin", "Pindah", "Sembunyikan", "Hapus", "Jadikan ZIP"))
         } else {
-            options.addAll(listOf("Buka", "Bagikan", "Ganti Nama", "Salin", "Pindah", "Hapus"))
+            options.addAll(listOf("Buka", "Bagikan", "Ganti Nama", "Salin", "Pindah", "Sembunyikan", "Hapus"))
             when {
                 ext == "zip" -> { options.add("Ekstrak ZIP"); options.add("Lihat Isi ZIP") }
                 ext in listOf("rar", "7z", "tar", "gz") -> options.add("Ekstrak Arsip")
@@ -57,6 +57,7 @@ object FileMenuHelper {
         onUnzip: (File) -> Unit,
         onViewZip: (File) -> Unit,
         onShortcut: ((File) -> Unit)? = null,
+        onHide: ((File) -> Unit)? = null,
         onCloseSelection: () -> Unit
     ) {
         val txtPdfOn = try { Prefs(activity).showTxtPdf } catch (_: Exception) { false }
@@ -69,6 +70,7 @@ object FileMenuHelper {
                 "Ganti Nama" -> onRename(f)
                 "Salin" -> onCopy(f)
                 "Pindah" -> onMove(f)
+                "Sembunyikan" -> hideByButton(activity, f, onHide)
                 "Hapus" -> onDelete(f)
                 "Jadikan ZIP" -> onZip(f)
                 "Ekstrak ZIP", "Ekstrak Arsip" -> onUnzip(f)
@@ -83,6 +85,24 @@ object FileMenuHelper {
             }
             onCloseSelection()
         }.setNegativeButton("Tutup", null).show()
+    }
+
+    /**
+     * Aksi tombol "Sembunyikan" (permintaan Lutfi 2026-12-05): SATU
+     * ketukan, tanpa dialog berlapis. Jalur butir dicatat di
+     * Prefs.hiddenPaths — namanya TIDAK diubah sama sekali — lalu
+     * pemanggil diberi tahu lewat [onHide] agar daftarnya dimuat
+     * ulang dan butir itu hilang saat itu juga. Jalan kembali:
+     * Pengaturan > Berkas Tersembunyi > tombol "Tampilkan Lagi".
+     */
+    fun hideByButton(activity: AppCompatActivity, f: File, onHide: ((File) -> Unit)? = null) {
+        Prefs(activity).hidePath(f.absolutePath)
+        android.widget.Toast.makeText(
+            activity,
+            "Disembunyikan. Buka Pengaturan Berkas Tersembunyi untuk menampilkannya lagi.",
+            android.widget.Toast.LENGTH_LONG
+        ).show()
+        onHide?.invoke(f)
     }
 
     private fun installApk(activity: AppCompatActivity, f: File) {

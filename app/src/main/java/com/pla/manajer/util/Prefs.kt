@@ -59,6 +59,27 @@ class Prefs(context: Context) {
         get() = !showHiddenFiles
         set(value) { showHiddenFiles = !value }
 
+    // Berkas/folder yang disembunyikan pengguna LEWAT TOMBOL
+    // "Sembunyikan" di menu konteks tiap berkas/folder (permintaan
+    // Lutfi 2026-12-05). Yang dicatat aplikasi hanyalah JALURNYA di
+    // himpunan ini — nama berkas/folder TIDAK diubah sama sekali
+    // (tidak diawali titik, tidak diganti apa pun), dan butir hanya
+    // hilang karena pengguna menekannya sendiri. Menyembunyikan
+    // FOLDER menyembunyikan seluruh isinya (pemeriksaan awalan jalur
+    // di MediaBrowser.isPathHiddenByUser). Jalan kembali: daftar di
+    // Pengaturan > Berkas Tersembunyi dengan tombol "Tampilkan Lagi".
+    // Mekanisme ini hidup BERDAMPINGAN dengan saklar titik di atas;
+    // keduanya dihormati di semua daftar dan hitungan.
+    var hiddenPaths: Set<String>
+        get() = prefs.getStringSet("hidden_paths", emptySet()) ?: emptySet()
+        set(value) = prefs.edit().putStringSet("hidden_paths", value).apply()
+
+    /** Sembunyikan satu jalur (berkas atau folder) lewat tombol. */
+    fun hidePath(path: String) { hiddenPaths = hiddenPaths + path }
+
+    /** Tampilkan lagi satu jalur yang disembunyikan lewat tombol. */
+    fun unhidePath(path: String) { hiddenPaths = hiddenPaths - path }
+
     // Model AI terpilih untuk Asisten AI (ID format penerbit/nama dari
     // katalog GitHub Models). Kosong = bawaan AiHelper.DEFAULT_MODEL.
     var aiModel: String

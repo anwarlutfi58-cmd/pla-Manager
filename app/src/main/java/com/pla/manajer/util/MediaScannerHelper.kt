@@ -93,6 +93,7 @@ object MediaScannerHelper {
         var count = 0
         try {
             val showHidden = Prefs(context).showHiddenFiles
+            val userHidden = Prefs(context).hiddenPaths
             val hasRelPath = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
             val projection = mutableListOf(
                 MediaStore.MediaColumns.DATA,
@@ -127,6 +128,9 @@ object MediaScannerHelper {
                     val name = if (nameIdx >= 0) cursor.getString(nameIdx) else null
                     val relPath = if (relIdx >= 0) cursor.getString(relIdx) else null
                     if (!showHidden && MediaBrowser.isHiddenRow(name, relPath, path)) continue
+                    // Saringan tombol Sembunyikan: tidak ikut terhitung
+                    // di angka Beranda, sama seperti di daftar kategori.
+                    if (MediaBrowser.isPathHiddenByUser(path, userHidden)) continue
                     size += if (sizeIdx >= 0) cursor.getLong(sizeIdx) else 0L
                     count++
                 }
@@ -145,6 +149,7 @@ object MediaScannerHelper {
         try {
             val uri = MediaStore.Files.getContentUri("external")
             val showHidden = Prefs(context).showHiddenFiles
+            val userHidden = Prefs(context).hiddenPaths
             val hasRelPath = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
             val projection = mutableListOf(
                 MediaStore.MediaColumns.SIZE,
@@ -180,6 +185,8 @@ object MediaScannerHelper {
                     val relPath = if (relIdx >= 0) cursor.getString(relIdx) else null
                     val rowName = if (nameIdx >= 0) cursor.getString(nameIdx) else null
                     if (!showHidden && MediaBrowser.isHiddenRow(rowName, relPath, path)) continue
+                    // Saringan tombol Sembunyikan (Dokumen/Unduhan/Lainnya).
+                    if (MediaBrowser.isPathHiddenByUser(path, userHidden)) continue
                     val name = if (nameIdx >= 0) cursor.getString(nameIdx) ?: "" else ""
                     val mime = if (mimeIdx >= 0) cursor.getString(mimeIdx) ?: "" else ""
                     val mediaType = if (mediaTypeIdx >= 0) cursor.getInt(mediaTypeIdx) else 0
