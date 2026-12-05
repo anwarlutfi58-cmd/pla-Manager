@@ -5,8 +5,11 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.Environment
 import android.widget.Button
 import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -14,8 +17,10 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.pla.manajer.util.ApkBuilderHelper
+import com.pla.manajer.util.FileUtils
 import com.pla.manajer.util.GithubApiHelper
 import com.pla.manajer.util.GithubFeatureHelper
+import com.pla.manajer.util.MediaBrowser
 import com.pla.manajer.util.NotificationHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -46,6 +51,13 @@ class GithubRepoDetailActivity : AppCompatActivity() {
     private var pendingReleasePrerelease = false
     private var pendingReleaseName = ""
     private var pendingReleaseBody = ""
+
+    // Keadaan kotak proses unggah folder proyek (menu 40)
+    private var uploadDialog: AlertDialog? = null
+    private var uploadProgressText: TextView? = null
+    private var uploadProgressBar: ProgressBar? = null
+    private var uploadDialogShowing = false
+    @Volatile private var uploadStopRequested = false
 
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
@@ -168,6 +180,8 @@ class GithubRepoDetailActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btn37).setOnClickListener { showProToolsDialog() }
         findViewById<Button>(R.id.btn38).setOnClickListener { showAiMenu() }
         findViewById<Button>(R.id.btn39).setOnClickListener { showPinSettings() }
+        // 40. UNGGAH FOLDER PROYEK KE REPO (baru)
+        findViewById<Button>(R.id.btn40).setOnClickListener { showUploadFolderPicker() }
     }
 
     // ==========================================
@@ -1693,9 +1707,224 @@ jobs:
                 NotificationHelper(this@GithubRepoDetailActivity).showFile("Unduhan selesai", f.name, 0)
                 AlertDialog.Builder(this@GithubRepoDetailActivity)
                     .setTitle("ZIP Berhasil Diunduh")
-                    .setMessage("Lokasi: ${f.absolutePath}")
-                    .setPositiveButton("Tutup", null).show()
+                    .setMessage("Lokasi: ${f.absolutePath}\n\nEkstrak menjadi proyek lokal di folder PlaProjects supaya bisa dikerjakan di HP?")
+                    .setPositiveButton("Ekstrak ke Proyek Lokal") { _, _ -> extractRepoZipToProject(f) }
+                    .setNegativeButton("Tutup", null).show()
             } else Toast.makeText(this@GithubRepoDetailActivity, "Gagal mengunduh ZIP.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    // ==========================================
+    // EKSTRAK ZIP REPO KE PROYEK LOKAL (lanjutan menu 17)
+    // ==========================================
+
+    /** Ekstrak ZIP repo yang baru diunduh ke PlaProjects/<nama repo>.
+     *  ZIP dari GitHub punya satu folder akar (pemilik-repo-sha): isinya
+     *  yang menjadi proyek, bukan folder akarnya. Bila folder tujuan
+     *  sudah ada, dipakai akhiran angka menaik seperti aturan nama
+     *  aplikasi ini ("<nama> (1)", "(2)", ...) — tidak menimpa diam-diam. */
+    private fun extractRepoZipToProject(zipFile: File) {
+        Toast.makeText(this, "Mengekstrak ZIP ke proyek lokal...", Toast.LENGTH_LONG).show()
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                var tempDir: File? = null
+                try {
+                    val tmp = File(cacheDir, "ekstrak_repo_${System.currentTimeMillis()}").apply { mkdirs() }
+                    tempDir = tmp
+                    FileUtils.unzip(zipFile, tmp)
+                    val children = tmp.listFiles()?.toList().orEmpty()
+                    val contentRoot = if (children.size == 1 && children[0].isDirectory) children[0] else tmp
+                    val projectsRoot = File(Environment.getExternalStorageDirectory(), "PlaProjects").apply { mkdirs() }
+                    var target = File(projectsRoot, repoName)
+                    var n = 1
+                    while (target.exists()) { target = File(projectsRoot, "$repoName ($n)"); n++ }
+                    target.mkdirs()
+                    var count = 0
+                    contentRoot.walkTopDown().forEach { if (it.isFile) count++ }
+                    contentRoot.listFiles()?.forEach { child -> FileUtils.copy(child, File(target, child.name)) }
+                    Pair(count, target.name)
+                } catch (e: Exception) { null }
+                finally { tempDir?.let { try { FileUtils.deleteRecursive(it) } catch (_: Exception) {} } }
+            }
+            if (result != null) {
+                Toast.makeText(this@GithubRepoDetailActivity, "Ekstrak selesai: ${result.first} berkas ke PlaProjects/${result.second}", Toast.LENGTH_LONG).show()
+                AlertDialog.Builder(this@GithubRepoDetailActivity)
+                    .setTitle("Ekstrak Selesai")
+                    .setMessage("${result.first} berkas diekstrak ke folder PlaProjects/${result.second}.")
+                    .setPositiveButton("Tutup", null).show()
+            } else Toast.makeText(this@GithubRepoDetailActivity, "Gagal mengekstrak ZIP.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    // ==========================================
+    // MENU 40: UNGGAH FOLDER PROYEK KE REPO
+    // ==========================================
+
+    /** Langkah 1: daftar folder proyek di PlaProjects + pilihan telusur. */
+    private fun showUploadFolderPicker() {
+        val projectsRoot = File(Environment.getExternalStorageDirectory(), "PlaProjects")
+        val projects = if (projectsRoot.isDirectory)
+            projectsRoot.listFiles()?.filter { it.isDirectory }?.sortedBy { it.name.lowercase() } ?: emptyList()
+        else emptyList()
+        val labels = mutableListOf<String>()
+        val actions = mutableListOf<() -> Unit>()
+        projects.forEach { p -> labels.add("Proyek: ${p.name}"); actions.add { confirmAndUploadFolder(p) } }
+        labels.add("Telusuri Memori Internal…")
+        actions.add { val r = Environment.getExternalStorageDirectory(); browseFolderForUpload(r, r) }
+        val sd = MediaBrowser.getSdCard(this)
+        if (sd != null) { labels.add("Telusuri Kartu SD…"); actions.add { browseFolderForUpload(sd, sd) } }
+        AlertDialog.Builder(this)
+            .setTitle("Pilih Folder Proyek")
+            .setItems(labels.toTypedArray()) { _, which -> actions.getOrNull(which)?.invoke() }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    /** Telusur folder demi folder (berkas mentah, pola aplikasi ini).
+     *  [root] adalah akar tempat telusur dimulai (memori internal atau
+     *  kartu SD); tombol naik hanya muncul di bawah akar itu. */
+    private fun browseFolderForUpload(dir: File, root: File) {
+        val labels = mutableListOf<String>()
+        val actions = mutableListOf<() -> Unit>()
+        labels.add("Pilih folder ini (${dir.name})"); actions.add { confirmAndUploadFolder(dir) }
+        val parent = dir.parentFile
+        if (parent != null && dir.absolutePath != root.absolutePath &&
+            dir.absolutePath.startsWith(root.absolutePath)) {
+            labels.add("Naik ke folder atas (${parent.name})"); actions.add { browseFolderForUpload(parent, root) }
+        }
+        val subDirs = dir.listFiles()?.filter { it.isDirectory && it.name != ".git" }
+            ?.sortedBy { it.name.lowercase() }.orEmpty()
+        subDirs.forEach { sub -> labels.add(sub.name); actions.add { browseFolderForUpload(sub, root) } }
+        AlertDialog.Builder(this)
+            .setTitle("Telusuri Folder: ${dir.name}")
+            .setItems(labels.toTypedArray()) { _, which -> actions.getOrNull(which)?.invoke() }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    /** Kumpulkan berkas folder secara rekursif; folder .git dilewati. */
+    private fun collectFolderEntries(folder: File): List<Pair<String, File>> {
+        if (folder.name == ".git") return emptyList()
+        val out = mutableListOf<Pair<String, File>>()
+        folder.walkTopDown().onEnter { dir -> dir == folder || dir.name != ".git" }.forEach { f ->
+            if (f.isFile) {
+                val rel = f.relativeTo(folder).invariantSeparatorsPath
+                if (rel.isNotEmpty()) out.add(rel to f)
+            }
+        }
+        return out.sortedBy { it.first.lowercase() }
+    }
+
+    /** Langkah 2: konfirmasi jumlah berkas sebelum mengunggah. */
+    private fun confirmAndUploadFolder(folder: File) {
+        Toast.makeText(this, "Memindai isi folder...", Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            val entries = withContext(Dispatchers.IO) { collectFolderEntries(folder) }
+            if (entries.isEmpty()) {
+                Toast.makeText(this@GithubRepoDetailActivity, "Folder kosong atau hanya berisi folder .git. Tidak ada berkas untuk diunggah.", Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            AlertDialog.Builder(this@GithubRepoDetailActivity)
+                .setTitle("Unggah Folder Proyek")
+                .setMessage("Folder: ${folder.name}\nLokasi: ${folder.absolutePath}\n\n${entries.size} berkas akan diunggah ke repo $repoOwner/$repoName. Berkas dengan jalur yang sama di repo akan diperbarui. Isi folder .git dilewati.")
+                .setPositiveButton("Unggah") { _, _ -> uploadFolderEntries(folder.name, entries) }
+                .setNegativeButton("Batal", null)
+                .show()
+        }
+    }
+
+    /** Kotak proses unggahan — gaya yang sama dengan mesin transfer berkas. */
+    private fun showUploadProgress(folderName: String) {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(56, 32, 56, 8)
+        }
+        val tv = TextView(this).apply {
+            text = "Menyiapkan unggahan…"
+            textSize = 15f
+            contentDescription = "Kemajuan unggahan"
+        }
+        val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = 0
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = 24 }
+            contentDescription = "Bilah kemajuan unggahan"
+        }
+        container.addView(tv)
+        container.addView(bar)
+        uploadProgressText = tv
+        uploadProgressBar = bar
+        val d = AlertDialog.Builder(this)
+            .setTitle("Mengunggah folder $folderName")
+            .setView(container)
+            .setPositiveButton("Sembunyikan") { _, _ ->
+                // Kotak ditutup, unggahan TETAP jalan di latar.
+                uploadDialogShowing = false
+            }
+            .setNegativeButton("Berhenti") { _, _ ->
+                // Berhenti = menghentikan unggahan; yang sudah terunggah tetap tinggal.
+                uploadStopRequested = true
+            }
+            .setCancelable(false)
+            .create()
+        d.setOnDismissListener { uploadDialogShowing = false }
+        uploadDialog = d
+        d.show()
+        uploadDialogShowing = true
+    }
+
+    private fun updateUploadProgress(index: Int, total: Int, relPath: String) {
+        val percent = if (total > 0) ((index - 1) * 100) / total else 0
+        uploadProgressText?.text = "Berkas $index dari $total: $relPath\nKe: $repoOwner/$repoName ($percent%)"
+        uploadProgressBar?.progress = percent
+        uploadProgressText?.announceForAccessibility("Berkas $index dari $total: ${relPath.substringAfterLast('/')}")
+    }
+
+    /** Langkah 3: unggah satu per satu lewat upsertFile yang sudah ada. */
+    private fun uploadFolderEntries(folderName: String, entries: List<Pair<String, File>>) {
+        uploadStopRequested = false
+        showUploadProgress(folderName)
+        lifecycleScope.launch {
+            var okCount = 0
+            val failures = mutableListOf<String>()
+            var stopped = false
+            for ((i, entry) in entries.withIndex()) {
+                if (uploadStopRequested) { stopped = true; break }
+                val (relPath, file) = entry
+                updateUploadProgress(i + 1, entries.size, relPath)
+                // API isi berkas GitHub menolak berkas di atas sekitar 1 MB;
+                // jangan dibaca/diunggah — catat alasannya langsung.
+                if (file.length() > 1_000_000L) {
+                    failures.add("$relPath — berkas terlalu besar (batas unggah sekitar 1 MB per berkas)")
+                    continue
+                }
+                val bytes = withContext(Dispatchers.IO) { try { file.readBytes() } catch (e: Exception) { null } }
+                if (bytes == null) { failures.add("$relPath — berkas tidak bisa dibaca"); continue }
+                val ok = GithubApiHelper.upsertFile(token, repoOwner, repoName, relPath, b64(bytes), "Unggah folder proyek dari aplikasi")
+                if (ok) okCount++ else failures.add("$relPath — gagal terhubung ke GitHub (periksa internet atau izin token)")
+            }
+            try { uploadDialog?.dismiss() } catch (_: Exception) {}
+            uploadDialog = null
+            uploadDialogShowing = false
+            uploadProgressText = null
+            uploadProgressBar = null
+            if (isFinishing || isDestroyed) return@launch
+            val sb = StringBuilder()
+            sb.append("Berhasil diunggah: $okCount dari ${entries.size} berkas ke repo $repoOwner/$repoName.")
+            if (stopped) sb.append("\nUnggahan dihentikan olehmu. Berkas yang sudah terunggah tetap tinggal di repo.")
+            if (failures.isNotEmpty()) {
+                sb.append("\n\nGagal/dilewati (${failures.size}):")
+                failures.take(12).forEach { sb.append("\n• $it") }
+                if (failures.size > 12) sb.append("\n• …dan ${failures.size - 12} berkas lainnya")
+            }
+            AlertDialog.Builder(this@GithubRepoDetailActivity)
+                .setTitle(if (stopped) "Unggahan Dihentikan" else "Unggahan Selesai")
+                .setMessage(sb.toString())
+                .setPositiveButton("Tutup", null)
+                .show()
+            Toast.makeText(this@GithubRepoDetailActivity, "Unggah folder: $okCount berhasil, ${failures.size} gagal.", Toast.LENGTH_LONG).show()
+            if (!stopped && failures.isEmpty() && okCount > 0) com.pla.manajer.util.CompletionSound.play(this@GithubRepoDetailActivity)
         }
     }
 

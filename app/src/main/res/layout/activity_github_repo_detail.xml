@@ -71,6 +71,7 @@
         <Button android:id="@+id/btn37" android:layout_width="match_parent" android:layout_height="60dp" android:text="37. Alat Profesional (laporan, audit, versi, arsip, draf)" android:layout_marginBottom="16dp"/>
         <Button android:id="@+id/btn38" android:layout_width="match_parent" android:layout_height="60dp" android:text="38. Asisten AI Proyek (tanpa kunci API)" android:layout_marginBottom="8dp"/>
         <Button android:id="@+id/btn39" android:layout_width="match_parent" android:layout_height="60dp" android:text="39. Kunci Proyek dengan PIN" android:layout_marginBottom="16dp"/>
+        <Button android:id="@+id/btn40" android:layout_width="match_parent" android:layout_height="60dp" android:text="40. Unggah Folder Proyek ke Repo" android:layout_marginBottom="16dp"/>
         <Button android:id="@+id/btnBack" android:layout_width="match_parent" android:layout_height="60dp" android:text="Kembali" android:backgroundTint="#757575" android:textColor="#FFFFFF"/>
     </LinearLayout>
 </ScrollView>
