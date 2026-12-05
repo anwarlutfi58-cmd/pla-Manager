@@ -22,6 +22,18 @@ object PlaMediaPlayer {
     fun init(context: Context) {
         appContext = context.applicationContext
         PlaAudioFx.init(context)
+        // Pemisah Suara: bila perangkat tersambung/terlepas saat lagu
+        // berjalan (mis. Bluetooth baru menyambung), terapkan ulang
+        // pilihan keluaran tersimpan ke pemutar yang sedang hidup.
+        AudioOutputRouter.watchDeviceChanges(context.applicationContext) {
+            appContext?.let { AudioOutputRouter.applyToPlayer(it, mediaPlayer) }
+        }
+    }
+
+    /** Terapkan ulang pilihan keluaran Pemisah Suara ke pemutar aktif. */
+    fun reapplyOutputRoute() {
+        val ctx = appContext ?: return
+        AudioOutputRouter.applyToPlayer(ctx, mediaPlayer)
     }
 
     fun play(file: File, onCompletion: () -> Unit = {}) {
@@ -35,6 +47,11 @@ object PlaMediaPlayer {
                     .build()
             )
             setDataSource(file.absolutePath)
+            // Pemisah Suara: arahkan keluaran pemutar ini sesuai pilihan
+            // tersimpan (Ikuti Sistem / Speaker HP / Bluetooth) sebelum
+            // lagu mulai, supaya sejak nada pertama sudah di jalur yang
+            // dipilih. Hanya pemutar aplikasi ini yang diatur.
+            appContext?.let { AudioOutputRouter.applyToPlayer(it, this) }
             prepare()
             start()
             setOnCompletionListener {

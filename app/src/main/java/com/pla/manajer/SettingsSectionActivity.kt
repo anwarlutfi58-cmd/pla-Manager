@@ -17,8 +17,10 @@ import com.pla.manajer.databinding.SettingsSectionHiddenBinding
 import com.pla.manajer.databinding.SettingsSectionHomeBinding
 import com.pla.manajer.databinding.SettingsSectionSoundBinding
 import com.pla.manajer.service.GlobalEqualizerService
+import com.pla.manajer.util.AudioOutputRouter
 import com.pla.manajer.util.DotFileDiagnostics
 import com.pla.manajer.util.PlaAudioFx
+import com.pla.manajer.util.PlaMediaPlayer
 import com.pla.manajer.util.Prefs
 import kotlin.concurrent.thread
 
@@ -290,6 +292,82 @@ class SettingsSectionActivity : AppCompatActivity() {
                 Toast.makeText(this, "Equalizer MATI. Kartu EQ disembunyikan dari beranda.", Toast.LENGTH_SHORT).show()
             }
         }
+        bindAudioSeparator(v, prefs)
+    }
+
+    // ===== Pemisah Suara (di menu Suara dan Equalizer) =====
+    // Pilihan keluaran untuk PEMUTAR MUSIK aplikasi ini sendiri
+    // (Ikuti Sistem / Speaker HP / Bluetooth), diterapkan lewat
+    // AudioOutputRouter.setPreferredDevice ke MediaPlayer pemutar
+    // kita. Untuk aplikasi LAIN, Android mengunci pengaturannya ke
+    // sistem/OEM (izin MODIFY_AUDIO_ROUTING berlevel
+    // signature|privileged) — yang bisa kami sediakan di HP Samsung
+    // hanyalah tombol pintasan ke Suara Aplikasi Terpisah bawaannya.
+    private fun bindAudioSeparator(v: SettingsSectionSoundBinding, prefs: Prefs) {
+        fun refreshBluetoothStatus() {
+            val name = AudioOutputRouter.connectedBluetoothName(this)
+            val text = when {
+                name != null -> "Perangkat Bluetooth tersambung: $name"
+                prefs.playerOutputMode == AudioOutputRouter.MODE_BLUETOOTH ->
+                    "Belum ada perangkat Bluetooth yang tersambung. Pilihan Bluetooth tetap tersimpan dan berlaku begitu Bluetooth tersambung."
+                else -> "Belum ada perangkat Bluetooth yang tersambung."
+            }
+            v.tvBluetoothStatus.text = text
+            v.tvBluetoothStatus.contentDescription = text
+        }
+
+        when (prefs.playerOutputMode) {
+            AudioOutputRouter.MODE_SPEAKER -> v.rbOutputSpeaker.isChecked = true
+            AudioOutputRouter.MODE_BLUETOOTH -> v.rbOutputBluetooth.isChecked = true
+            else -> v.rbOutputSystem.isChecked = true
+        }
+        v.rbOutputSystem.contentDescription = "Keluaran pemutar musik: Ikuti Sistem, bawaan"
+        v.rbOutputSpeaker.contentDescription = "Keluaran pemutar musik: Speaker HP"
+        v.rbOutputBluetooth.contentDescription = "Keluaran pemutar musik: Bluetooth"
+
+        v.rgPlayerOutput.setOnCheckedChangeListener { _, checkedId ->
+            val mode = when (checkedId) {
+                v.rbOutputSpeaker.id -> AudioOutputRouter.MODE_SPEAKER
+                v.rbOutputBluetooth.id -> AudioOutputRouter.MODE_BLUETOOTH
+                else -> AudioOutputRouter.MODE_SYSTEM
+            }
+            if (mode == prefs.playerOutputMode) return@setOnCheckedChangeListener
+            prefs.playerOutputMode = mode
+            // Berlaku saat itu juga untuk lagu yang sedang diputar,
+            // dan untuk semua lagu berikutnya lewat PlaMediaPlayer.play.
+            PlaMediaPlayer.reapplyOutputRoute()
+            val label = when (mode) {
+                AudioOutputRouter.MODE_SPEAKER -> "Speaker HP"
+                AudioOutputRouter.MODE_BLUETOOTH -> "Bluetooth"
+                else -> "Ikuti Sistem"
+            }
+            Toast.makeText(this, "Keluaran pemutar musik: $label", Toast.LENGTH_SHORT).show()
+            refreshBluetoothStatus()
+        }
+        refreshBluetoothStatus()
+
+        // Pintasan OEM: hanya tampil bila HP ini benar-benar punya
+        // Suara Aplikasi Terpisah (paket multisound Samsung terdeteksi
+        // dan ada jalan membukanya). Bila tidak ada, tombol disembunyikan
+        // dan diganti teks penjelasan yang jujur.
+        val samsungIntent = AudioOutputRouter.samsungSeparateAppSoundIntent(this)
+        if (samsungIntent != null) {
+            v.btnSeparateAppSound.visibility = android.view.View.VISIBLE
+            v.btnSeparateAppSound.setOnClickListener {
+                try {
+                    startActivity(samsungIntent)
+                } catch (t: Throwable) {
+                    Toast.makeText(this, "Halaman Suara Aplikasi Terpisah tidak bisa dibuka di HP ini.", Toast.LENGTH_SHORT).show()
+                }
+            }
+            v.tvSeparateAppSoundNote.text =
+                "Untuk mengatur keluaran suara APLIKASI LAIN (misalnya TalkBack tetap di speaker sementara aplikasi musik lain di Bluetooth), pakai tombol di atas: itu membuka Suara Aplikasi Terpisah, fitur bawaan Samsung. Pengaturannya dilakukan di sana, bukan di aplikasi ini."
+        } else {
+            v.btnSeparateAppSound.visibility = android.view.View.GONE
+            v.tvSeparateAppSoundNote.text =
+                "HP ini tidak menyediakan Suara Aplikasi Terpisah (fitur bawaan Samsung). Android tidak mengizinkan aplikasi biasa mengatur keluaran suara aplikasi lain, jadi pemisahan untuk aplikasi lain hanya bisa bila merek HP menyediakannya di pengaturan sistem."
+        }
+        v.tvSeparateAppSoundNote.contentDescription = v.tvSeparateAppSoundNote.text
     }
 
     // ===== Menu Editor Teks dan Aksesibilitas =====

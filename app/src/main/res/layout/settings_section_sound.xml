@@ -13,4 +13,87 @@
         android:text="Aktifkan Equalizer 32 Band (Global)"
         android:textSize="14sp" />
 
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginTop="24dp"
+        android:background="?attr/colorOutlineVariant" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:text="Pemisah Suara"
+        android:textSize="16sp"
+        android:textStyle="bold"
+        android:contentDescription="Bagian Pemisah Suara" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="Pemisah Suara mengatur ke mana suara PEMUTAR MUSIK aplikasi ini keluar. Contoh: musik keluar di Bluetooth, sementara suara TalkBack dan aplikasi lain tetap mengikuti sistem. Pilihan di bawah ini hanya mengatur pemutar musik aplikasi ini. Suara aplikasi lain diatur oleh sistem Android atau fitur bawaan merek HP, bukan oleh aplikasi ini."
+        android:textSize="13sp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:text="Keluaran Pemutar Musik Aplikasi Ini"
+        android:textSize="14sp"
+        android:textStyle="bold" />
+
+    <RadioGroup
+        android:id="@+id/rgPlayerOutput"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:orientation="vertical"
+        android:contentDescription="Pilihan keluaran pemutar musik aplikasi ini">
+
+        <com.google.android.material.radiobutton.MaterialRadioButton
+            android:id="@+id/rbOutputSystem"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Ikuti Sistem (bawaan)"
+            android:textSize="14sp" />
+
+        <com.google.android.material.radiobutton.MaterialRadioButton
+            android:id="@+id/rbOutputSpeaker"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Speaker HP"
+            android:textSize="14sp" />
+
+        <com.google.android.material.radiobutton.MaterialRadioButton
+            android:id="@+id/rbOutputBluetooth"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Bluetooth"
+            android:textSize="14sp" />
+    </RadioGroup>
+
+    <TextView
+        android:id="@+id/tvBluetoothStatus"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:textSize="13sp" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btnSeparateAppSound"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="20dp"
+        android:text="Buka Suara Aplikasi Terpisah"
+        android:contentDescription="Buka Suara Aplikasi Terpisah, fitur bawaan Samsung untuk mengatur keluaran suara aplikasi lain"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/tvSeparateAppSoundNote"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:textSize="13sp" />
+
 </LinearLayout>

@@ -22,6 +22,10 @@
 
     <queries>
         <intent><action android:name="android.intent.action.MAIN" /></intent>
+        <!-- Pemisah Suara: deteksi Suara Aplikasi Terpisah bawaan
+             Samsung (paket sistem multisound) untuk tombol pintasan. -->
+        <package android:name="com.samsung.android.setting.multisound" />
+        <intent><action android:name="android.settings.SOUND_SETTINGS" /></intent>
     </queries>
 
     <application

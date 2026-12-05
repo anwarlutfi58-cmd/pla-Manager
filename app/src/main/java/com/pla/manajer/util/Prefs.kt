@@ -231,6 +231,15 @@ class Prefs(context: Context) {
         get() = prefs.getBoolean("eq_enabled", false)
         set(value) = prefs.edit().putBoolean("eq_enabled", value).apply()
 
+    // ===== Pemisah Suara: keluaran PEMUTAR MUSIK aplikasi ini =====
+    // 0 = Ikuti Sistem (bawaan), 1 = Speaker HP, 2 = Bluetooth.
+    // Diterapkan ke MediaPlayer pemutar kita sendiri lewat
+    // setPreferredDevice (AudioOutputRouter) — hanya suara aplikasi
+    // ini; keluaran aplikasi lain diatur sistem/OEM, bukan aplikasi.
+    var playerOutputMode: Int
+        get() = prefs.getInt("player_output_mode", 0)
+        set(value) = prefs.edit().putInt("player_output_mode", value).apply()
+
     // ===== Efek suara PEMUTAR (hanya sesi pemutar aplikasi ini) =====
     // Aturan centang Lutfi: saklar mati = efek TIDAK ditempelkan sama
     // sekali ke sesi pemutar (bukan sekadar dinonaktifkan). Bawaan MATI:
