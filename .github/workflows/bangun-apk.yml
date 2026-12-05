@@ -57,6 +57,15 @@ jobs:
         with:
           gradle-version: '8.2'
 
+      # Pembantu Pemisah Suara Mode Lanjutan: kompilasi route/PlaAppRoute.java
+      # menjadi app/src/main/assets/plaroute.dex (dex yang sama juga ter-commit
+      # sebagai cadangan; langkah ini memastikan isinya selalu cocok sumbernya).
+      - name: Bangun dex pembantu Pemisah Suara
+        shell: bash
+        run: |
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          bash route/build_dex.sh
+
       - name: Build Release APK
         run: gradle assembleRelease --stacktrace --no-daemon
 

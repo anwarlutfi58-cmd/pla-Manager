@@ -240,6 +240,37 @@ class Prefs(context: Context) {
         get() = prefs.getInt("player_output_mode", 0)
         set(value) = prefs.edit().putInt("player_output_mode", value).apply()
 
+    // ===== Pemisah Suara MODE LANJUTAN (aplikasi lain, lewat shell) =====
+    // Meniru mekanisme SplitAudio (MIT): pembantu shell (ADB bawaan atau
+    // Shizuku) memasang aturan keluaran per aplikasi. Saklar utama:
+    var audioSplitEnabled: Boolean
+        get() = prefs.getBoolean("audio_split_enabled", false)
+        set(value) = prefs.edit().putBoolean("audio_split_enabled", value).apply()
+
+    // Paket yang dicentang pengguna ke tiap kelompok keluaran. Satu
+    // paket hanya boleh di satu kelompok; tidak dicentang = mengikuti
+    // sistem. Disimpan sebagai himpunan nama paket.
+    var audioSplitSpeakerPkgs: Set<String>
+        get() = prefs.getStringSet("audio_split_speaker_pkgs", emptySet()) ?: emptySet()
+        set(value) = prefs.edit().putStringSet("audio_split_speaker_pkgs", value).apply()
+
+    var audioSplitBtPkgs: Set<String>
+        get() = prefs.getStringSet("audio_split_bt_pkgs", emptySet()) ?: emptySet()
+        set(value) = prefs.edit().putStringSet("audio_split_bt_pkgs", value).apply()
+
+    // Persetujuan fokus audio ganda (multi_audio_focus_enabled):
+    // 0 = belum memutuskan, 1 = setuju, 2 = menolak. Pembantu hanya
+    // menyalakannya sendiri bila 1 (berkas penanda plaroute.mf_ok).
+    var audioSplitMfConsent: Int
+        get() = prefs.getInt("audio_split_mf_consent", 0)
+        set(value) = prefs.edit().putInt("audio_split_mf_consent", value).apply()
+
+    // Sidik jari (SHA-256) berkas pembantu yang terakhir disebarkan ke
+    // /data/local/tmp; untuk melewati penyebaran ulang yang tidak perlu.
+    var routeDeployedHash: String
+        get() = prefs.getString("route_deployed_hash", "") ?: ""
+        set(value) = prefs.edit().putString("route_deployed_hash", value).apply()
+
     // ===== Efek suara PEMUTAR (hanya sesi pemutar aplikasi ini) =====
     // Aturan centang Lutfi: saklar mati = efek TIDAK ditempelkan sama
     // sekali ke sesi pemutar (bukan sekadar dinonaktifkan). Bawaan MATI:

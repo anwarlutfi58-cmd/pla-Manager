@@ -138,4 +138,18 @@ dependencies {
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.code.gson:gson:2.10.1")
+    // Pemisah Suara Mode Lanjutan (meniru mekanisme SplitAudio, MIT):
+    // dua jalan mendapatkan hak shell untuk pembantu perute suara.
+    // - Shizuku API (Maven Central): bila pengguna memasang Shizuku.
+    // - libadb-android (JitPack; lisensi ganda GPL-3.0/Apache-2.0,
+    //   dipakai di bawah Apache-2.0): klien ADB bawaan ke HP sendiri
+    //   lewat debugging nirkabel — jalan utama, tanpa memasang apa pun.
+    // - Conscrypt: penyedia TLS yang dibutuhkan libadb-android.
+    // Ketiganya murni Java (tanpa pustaka native per-ABI), jadi aman di
+    // kedua flavor g64 dan g32; gerbang Android 12+ untuk fitur ini
+    // diperiksa saat berjalan, bukan saat build.
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
+    implementation("com.github.MuntashirAkon:libadb-android:3.1.1")
+    implementation("org.conscrypt:conscrypt-android:2.5.3")
 }

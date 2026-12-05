@@ -17,6 +17,9 @@ dependencyResolutionManagement {
         // dilayani utuh oleh cermin-cermin ini.
         maven { url = uri("https://maven.aliyun.com/repository/central") }
         maven { url = uri("https://repo.huaweicloud.com/repository/maven") }
+        // JitPack: hanya untuk libadb-android (klien ADB bawaan Pemisah
+        // Suara Mode Lanjutan) dan dependensi spake2-nya.
+        maven { url = uri("https://jitpack.io") }
     }
 }
 
