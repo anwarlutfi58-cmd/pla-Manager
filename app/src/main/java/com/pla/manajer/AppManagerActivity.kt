@@ -46,6 +46,7 @@ class AppManagerActivity : AppCompatActivity() {
 
         b.fabBack.setOnClickListener { finish() }
         b.btnSortApps.setOnClickListener { showSortDialog() }
+        b.btnRefreshApps.setOnClickListener { refreshFromButton() }
 
         adapter = AppAdapter(packageManager) { app -> showActionDialog(app) }
         b.recyclerApps.layoutManager = LinearLayoutManager(this)
@@ -106,9 +107,67 @@ class AppManagerActivity : AppCompatActivity() {
                 allApps = apps
                 userApps = apps.filter { (it.flags and ApplicationInfo.FLAG_SYSTEM) == 0 }
             }
-            val tab = b.tabLayout.selectedTabPosition
-            if (tab == 1) { applySortAndSubmit(userApps); updateCount(userApps.size) }
-            else { applySortAndSubmit(allApps); updateCount(allApps.size) }
+            submitCurrentTab()
+        }
+    }
+
+    private fun submitCurrentTab() {
+        val tab = b.tabLayout.selectedTabPosition
+        if (tab == 1) { applySortAndSubmit(userApps); updateCount(userApps.size) }
+        else { applySortAndSubmit(allApps); updateCount(allApps.size) }
+    }
+
+    /**
+     * Tombol Segarkan: tanya ulang daftar aplikasi terinstal ke sistem
+     * saat itu juga (aplikasi yang baru dipasang/dicopot selagi halaman
+     * ini di latar langsung tercermin), lalu umumkan hasilnya.
+     */
+    private fun refreshFromButton() {
+        b.btnRefreshApps.isEnabled = false
+        lifecycleScope.launch {
+            try {
+                val before = allApps.size
+                withContext(Dispatchers.IO) {
+                    val pm = packageManager
+                    val apps = pm.getInstalledApplications(0)
+                    allApps = apps
+                    userApps = apps.filter { (it.flags and ApplicationInfo.FLAG_SYSTEM) == 0 }
+                }
+                submitCurrentTab()
+                val added = allApps.size - before
+                Toast.makeText(
+                    this@AppManagerActivity,
+                    if (added > 0) "Disegarkan — $added aplikasi baru ditemukan" else "Disegarkan",
+                    Toast.LENGTH_SHORT
+                ).show()
+            } finally {
+                b.btnRefreshApps.isEnabled = true
+            }
+        }
+    }
+
+    // onResume pertama dilewati: onCreate baru saja memuat daftar.
+    private var firstResume = true
+
+    override fun onResume() {
+        super.onResume()
+        // Pemeriksaan segar RINGAN: dulu halaman ini memuat daftar
+        // aplikasi HANYA sekali di onCreate, jadi aplikasi yang dipasang
+        // atau dicopot selagi halaman ini hidup di latar tidak pernah
+        // tercermin sampai halaman dibuat ulang. Sekarang daftar ditanya
+        // ulang di latar dan tampilan hanya ditukar bila himpunan paket
+        // benar-benar berubah (tidak ada kedip bila tidak ada perubahan).
+        if (firstResume) { firstResume = false; return }
+        if (!::adapter.isInitialized) return
+        lifecycleScope.launch {
+            val fresh = withContext(Dispatchers.IO) { packageManager.getInstalledApplications(0) }
+            val oldPkgs = allApps.map { it.packageName }.toHashSet()
+            val newPkgs = fresh.map { it.packageName }.toHashSet()
+            if (oldPkgs != newPkgs) {
+                allApps = fresh
+                userApps = fresh.filter { (it.flags and ApplicationInfo.FLAG_SYSTEM) == 0 }
+                submitCurrentTab()
+            }
         }
     }
 

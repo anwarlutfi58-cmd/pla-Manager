@@ -88,8 +88,13 @@ class MediaManagerActivity : AppCompatActivity() {
         (b.btnSort.parent as LinearLayout).addView(tvSelCount, 3)
 
         b.btnTopBack.setOnClickListener { handleBack() }; b.btnSort.setOnClickListener { showSortDialog() }
+        b.btnRefresh.setOnClickListener { refreshFromButton() }
         loadRoots()
     }
+
+    // onResume pertama dilewati pemeriksaan segar ringan: onCreate baru
+    // saja memuat data, memeriksa ulang seketika hanya membuang waktu.
+    private var firstResume = true
 
     override fun onResume() {
         super.onResume(); miniPlayer.update()
@@ -98,6 +103,7 @@ class MediaManagerActivity : AppCompatActivity() {
         // agar angka dan daftar langsung mengikuti posisi saklar baru.
         if (::prefs.isInitialized &&
             (prefs.showHiddenFiles != lastShowHidden || prefs.hiddenPaths != lastHiddenPaths)) {
+            firstResume = false
             val pathsChanged = prefs.hiddenPaths != lastHiddenPaths
             lastShowHidden = prefs.showHiddenFiles
             lastHiddenPaths = prefs.hiddenPaths
@@ -115,6 +121,59 @@ class MediaManagerActivity : AppCompatActivity() {
                     loadDir(dir!!)
                 }
             } else refresh()
+            return
+        }
+        // Pemeriksaan segar RINGAN saat halaman kembali tampil: dulu
+        // halaman ini hanya memuat ulang bila saklar titik / himpunan
+        // tersembunyi berubah, jadi berkas yang masuk dari aplikasi lain
+        // selagi halaman ini di latar tidak pernah muncul sampai halaman
+        // dibuat ulang. Sekarang kueri segar berjalan di latar dan
+        // tampilan HANYA ditukar bila himpunan jalurnya benar-benar
+        // berubah — tidak ada kedip atau lompatan fokus TalkBack bila
+        // tidak ada yang baru.
+        if (firstResume) { firstResume = false; return }
+        if (!::prefs.isInitialized || !::adapter.isInitialized) return
+        lifecycleScope.launch {
+            val fresh = withContext(Dispatchers.IO) {
+                MediaBrowser.queryAllMediaFiles(this@MediaManagerActivity, mediaType)
+            }
+            val oldPaths = allMediaFiles.map { it.absolutePath }.toHashSet()
+            val newPaths = fresh.map { it.absolutePath }.toHashSet()
+            if (oldPaths != newPaths) {
+                mediaCache[mediaType + "|" + prefs.showHiddenFiles + "|" + prefs.hiddenPaths.hashCode()] = fresh
+                allMediaFiles = fresh
+                if (currentDir != null) loadDir(currentDir!!) else buildRoots()
+            }
+        }
+    }
+
+    /**
+     * Tombol Segarkan: pindai ulang media di penyimpanan lebih dulu
+     * (berkas salinan aplikasi lain / kabel data masuk ke daftar
+     * sistem), buang cache kueri halaman ini, lalu kueri ulang dan
+     * muat ulang daftar + hitungan saat itu juga.
+     */
+    private fun refreshFromButton() {
+        b.btnRefresh.isEnabled = false
+        lifecycleScope.launch {
+            try {
+                val before = allMediaFiles.size
+                MediaRescanHelper.rescan(this@MediaManagerActivity)
+                // Buang semua entri cache jenis media ini (semua posisi
+                // saklar) supaya hasil lama tidak disajikan lagi.
+                val prefix = "$mediaType|"
+                mediaCache.keys.filter { it.startsWith(prefix) }.forEach { mediaCache.remove(it) }
+                val fresh = withContext(Dispatchers.IO) {
+                    MediaBrowser.queryAllMediaFiles(this@MediaManagerActivity, mediaType)
+                }
+                mediaCache[mediaType + "|" + prefs.showHiddenFiles + "|" + prefs.hiddenPaths.hashCode()] = fresh
+                allMediaFiles = fresh
+                if (currentDir != null) loadDir(currentDir!!) else buildRoots()
+                val added = fresh.size - before
+                toast(if (added > 0) "Disegarkan — $added berkas baru ditemukan" else "Disegarkan")
+            } finally {
+                b.btnRefresh.isEnabled = true
+            }
         }
     }
     // Antrean putar mengikuti URUTAN TAMPIL yang sedang aktif (preferensi urutan yang sama),
@@ -173,6 +232,7 @@ class MediaManagerActivity : AppCompatActivity() {
         b.selectionToolbar.visibility = if (active) View.VISIBLE else View.GONE
         btnSearchTop.visibility = if (!active) View.VISIBLE else View.GONE
         b.btnSort.visibility = if (!active) View.VISIBLE else View.GONE
+        b.btnRefresh.visibility = if (!active) View.VISIBLE else View.GONE
         // Jumlah ditandai tepat DI SEBELAH tombol Tandai Semua.
         tvSelectCount.visibility = if (active) View.VISIBLE else View.GONE
         tvSelectCount.text = if (active) "Tandai Semua" else ""

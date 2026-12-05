@@ -120,6 +120,8 @@ class MainActivity : AppCompatActivity() {
         b.cardTxtPdf.setOnClickListener { startActivity(Intent(this, TxtPdfActivity::class.java)) }
         b.cardGlobalEq.setOnClickListener { startActivity(Intent(this, GlobalEqualizerActivity::class.java)) }
 
+        b.btnRefresh.setOnClickListener { refreshFromButton() }
+
         refreshStorageInfo()
         loadCategoryStats()
         requestStorageAccessOnFirstLaunch()
@@ -176,6 +178,46 @@ class MainActivity : AppCompatActivity() {
             // IMAGE/AUDIO/VIDEO dari koleksinya masing-masing, DOC/DOWNLOAD
             // dari lintasan Files — jumlah & ukuran tiap kategori konsisten.
             val all = MediaScannerHelper.getAllCategoryStats(this@MainActivity)
+            applyStats(all)
+        }
+    }
+
+    /**
+     * Tombol Segarkan Beranda: angka Beranda selama ini memang dihitung
+     * ulang tiap onResume, tetapi hanya dari MediaStore apa adanya —
+     * berkas salinan aplikasi lain / kabel data yang belum diindeks
+     * pemindai sistem tidak menggerakkan angka sama sekali. Tombol ini
+     * memicu pemindaian ulang lebih dulu, lalu menghitung ulang semua
+     * kategori dan melaporkan selisih berkas barunya.
+     */
+    private fun refreshFromButton() {
+        b.btnRefresh.isEnabled = false
+        statsJob?.cancel()
+        statsJob = lifecycleScope.launch {
+            try {
+                val before = withContext(Dispatchers.IO) {
+                    MediaScannerHelper.getAllCategoryStats(this@MainActivity)
+                }
+                val beforeTotal = before.values.sumOf { it.count }
+                com.pla.manajer.util.MediaRescanHelper.rescan(this@MainActivity)
+                val after = withContext(Dispatchers.IO) {
+                    MediaScannerHelper.getAllCategoryStats(this@MainActivity)
+                }
+                applyStats(after)
+                refreshStorageInfo()
+                val added = after.values.sumOf { it.count } - beforeTotal
+                Toast.makeText(
+                    this@MainActivity,
+                    if (added > 0) "Disegarkan — $added berkas baru ditemukan" else "Disegarkan",
+                    Toast.LENGTH_SHORT
+                ).show()
+            } finally {
+                b.btnRefresh.isEnabled = true
+            }
+        }
+    }
+
+    private suspend fun applyStats(all: Map<String, MediaScannerHelper.Stats>) {
             val img = all["IMAGE"] ?: MediaScannerHelper.Stats(0L, 0)
             val aud = all["AUDIO"] ?: MediaScannerHelper.Stats(0L, 0)
             val vid = all["VIDEO"] ?: MediaScannerHelper.Stats(0L, 0)
@@ -197,7 +239,6 @@ class MainActivity : AppCompatActivity() {
                 b.cardDownloads.contentDescription = "Download, ${b.tvDownloadStats.text}"
                 b.cardApps.contentDescription = "Aplikasi, ${b.tvAppStats.text}"
             }
-        }
     }
 
     private fun openFileManager(path: String) { startActivity(Intent(this, FileManagerActivity::class.java).putExtra("initial_path", path)) }

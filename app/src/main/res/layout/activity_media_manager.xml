@@ -49,6 +49,13 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:src="@drawable/ic_sort"
                 app:tint="?attr/colorOnPrimaryContainer"  android:contentDescription="Urutkan" />
+            <ImageButton
+                android:id="@+id/btnRefresh"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:src="@drawable/ic_refresh"
+                app:tint="?attr/colorOnPrimaryContainer"  android:contentDescription="Segarkan" />
         </LinearLayout>
 
         <androidx.recyclerview.widget.RecyclerView

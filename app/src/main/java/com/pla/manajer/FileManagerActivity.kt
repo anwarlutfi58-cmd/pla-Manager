@@ -100,6 +100,7 @@ class FileManagerActivity : AppCompatActivity() {
         }
         b.btnTopNew.setOnClickListener { showCreateDialog() }
         b.btnSort.setOnClickListener { showSortDialog() }
+        b.btnRefresh.setOnClickListener { refreshFromButton() }
         b.btnTopBack.setOnClickListener { finish() }
         b.fabPaste.setOnClickListener { pasteHere() }
 
@@ -112,6 +113,12 @@ class FileManagerActivity : AppCompatActivity() {
         b.etSearch.doAfterTextChanged { refreshList() }
         ensurePermission()
     }
+
+    // Himpunan nama isi folder saat ini pada pemuatan terakhir; dipakai
+    // pemeriksaan segar ringan di onResume.
+    private var lastChildNames: Set<String> = emptySet()
+    // onResume pertama dilewati pemeriksaan ringan: onCreate baru memuat.
+    private var firstResume = true
 
     override fun onResume() {
         super.onResume()
@@ -126,7 +133,48 @@ class FileManagerActivity : AppCompatActivity() {
             lastShowHidden = prefs.showHiddenFiles
             lastHiddenPaths = prefs.hiddenPaths
             cachePath = null
+            firstResume = false
             load(currentDir)
+            return
+        }
+        // Pemeriksaan segar RINGAN saat halaman kembali tampil: dulu
+        // folder yang isinya berubah dari aplikasi lain (unduhan selesai,
+        // berkas disalin masuk) tidak pernah dimuat ulang di sini kecuali
+        // saklar tersembunyi berubah. Sekarang nama isi folder dibanding-
+        // kan di latar; muat ulang hanya bila benar-benar ada perubahan,
+        // jadi tidak ada kedip/lompatan fokus bila tidak ada yang baru.
+        if (firstResume) { firstResume = false; return }
+        if (!::currentDir.isInitialized) return
+        val dir = currentDir
+        lifecycleScope.launch {
+            val names = withContext(Dispatchers.IO) {
+                try { dir.listFiles()?.map { it.name }?.toSet() ?: emptySet() } catch (_: Exception) { emptySet() }
+            }
+            if (names != lastChildNames) load(dir)
+        }
+    }
+
+    /**
+     * Tombol Segarkan: pindai ulang media di penyimpanan (supaya berkas
+     * baru juga masuk ke daftar sistem untuk Beranda/kategori), buang
+     * cache folder ini, lalu muat ulang folder saat ini saat itu juga.
+     */
+    private fun refreshFromButton() {
+        b.btnRefresh.isEnabled = false
+        lifecycleScope.launch {
+            try {
+                val before = allFiles.size
+                MediaRescanHelper.rescan(this@FileManagerActivity)
+                cachePath = null
+                cacheItems = emptyList()
+                cacheCounts = emptyMap()
+                val freshCount = withContext(Dispatchers.IO) { FileUtils.listFiles(currentDir).size }
+                load(currentDir)
+                val added = freshCount - before
+                toast(if (added > 0) "Disegarkan — $added berkas baru ditemukan" else "Disegarkan")
+            } finally {
+                b.btnRefresh.isEnabled = true
+            }
         }
     }
 
@@ -161,6 +209,7 @@ class FileManagerActivity : AppCompatActivity() {
         b.tvSelectCount.contentDescription = "$n ditandai"
         b.btnTopNew.visibility = if (!active) View.VISIBLE else View.GONE
         b.btnSort.visibility = if (!active) View.VISIBLE else View.GONE
+        b.btnRefresh.visibility = if (!active) View.VISIBLE else View.GONE
         b.btnSearchTop.visibility = if (!active) View.VISIBLE else View.GONE
         if (active) b.etSearch.visibility = View.GONE
         b.tvStorageInfo.visibility = if (!active) View.VISIBLE else View.GONE
@@ -347,6 +396,7 @@ class FileManagerActivity : AppCompatActivity() {
         // Tampilkan cache folder ini seketika bila ada.
         if (cachePath == dir.absolutePath && cacheItems.isNotEmpty()) {
             allFiles = cacheItems
+            lastChildNames = cacheItems.map { it.name }.toSet()
             adapter.fileCounts = cacheCounts
             refreshList()
         }
@@ -368,6 +418,7 @@ class FileManagerActivity : AppCompatActivity() {
                 Pair(list, map)
             }
             allFiles = files
+            lastChildNames = files.map { it.name }.toSet()
             adapter.fileCounts = counts
             cachePath = dir.absolutePath; cacheItems = files; cacheCounts = counts
             refreshList()
