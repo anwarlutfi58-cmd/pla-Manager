@@ -1,0 +1,192 @@
+package com.pla.manajer
+
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.widget.SeekBar
+import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
+import com.pla.manajer.databinding.ActivitySettingsSectionBinding
+import com.pla.manajer.databinding.SettingsSectionEditorBinding
+import com.pla.manajer.databinding.SettingsSectionFeaturesBinding
+import com.pla.manajer.databinding.SettingsSectionFiledetailBinding
+import com.pla.manajer.databinding.SettingsSectionHiddenBinding
+import com.pla.manajer.databinding.SettingsSectionHomeBinding
+import com.pla.manajer.databinding.SettingsSectionSoundBinding
+import com.pla.manajer.service.GlobalEqualizerService
+import com.pla.manajer.util.PlaAudioFx
+import com.pla.manajer.util.Prefs
+
+/**
+ * Halaman satu menu Pengaturan. Dibuka dari daftar menu di
+ * [SettingsActivity]; isinya hanya pengaturan milik menu itu.
+ * Semua logika saklar/pilihan di sini DIPINDAH persis dari
+ * SettingsActivity lama — perilaku dan nilai simpanan tidak berubah,
+ * hanya tempat tampilnya yang berpindah ke halaman menunya sendiri.
+ */
+class SettingsSectionActivity : AppCompatActivity() {
+
+    companion object {
+        const val EXTRA_SECTION = "section"
+        const val SECTION_HOME = "home"
+        const val SECTION_FEATURES = "features"
+        const val SECTION_HIDDEN = "hidden"
+        const val SECTION_FILE_DETAIL = "file_detail"
+        const val SECTION_SOUND = "sound"
+        const val SECTION_EDITOR = "editor"
+    }
+
+    private lateinit var b: ActivitySettingsSectionBinding
+
+    override fun onCreate(s: Bundle?) {
+        super.onCreate(s)
+        b = ActivitySettingsSectionBinding.inflate(layoutInflater)
+        setContentView(b.root)
+        b.fabBack.setOnClickListener { finish() }
+
+        val prefs = Prefs(this)
+        PlaAudioFx.init(this)
+
+        when (intent.getStringExtra(EXTRA_SECTION)) {
+            SECTION_FEATURES -> { b.tvSectionTitle.text = "Fitur dan Editor"; bindFeatures(prefs) }
+            SECTION_HIDDEN -> { b.tvSectionTitle.text = "Berkas Tersembunyi"; bindHidden(prefs) }
+            SECTION_FILE_DETAIL -> { b.tvSectionTitle.text = "Rincian Berkas"; bindFileDetail(prefs) }
+            SECTION_SOUND -> { b.tvSectionTitle.text = "Suara dan Equalizer"; bindSound(prefs) }
+            SECTION_EDITOR -> { b.tvSectionTitle.text = "Editor Teks dan Aksesibilitas"; bindEditor(prefs) }
+            else -> { b.tvSectionTitle.text = "Tampilan Beranda"; bindHome(prefs) }
+        }
+        // Judul halaman diumumkan TalkBack sebagai nama halaman ini.
+        b.tvSectionTitle.contentDescription = "Menu ${b.tvSectionTitle.text}"
+    }
+
+    // ===== Menu Tampilan Beranda =====
+    // Bawaan semuanya TAMPIL (keadaan Beranda tidak berubah); saklar
+    // mati menyembunyikan kartunya dari Beranda saja — halamannya
+    // sendiri tetap ada dan bisa dibuka dari tempat lain.
+    private fun bindHome(prefs: Prefs) {
+        val v = SettingsSectionHomeBinding.inflate(layoutInflater, b.sectionContainer, true)
+        v.swShowHomeCloud.isChecked = prefs.showHomeCloud
+        v.swShowHomeCloud.setOnCheckedChangeListener { _, isChecked ->
+            prefs.showHomeCloud = isChecked
+            Toast.makeText(this,
+                if (isChecked) "Kartu Cloud DITAMPILKAN di Beranda." else "Kartu Cloud DISEMBUNYIKAN dari Beranda.",
+                Toast.LENGTH_SHORT).show()
+        }
+        v.swShowHomeTrash.isChecked = prefs.showHomeTrash
+        v.swShowHomeTrash.setOnCheckedChangeListener { _, isChecked ->
+            prefs.showHomeTrash = isChecked
+            Toast.makeText(this,
+                if (isChecked) "Kartu Sampah DITAMPILKAN di Beranda." else "Kartu Sampah DISEMBUNYIKAN dari Beranda.",
+                Toast.LENGTH_SHORT).show()
+        }
+        v.swShowHomeFavorites.isChecked = prefs.showHomeFavorites
+        v.swShowHomeFavorites.setOnCheckedChangeListener { _, isChecked ->
+            prefs.showHomeFavorites = isChecked
+            Toast.makeText(this,
+                if (isChecked) "Kartu Favorit DITAMPILKAN di Beranda." else "Kartu Favorit DISEMBUNYIKAN dari Beranda.",
+                Toast.LENGTH_SHORT).show()
+        }
+        v.swShowHomeProjects.isChecked = prefs.showHomeProjects
+        v.swShowHomeProjects.setOnCheckedChangeListener { _, isChecked ->
+            prefs.showHomeProjects = isChecked
+            Toast.makeText(this,
+                if (isChecked) "Kartu Proyek DITAMPILKAN di Beranda." else "Kartu Proyek DISEMBUNYIKAN dari Beranda.",
+                Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // ===== Menu Fitur dan Editor =====
+    private fun bindFeatures(prefs: Prefs) {
+        val v = SettingsSectionFeaturesBinding.inflate(layoutInflater, b.sectionContainer, true)
+        v.swShowImageEditor.isChecked = prefs.showImageEditor
+        v.swShowAudioEditor.isChecked = prefs.showAudioEditor
+        v.swShowVideoEditor.isChecked = prefs.showVideoEditor
+        v.swShowGithubBuilder.isChecked = prefs.showGithubBuilder
+
+        v.swShowImageEditor.setOnCheckedChangeListener { _, isChecked -> prefs.showImageEditor = isChecked }
+        v.swShowAudioEditor.setOnCheckedChangeListener { _, isChecked -> prefs.showAudioEditor = isChecked }
+        v.swShowVideoEditor.setOnCheckedChangeListener { _, isChecked -> prefs.showVideoEditor = isChecked }
+        v.swShowGithubBuilder.setOnCheckedChangeListener { _, isChecked -> prefs.showGithubBuilder = isChecked }
+
+        v.swShowTxtPdf.isChecked = prefs.showTxtPdf
+        v.swShowTxtPdf.setOnCheckedChangeListener { _, isChecked ->
+            prefs.showTxtPdf = isChecked
+            Toast.makeText(this,
+                if (isChecked) "PLA TXT ke PDF AKTIF: kartunya tampil di Beranda dan pilihan Ubah ke PDF muncul di halaman berkas."
+                else "PLA TXT ke PDF NONAKTIF: kartunya disembunyikan dari Beranda dan pilihan Ubah ke PDF tidak muncul di halaman berkas.",
+                Toast.LENGTH_LONG).show()
+        }
+    }
+
+    // ===== Menu Berkas Tersembunyi =====
+    // Arah saklar BARU (permintaan Lutfi 2026-12-05): saklar ini
+    // saklar SEMBUNYIKAN — NYALA = berkas/folder titik MENGHILANG,
+    // MATI = semuanya tampil berkumpul. Ia mengikat Prefs.hideDotFiles,
+    // yang nilainya kebalikan persis dari simpanan lama
+    // (showHiddenFiles), jadi keadaan tampil pengguna tidak berubah
+    // hanya karena arah saklar dibalik.
+    private fun bindHidden(prefs: Prefs) {
+        val v = SettingsSectionHiddenBinding.inflate(layoutInflater, b.sectionContainer, true)
+
+        fun updateHideSwitchLabel(hide: Boolean) {
+            v.swHideFiles.contentDescription =
+                if (hide) "Sembunyikan berkas dan folder berawalan titik, aktif. Berkas titik sedang disembunyikan dan tidak terhitung."
+                else "Sembunyikan berkas dan folder berawalan titik, nonaktif. Semua berkas ditampilkan, termasuk berkas titik, dan ikut terhitung."
+        }
+
+        v.swHideFiles.isChecked = prefs.hideDotFiles
+        updateHideSwitchLabel(prefs.hideDotFiles)
+        v.swHideFiles.setOnCheckedChangeListener { _, isChecked ->
+            prefs.hideDotFiles = isChecked
+            updateHideSwitchLabel(isChecked)
+            Toast.makeText(this,
+                if (isChecked) "Sembunyikan berkas titik AKTIF: berkas dan folder berawalan titik sekarang MENGHILANG — tidak tampil dan tidak terhitung di Beranda, kategori, dan penjelajah."
+                else "Sembunyikan berkas titik NONAKTIF: semua berkas sekarang TAMPIL BERKUMPUL, termasuk berkas dan folder berawalan titik, dan ikut terhitung.",
+                Toast.LENGTH_LONG).show()
+        }
+    }
+
+    // ===== Menu Rincian Berkas =====
+    private fun bindFileDetail(prefs: Prefs) {
+        val v = SettingsSectionFiledetailBinding.inflate(layoutInflater, b.sectionContainer, true)
+        v.tvTrash.text = prefs.trashFolder
+        v.switchDateTime.isChecked = prefs.showDateTime
+        v.switchDateTime.setOnCheckedChangeListener { _, isChecked -> prefs.showDateTime = isChecked }
+    }
+
+    // ===== Menu Suara dan Equalizer: saklar utama EQ global =====
+    private fun bindSound(prefs: Prefs) {
+        val v = SettingsSectionSoundBinding.inflate(layoutInflater, b.sectionContainer, true)
+        v.swEqualizer.isChecked = prefs.eqEnabled
+        v.swEqualizer.setOnCheckedChangeListener { _, isChecked ->
+            prefs.eqEnabled = isChecked
+            PlaAudioFx.applyAll()
+            if (isChecked) {
+                val intent = Intent(this, GlobalEqualizerService::class.java)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+                Toast.makeText(this, "Equalizer AKTIF. Kartu EQ muncul di beranda.", Toast.LENGTH_SHORT).show()
+            } else {
+                stopService(Intent(this, GlobalEqualizerService::class.java))
+                Toast.makeText(this, "Equalizer MATI. Kartu EQ disembunyikan dari beranda.", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    // ===== Menu Editor Teks dan Aksesibilitas =====
+    private fun bindEditor(prefs: Prefs) {
+        val v = SettingsSectionEditorBinding.inflate(layoutInflater, b.sectionContainer, true)
+        v.seekFont.progress = prefs.editorFontSize
+        v.tvFont.text = "Ukuran Font Editor: ${prefs.editorFontSize}"
+        v.seekFont.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, p: Int, f: Boolean) {
+                v.tvFont.text = "Ukuran Font Editor: $p"
+                prefs.editorFontSize = p
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        })
+
+        v.swReader.isChecked = prefs.screenReaderHints
+        v.swReader.setOnCheckedChangeListener { _, v2 -> prefs.screenReaderHints = v2 }
+    }
+}

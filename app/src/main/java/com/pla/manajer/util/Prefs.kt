@@ -36,6 +36,20 @@ class Prefs(context: Context) {
         get() = prefs.getBoolean("show_hidden_files", false)
         set(value) = prefs.edit().putBoolean("show_hidden_files", value).apply()
 
+    // Arah saklar BARU di halaman menu Berkas Tersembunyi (permintaan
+    // Lutfi 2026-12-05): saklarnya bernama SEMBUNYIKAN — NYALA =
+    // berkas/folder berawalan titik MENGHILANG di mana-mana, MATI =
+    // semuanya tampil berkumpul. Ini hanya arah tampilan saklar di
+    // Pengaturan: nilai yang disimpan tetap showHiddenFiles di atas
+    // (hideDotFiles adalah kebalikan persisnya), dan SEMUA pemakai
+    // saringan tetap membaca showHiddenFiles seperti sebelumnya.
+    // Karena kunci dan makna simpanan tidak berubah, keadaan tampil
+    // di HP pengguna sesudah memasang build ini PERSIS sama dengan
+    // sebelumnya — arah saklar berbalik tanpa mengubah keadaan.
+    var hideDotFiles: Boolean
+        get() = !showHiddenFiles
+        set(value) { showHiddenFiles = !value }
+
     // Model AI terpilih untuk Asisten AI (ID format penerbit/nama dari
     // katalog GitHub Models). Kosong = bawaan AiHelper.DEFAULT_MODEL.
     var aiModel: String

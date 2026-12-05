@@ -19,203 +19,78 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="24dp"
+                android:layout_marginBottom="8dp"
                 android:text="@string/settings_title"
                 android:textSize="22sp"
                 android:textStyle="bold" />
 
             <TextView
-                android:id="@+id/tvFont"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Ukuran Font Editor: 14" />
-
-            <SeekBar
-                android:id="@+id/seekFont"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:max="30"
-                android:progress="14" />
-
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/swReader"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
-                android:text="Tampilkan Petunjuk Screen Reader"
-                android:textSize="14sp" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="32dp"
-                android:text="Fitur Tambahan (Tampil di Beranda)"
-                android:textSize="16sp"
-                android:textStyle="bold" />
-
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/swShowImageEditor"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="Tampilkan Menu Edit Gambar"
-                android:textSize="14sp" />
-
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/swShowAudioEditor"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="Tampilkan Menu Edit Audio"
-                android:textSize="14sp" />
-
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/swShowVideoEditor"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="Tampilkan Menu Edit Video"
-                android:textSize="14sp" />
-
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/swShowGithubBuilder"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="Tampilkan Pembuat Aplikasi (PLA Buat APK) di Beranda &amp; Manajer Aplikasi"
-                android:textSize="14sp" />
-
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/swShowTxtPdf"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="Tampilkan Menu PLA TXT ke PDF"
-                android:textSize="14sp" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="NYALA = kartu PLA TXT ke PDF tampil di Beranda dan pilihan Ubah ke PDF muncul di halaman berkas. MATI = keduanya disembunyikan."
+                android:layout_marginBottom="16dp"
+                android:text="Pilih menu. Setiap menu membuka halamannya sendiri berisi pengaturannya."
                 android:textColor="?android:attr/textColorSecondary"
-                android:textSize="12sp" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="32dp"
-                android:text="Tampilan Beranda"
-                android:textSize="16sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="Atur kartu apa saja yang tampil di Beranda sesuai keinginanmu. Bawaan semuanya tampil; matikan saklar untuk menyembunyikan kartunya dari Beranda."
-                android:textColor="?android:attr/textColorSecondary"
-                android:textSize="12sp" />
-
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/swShowHomeCloud"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:contentDescription="Saklar tampilkan kartu Cloud di Beranda"
-                android:text="Tampilkan Kartu Cloud di Beranda"
-                android:textSize="14sp" />
-
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/swShowHomeTrash"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:contentDescription="Saklar tampilkan kartu Sampah di Beranda"
-                android:text="Tampilkan Kartu Sampah di Beranda"
-                android:textSize="14sp" />
-
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/swShowHomeFavorites"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:contentDescription="Saklar tampilkan kartu Favorit di Beranda"
-                android:text="Tampilkan Kartu Favorit di Beranda"
-                android:textSize="14sp" />
-
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/swShowHomeProjects"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:contentDescription="Saklar tampilkan kartu Proyek di Beranda"
-                android:text="Tampilkan Kartu Proyek di Beranda"
-                android:textSize="14sp" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
-                android:text="Folder Sampah:"
                 android:textSize="13sp" />
 
-            <TextView
-                android:id="@+id/tvTrash"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:background="@drawable/bg_card"
-                android:fontFamily="monospace"
-                android:padding="12dp"
-                android:textSize="12sp" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="32dp"
-                android:text="Rincian File &amp; Suara"
-                android:textSize="16sp"
-                android:textStyle="bold" />
-
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/swEqualizer"
+            <Button
+                android:id="@+id/btnMenuHome"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="Aktifkan Equalizer 32 Band (Global)"
-                android:textSize="14sp" />
+                android:contentDescription="Buka menu Tampilan Beranda. Atur kartu Cloud, Sampah, Favorit, dan Proyek yang tampil di Beranda."
+                android:minHeight="56dp"
+                android:text="Tampilan Beranda"
+                android:textSize="16sp" />
 
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/swShowHidden"
+            <Button
+                android:id="@+id/btnMenuFeatures"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="Tampilkan berkas tersembunyi (nama diawali titik)"
-                android:textSize="14sp" />
+                android:contentDescription="Buka menu Fitur dan Editor. Nyalakan atau matikan menu Edit Gambar, Edit Audio, Edit Video, Pembuat Aplikasi, dan PLA TXT ke PDF."
+                android:minHeight="56dp"
+                android:text="Fitur dan Editor"
+                android:textSize="16sp" />
 
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="NYALA = berkas titik DITAMPILKAN dan IKUT TERHITUNG di Beranda, Gambar, Audio, Video, Dokumen, dan Unduhan. MATI = berkas titik DISEMBUNYIKAN dan TIDAK terhitung di tempat-tempat itu. Berkas di dalam folder Android/data dan folder bertanda .nomedia memang tidak pernah diindeks Android, jadi tidak terpengaruh saklar ini."
-                android:textColor="?android:attr/textColorSecondary"
-                android:textSize="12sp" />
-
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/switchDateTime"
+            <Button
+                android:id="@+id/btnMenuHidden"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="Tampilkan Jam &amp; Menit di Rincian File"
-                android:textSize="14sp" />
+                android:contentDescription="Buka menu Berkas Tersembunyi. Atur apakah berkas dan folder berawalan titik disembunyikan atau ditampilkan."
+                android:minHeight="56dp"
+                android:text="Berkas Tersembunyi"
+                android:textSize="16sp" />
 
-            <TextView
+            <Button
+                android:id="@+id/btnMenuFileDetail"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="Jika dimatikan, rincian hanya menampilkan Tanggal, Bulan, Tahun."
-                android:textColor="?android:attr/textColorSecondary"
-                android:textSize="12sp" />
+                android:layout_marginTop="8dp"
+                android:contentDescription="Buka menu Rincian Berkas. Atur jam dan menit pada rincian berkas, dan lihat lokasi folder Sampah."
+                android:minHeight="56dp"
+                android:text="Rincian Berkas"
+                android:textSize="16sp" />
+
+            <Button
+                android:id="@+id/btnMenuSound"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:contentDescription="Buka menu Suara dan Equalizer. Nyalakan atau matikan Equalizer Global 32 pita."
+                android:minHeight="56dp"
+                android:text="Suara dan Equalizer"
+                android:textSize="16sp" />
+
+            <Button
+                android:id="@+id/btnMenuEditorAccess"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:contentDescription="Buka menu Editor Teks dan Aksesibilitas. Atur ukuran font editor dan petunjuk screen reader."
+                android:minHeight="56dp"
+                android:text="Editor Teks dan Aksesibilitas"
+                android:textSize="16sp" />
 
         </LinearLayout>
     </ScrollView>

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Atur kartu apa saja yang tampil di Beranda sesuai keinginanmu. Bawaan semuanya tampil; matikan saklar untuk menyembunyikan kartunya dari Beranda."
+        android:textColor="?android:attr/textColorSecondary"
+        android:textSize="12sp" />
+
+    <com.google.android.material.materialswitch.MaterialSwitch
+        android:id="@+id/swShowHomeCloud"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:contentDescription="Saklar tampilkan kartu Cloud di Beranda"
+        android:text="Tampilkan Kartu Cloud di Beranda"
+        android:textSize="14sp" />
+
+    <com.google.android.material.materialswitch.MaterialSwitch
+        android:id="@+id/swShowHomeTrash"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:contentDescription="Saklar tampilkan kartu Sampah di Beranda"
+        android:text="Tampilkan Kartu Sampah di Beranda"
+        android:textSize="14sp" />
+
+    <com.google.android.material.materialswitch.MaterialSwitch
+        android:id="@+id/swShowHomeFavorites"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:contentDescription="Saklar tampilkan kartu Favorit di Beranda"
+        android:text="Tampilkan Kartu Favorit di Beranda"
+        android:textSize="14sp" />
+
+    <com.google.android.material.materialswitch.MaterialSwitch
+        android:id="@+id/swShowHomeProjects"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:contentDescription="Saklar tampilkan kartu Proyek di Beranda"
+        android:text="Tampilkan Kartu Proyek di Beranda"
+        android:textSize="14sp" />
+
+</LinearLayout>

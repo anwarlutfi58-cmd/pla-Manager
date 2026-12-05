@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <com.google.android.material.materialswitch.MaterialSwitch
+        android:id="@+id/swHideFiles"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="Sembunyikan berkas dan folder berawalan titik"
+        android:textSize="14sp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="NYALA = berkas dan folder yang namanya diawali titik MENGHILANG: tidak tampil dan tidak terhitung di Beranda, Gambar, Audio, Video, Dokumen, Unduhan, dan penjelajah Memori Telepon dan Kartu SD. MATI = semuanya tampil berkumpul, termasuk berkas dan folder berawalan titik, dan ikut terhitung. Berkas di dalam folder Android/data dan folder bertanda .nomedia memang tidak pernah diindeks Android, jadi tidak terpengaruh saklar ini."
+        android:textColor="?android:attr/textColorSecondary"
+        android:textSize="12sp" />
+
+</LinearLayout>
