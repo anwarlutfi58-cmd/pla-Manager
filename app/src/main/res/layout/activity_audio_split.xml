@@ -44,17 +44,10 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Bagian pertama mengatur PEMUTAR MUSIK aplikasi ini. Mode Lanjutan di bawahnya memisahkan suara APLIKASI LAIN ke speaker HP atau Bluetooth."
-                    android:textSize="13sp" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
-                    android:text="Keluaran Pemutar Musik Aplikasi Ini"
+                    android:text="Keluaran Pemutar Musik"
                     android:textSize="16sp"
                     android:textStyle="bold"
-                    android:contentDescription="Bagian Keluaran Pemutar Musik Aplikasi Ini" />
+                    android:contentDescription="Bagian Keluaran Pemutar Musik" />
 
                 <RadioGroup
                     android:id="@+id/rgPlayerOutput"
@@ -103,10 +96,10 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
-                    android:text="Mode Lanjutan — Pisahkan Suara Aplikasi Lain"
+                    android:text="Mode Lanjutan"
                     android:textSize="16sp"
                     android:textStyle="bold"
-                    android:contentDescription="Bagian Mode Lanjutan, Pisahkan Suara Aplikasi Lain" />
+                    android:contentDescription="Bagian Mode Lanjutan" />
 
                 <TextView
                     android:id="@+id/tvSplitAdvIntro"
@@ -129,13 +122,6 @@
                         android:layout_marginTop="8dp"
                         android:text="Aktifkan Pemisah Suara"
                         android:textSize="14sp" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:text="Saklar induk yang sama dengan di Pengaturan. Menyala: tombol dan kartu Pemisah Suara tampil di Beranda, dan layanan bisa dinyalakan dari kartu itu. Mati: keduanya hilang dari Beranda."
-                        android:textSize="13sp" />
 
                     <TextView
                         android:id="@+id/tvAdbStatus"
@@ -173,7 +159,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
                         android:text="Isi Kode di Dalam Aplikasi (Cadangan)"
-                        android:contentDescription="Cadangan terakhir: isi kode penyambungan di dalam aplikasi. Alur utama adalah tombol Sambungkan ADB yang memakai kolom kode di notifikasi." />
+                        android:contentDescription="Isi kode penyambungan di dalam aplikasi (cadangan)" />
 
                     <TextView
                         android:id="@+id/tvShizukuStatus"
@@ -203,13 +189,6 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:textSize="13sp" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        android:text="Ketuk satu kelompok untuk memilih aplikasinya. Aplikasi yang tidak dipilih mengikuti sistem."
                         android:textSize="13sp" />
 
                     <LinearLayout

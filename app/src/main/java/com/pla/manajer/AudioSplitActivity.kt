@@ -25,10 +25,13 @@ import kotlin.concurrent.thread
  * layar penuhnya sendiri, TIDAK lagi menumpuk di Pengaturan > Suara
  * dan Equalizer. Isinya dipindah persis dari sana: pilihan keluaran
  * pemutar musik aplikasi ini (dasar) + Mode Lanjutan pemisahan
- * suara aplikasi lain (saklar pengaktifan kartu Beranda, saklar
- * utama layanan, status sambungan, dua menu kelompok aplikasi,
- * tombol Periksa Status). Simpanan Prefs yang dipakai sama persis,
+ * suara aplikasi lain (saklar pengaktifan fitur, saklar utama
+ * layanan, status sambungan, dua menu kelompok aplikasi, tombol
+ * Periksa Status). Simpanan Prefs yang dipakai sama persis,
  * jadi keadaan pengguna tidak berubah oleh perpindahan ini.
+ * Di Beranda fitur ini hanya berwujud tombol menu (tidak ada
+ * kartu), dan layar ini TANPA teks penjelasan (perintah Lutfi
+ * 2026-12-06) — hanya label kontrol pendek + nilai status hidup.
  *
  * Alur menyambungkan ADB juga diganti di ronde ini: tombol
  * Sambungkan ADB memasang NOTIFIKASI berisi kolom kode lalu membuka
@@ -176,9 +179,12 @@ class AudioSplitActivity : AppCompatActivity() {
             return
         }
         b.llSplitAdv.visibility = android.view.View.VISIBLE
-        b.tvSplitAdvIntro.text =
-            "Pembantu kecil berjalan dengan hak pengatur sistem lewat sambungan ADB bawaan ke HP sendiri (disambungkan satu kali dengan kode) atau Shizuku, lalu memasang aturan keluaran per aplikasi. Bila pembantu berhenti, semua suara kembali seperti semula."
-        b.tvSplitAdvIntro.contentDescription = b.tvSplitAdvIntro.text
+        // Perintah Lutfi 2026-12-06: TIDAK ADA teks penjelasan di
+        // layar ini. Teks pengantar tvSplitAdvIntro hanya dipakai di
+        // Android < 12 sebagai status ketersediaan mode (di sana
+        // isinya memang tidak tampil sama sekali); di Android 12+
+        // teksnya disembunyikan.
+        b.tvSplitAdvIntro.visibility = android.view.View.GONE
 
         // Petunjuk alur pairing BARU (notifikasi), langkah demi langkah.
         val steps = "Cara menyambungkan ADB (satu kali saja):\n" +
@@ -192,15 +198,16 @@ class AudioSplitActivity : AppCompatActivity() {
         // Saklar INDUK pengaktifan fitur (aturan Lutfi: fitur yang
         // dihidupkan baru muncul di Beranda). Kunci Prefs yang sama
         // dengan saklar induk di Pengaturan > Suara dan Equalizer
-        // (audioSplitCardEnabled): menyala = tombol grid DAN kartu
-        // Pemisah Suara tampil di Beranda; mati = keduanya hilang.
+        // (audioSplitCardEnabled): menyala = tombol Pemisah Suara
+        // tampil di Beranda; mati = tombolnya tidak tampil. Tidak
+        // ada kartu Pemisah Suara di Beranda (dihapus 2026-12-06).
         b.swSplitCard.isChecked = prefs.audioSplitCardEnabled
-        b.swSplitCard.contentDescription = "Aktifkan Pemisah Suara, tampilkan tombol dan kartu Pemisah Suara di Beranda"
+        b.swSplitCard.contentDescription = "Aktifkan Pemisah Suara, tampilkan tombol Pemisah Suara di Beranda"
         b.swSplitCard.setOnCheckedChangeListener { _, on ->
             prefs.audioSplitCardEnabled = on
             Toast.makeText(this,
-                if (on) "Pemisah Suara diaktifkan. Tombol dan kartu Pemisah Suara sekarang muncul di Beranda."
-                else "Pemisah Suara dimatikan. Tombol dan kartunya disembunyikan dari Beranda.",
+                if (on) "Pemisah Suara diaktifkan. Tombol Pemisah Suara sekarang muncul di Beranda."
+                else "Pemisah Suara dimatikan. Tombol Pemisah Suara disembunyikan dari Beranda.",
                 Toast.LENGTH_SHORT).show()
         }
 
@@ -552,9 +559,7 @@ class AudioSplitActivity : AppCompatActivity() {
         container.setPadding(pad, pad / 2, pad, 0)
 
         val tvSteps = android.widget.TextView(this)
-        tvSteps.text = "Ini alur CADANGAN. Alur utama yang disarankan adalah tombol Sambungkan ADB (kode diisi lewat notifikasi, tanpa keluar dari jendela kode).\n" +
-            "Langkah cadangan:\n" +
-            "1. Buka Pengaturan Pengembang, buka Debugging Nirkabel, dan nyalakan.\n" +
+        tvSteps.text = "1. Buka Pengaturan Pengembang, buka Debugging Nirkabel, dan nyalakan.\n" +
             "2. Di halaman Debugging Nirkabel, ketuk \"Sambungkan perangkat dengan kode penyambungan\". Jendela berisi kode 6 angka dan nomor port akan tampil.\n" +
             "3. Kembali ke sini SECEPATNYA (jendela kode bisa tertutup dan kodenya kedaluwarsa), ketik kode 6 angka itu di bawah ini, lalu ketuk Pasangkan. Port terisi otomatis bila ditemukan; bila tidak, ketik juga nomor port dari jendela kode itu."
         tvSteps.textSize = 13f

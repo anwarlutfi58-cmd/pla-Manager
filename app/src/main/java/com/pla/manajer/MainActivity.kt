@@ -23,12 +23,7 @@ import com.pla.manajer.util.MusicPlaybackService
 import com.pla.manajer.util.NotificationHelper
 import com.pla.manajer.util.PlaMediaPlayer
 import com.pla.manajer.util.Prefs
-import com.pla.manajer.util.RouteAdb
-import com.pla.manajer.util.RouteBackends
-import com.pla.manajer.util.RouteController
-import com.pla.manajer.util.ShizukuRouteBackend
 import com.pla.manajer.util.StorageHelper
-import kotlin.concurrent.thread
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -141,45 +136,6 @@ class MainActivity : AppCompatActivity() {
         b.cardAudioSplitButton.setOnClickListener { startActivity(Intent(this, AudioSplitActivity::class.java)) }
 
         b.btnRefresh.setOnClickListener { refreshFromButton() }
-
-        // ===== KARTU PEMISAH SUARA (Mode Lanjutan) =====
-        // Hanya tampil bila saklar "Aktifkan Mode Lanjutan" di layar
-        // Pemisah Suara menyala (saklar itu kini tinggal di layar
-        // Pemisah Suara sendiri, bukan di Pengaturan). Saklar di
-        // kartu ini adalah saklar layanan yang sama dengan saklar
-        // utama di layar Pemisah Suara (prefs.audioSplitEnabled), dan
-        // mengetuk tombol Buka di kartu membuka layar itu.
-        RouteAdb.init(this)
-        b.btnSplitOpen.setOnClickListener {
-            startActivity(Intent(this, AudioSplitActivity::class.java))
-        }
-        b.swSplitService.contentDescription = "Layanan Pemisah Suara"
-        b.swSplitService.setOnCheckedChangeListener { _, on ->
-            if (splitCardSuppress) return@setOnCheckedChangeListener
-            prefs.audioSplitEnabled = on
-            if (!on) {
-                thread { RouteController.stop() }
-                Toast.makeText(this, "Layanan pemisah suara dimatikan. Semua aplikasi kembali mengikuti sistem.", Toast.LENGTH_SHORT).show()
-                refreshSplitCard()
-            } else if (prefs.audioSplitMfConsent == 0) {
-                // Persetujuan fokus audio ganda ditanyakan sekali,
-                // sama seperti di layar Pemisah Suara.
-                androidx.appcompat.app.AlertDialog.Builder(this)
-                    .setTitle("Fokus Audio Ganda")
-                    .setMessage("Agar pesan suara atau video di aplikasi lain tidak menghentikan musik yang sedang diputar di Bluetooth, Android punya pengaturan bernama fokus audio ganda (beberapa aplikasi boleh bersuara bersamaan). Pembantu pemisah suara bisa menyalakannya untuk Anda. Panggilan telepon tetap menjeda semuanya. Nyalakan fokus audio ganda?")
-                    .setPositiveButton("Setuju") { _, _ ->
-                        prefs.audioSplitMfConsent = 1
-                        applySplitFromCard()
-                    }
-                    .setNegativeButton("Tidak") { _, _ ->
-                        prefs.audioSplitMfConsent = 2
-                        applySplitFromCard()
-                    }
-                    .show()
-            } else {
-                applySplitFromCard()
-            }
-        }
 
         // ===== BILAH MINI PEMUTAR TERAKHIR DI BERANDA =====
         // Pengingat putar (permintaan Lutfi 2026-12-06): tombol
@@ -331,16 +287,14 @@ class MainActivity : AppCompatActivity() {
             try { stopService(Intent(this, GlobalEqualizerService::class.java)) } catch (_: Exception) {}
         }
 
-        // Tombol grid Pemisah Suara mengikuti saklar induk yang sama
-        // dengan kartunya: mati = tombol DAN kartu sama-sama tidak
-        // tampil di Beranda; menyala = keduanya tampil.
+        // Tombol grid Pemisah Suara mengikuti saklar induk
+        // "Aktifkan Pemisah Suara": mati = tombol tidak tampil di
+        // Beranda; menyala = tombol tampil. Tombol ini SATU-SATUNYA
+        // wujud fitur ini di Beranda (perintah Lutfi 2026-12-06:
+        // tidak ada kartu Pemisah Suara di Beranda; saklar layanan
+        // hanya ada di layar Pemisah Suara).
         b.cardAudioSplitButton.visibility =
             if (prefs.audioSplitCardEnabled) View.VISIBLE else View.GONE
-
-        // Kartu Pemisah Suara: tampil hanya bila fitur diaktifkan di
-        // layar Pemisah Suara (dan HP menjalankan Android 12+);
-        // statusnya disegarkan tiap Beranda kembali tampil.
-        refreshSplitCard()
 
         // Bilah mini Pemutar Terakhir: keadaan terakhir (lagu, posisi,
         // putar/jeda) diselaraskan tiap Beranda kembali tampil.
@@ -348,86 +302,6 @@ class MainActivity : AppCompatActivity() {
 
         refreshStorageInfo()
         loadCategoryStats()
-    }
-
-    /** Penekan bunyi saklar kartu saat keadaannya diselaraskan dari
-     * simpanan (bukan dari ketukan pengguna). */
-    private var splitCardSuppress = false
-
-    /**
-     * Segarkan kartu Pemisah Suara di Beranda: tampil/sembunyi menurut
-     * saklar pengaktifan di layar Pemisah Suara, selaraskan saklar
-     * layanan, lalu periksa keadaan layanan + sambungan di latar
-     * (termasuk sambung ulang ADB diam-diam dan memastikan pembantu
-     * berjalan bila layanan menyala — bootstrap yang sama seperti di
-     * layar Pemisah Suara).
-     */
-    private fun refreshSplitCard() {
-        val show = prefs.audioSplitCardEnabled &&
-            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
-        b.cardAudioSplit.visibility = if (show) View.VISIBLE else View.GONE
-        if (!show) return
-        splitCardSuppress = true
-        b.swSplitService.isChecked = prefs.audioSplitEnabled
-        splitCardSuppress = false
-        thread {
-            if (RouteAdb.paired() && !RouteAdb.connected()) {
-                if (RouteAdb.ensure(15_000)) RouteAdb.grantSecure()
-            }
-            val backend = RouteBackends.current()
-            if (prefs.audioSplitEnabled && backend != null && RouteController.routerPid() == null) {
-                RouteController.apply(applicationContext, prefs)
-            }
-            val pid = if (prefs.audioSplitEnabled && backend != null) RouteController.routerPid() else null
-            val neverSetup = !RouteAdb.paired() && !ShizukuRouteBackend.granted()
-            val status = when {
-                !prefs.audioSplitEnabled -> "Status: Nonaktif. Nyalakan saklar Layanan Pemisah Suara di kartu ini untuk mengaktifkan."
-                backend == null -> "Status: Aktif, tetapi sambungan pengatur sistem belum siap."
-                pid != null -> "Status: Aktif (pembantu berjalan, tersambung lewat ${backend.name})."
-                else -> "Status: Aktif (tersambung lewat ${backend.name}, pembantu belum berjalan)."
-            }
-            val conn = when {
-                RouteAdb.connected() -> "Sambungan ADB: tersambung (jalur lokal)."
-                backend != null -> "Sambungan: ${backend.name} siap."
-                RouteAdb.paired() -> "Sambungan ADB: terputus, disambung ulang otomatis saat Beranda dibuka."
-                else -> "Sambungan: belum pernah disambungkan."
-            }
-            val text = "$status $conn"
-            runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
-                b.tvSplitCardStatus.text = text
-                b.tvSplitCardStatus.contentDescription = text
-                b.cardAudioSplit.contentDescription = "Kartu Pemisah Suara. $text"
-                b.tvSplitCardNote.visibility = if (neverSetup) View.VISIBLE else View.GONE
-            }
-        }
-    }
-
-    /** Terapkan layanan pemisah suara dari kartu Beranda — jalan yang
-     * sama dengan saklar utama di layar Pemisah Suara. */
-    private fun applySplitFromCard() {
-        thread {
-            val backend = RouteBackends.current()
-            if (backend == null) {
-                runOnUiThread {
-                    if (isFinishing || isDestroyed) return@runOnUiThread
-                    Toast.makeText(this,
-                        "Belum ada sambungan pengatur sistem. Penyambungan pertama dilakukan di layar Pemisah Suara.",
-                        Toast.LENGTH_LONG).show()
-                    refreshSplitCard()
-                }
-                return@thread
-            }
-            val r = RouteController.apply(applicationContext, prefs)
-            runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
-                Toast.makeText(this,
-                    if (r.first == 0) "Layanan pemisah suara diterapkan lewat ${backend.name}. Putar ulang suara aplikasi yang dipilih agar pengalihan berlaku."
-                    else "Layanan pemisah suara belum bisa diterapkan (kode ${r.first}). Periksa sambungan lewat menu Pemisah Suara.",
-                    Toast.LENGTH_LONG).show()
-                refreshSplitCard()
-            }
-        }
     }
 
     private fun refreshStorageInfo() {

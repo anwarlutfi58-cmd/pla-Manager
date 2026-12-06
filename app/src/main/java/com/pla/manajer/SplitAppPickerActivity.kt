@@ -56,11 +56,10 @@ class SplitAppPickerActivity : AppCompatActivity() {
             if (isSpeaker) prefs.audioSplitSpeakerPkgs else prefs.audioSplitBtPkgs
 
         fun refreshInfo() {
-            val n = selected().size
-            val t = "Centang aplikasi yang suaranya ingin diputar di $groupName. " +
-                "Aplikasi yang sedang ada di kelompok lain akan pindah ke kelompok ini. " +
-                "Aplikasi yang tidak dicentang mengikuti pengaturan sistem. " +
-                "Saat ini $n aplikasi dipilih di kelompok ini."
+            // Perintah Lutfi 2026-12-06: tanpa teks penjelasan di
+            // halaman ini — yang tampil hanya nilai yang hidup
+            // (jumlah aplikasi yang sedang dipilih di kelompok ini).
+            val t = "${selected().size} aplikasi dipilih di kelompok ini."
             b.tvPickerInfo.text = t
             b.tvPickerInfo.contentDescription = t
         }

@@ -75,7 +75,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
-        android:text="Saklar induk fitur Pemisah Suara. Menyala: tombol dan kartu Pemisah Suara tampil di Beranda. Mati: keduanya tidak tampil di Beranda. Pengaturan rincinya ada di layar Pemisah Suara."
+        android:text="Saklar induk fitur Pemisah Suara. Menyala: tombol Pemisah Suara tampil di Beranda. Mati: tombolnya tidak tampil di Beranda. Pengaturan rincinya ada di layar Pemisah Suara."
         android:textSize="13sp" />
 
 </LinearLayout>
