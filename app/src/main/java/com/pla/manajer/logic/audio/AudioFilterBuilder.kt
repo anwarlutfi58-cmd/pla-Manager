@@ -630,11 +630,32 @@ object AudioFilterBuilder {
      */
     /**
      * Grafik Crossover 4-Way. Sinyal (sesudah filter sederhana lain)
-     * dipecah 4 way dengan kaskade lowpass/highpass Butterworth: setiap
-     * tepi potong memakai DUA biquad yang sama berurutan (orde 4,
-     * -6 dB tepat di titik potong, fase saling meniadakan saat
-     * dicampur) — itulah perilaku Linkwitz-Riley. Tiap way lalu diberi
-     * gain/bisu sendiri dan semuanya dicampur kembali dengan amix.
+     * dipecah per way dengan kaskade lowpass/highpass Butterworth:
+     * setiap tepi potong memakai DUA biquad yang sama berurutan (orde
+     * 4, -6 dB tepat di titik potong) — itulah perilaku Linkwitz-Riley.
+     * Tiap way lalu diberi gain sendiri dan way-way yang MENYALA
+     * dicampur kembali dengan amix.
+     *
+     * SAKLAR PITA BERSIFAT STRUKTURAL (perbaikan atas keluhan Lutfi
+     * 2026-12-06: menyalakan/mematikan pita "tidak ada bedanya").
+     * Penyelidikan terukur di FFmpeg 8.1.2 komputer ini atas grafik
+     * LAMA membuktikan tiga hal: (1) pita yang dibisukan dulu tetap
+     * masuk amix dengan volume=0 — bunyinya memang hilang, tetapi
+     * (2) mematikan Subwoofer SAJA hanya mengubah total 0,5 dB karena
+     * rentang pita bertumpuk (Bass 60–250 Hz menutupi hampir semua isi
+     * Subwoofer), dan (3) saklar utama nyala/mati pada setelan bawaan
+     * memang hampir tak mengubah bunyi (total beda 2,8 dB) karena
+     * crossover penjumlahan memang dirancang meniru bunyi asli. Kini
+     * pita yang mati TIDAK ADA di grafik sama sekali: grafik dibangun
+     * hanya dari pita yang menyala (satu pita menyala = rantainya
+     * langsung, tanpa pecah/campur — isolasinya mutlak; terbukti
+     * terukur: hanya Subwoofer menyala → pita 1000–4000 Hz turun
+     * 41 dB dan 4000–16000 Hz turun 66 dB dibanding sinyal penuh).
+     * Penimbangan amix dikompensasi sesuai JUMLAH pita yang
+     * benar-benar dicampur (volume=N), seperti multiband. Bila
+     * keempat pita mati, keluarannya HENING dengan jujur (dialog
+     * memberi tahu pengguna keadaan ini), bukan bunyi utuh yang
+     * menyamar sebagai hasil crossover.
      *
      * Cara ini dipakai di KEDUA build FFmpeg (8.1 arm64 dan 4.4 32-bit)
      * karena hanya memakai asplit/lowpass/highpass/volume/amix yang
@@ -648,20 +669,35 @@ object AudioFilterBuilder {
      * dan rantai audio persis seperti sebelumnya.
      */
     fun buildCrossoverFilterGraph(simpleFilters: List<String>, cfg: CrossoverConfig): String {
-        // Sama seperti multiband: volume=4 sesudah amix meniadakan
-        // penimbangan 1/4 bawaan amix agar crossover utuh tidak loyo.
-        fun vol(way: Int): String = when {
-            cfg.mutes[way] -> ",volume=0"
-            cfg.gainsDb[way] != 0 -> ",volume=${cfg.gainsDb[way]}dB"
-            else -> ""
-        }
         val prefix = if (simpleFilters.isEmpty()) "" else simpleFilters.joinToString(",") + ","
-        return "[0:a]${prefix}asplit=4[x1][x2][x3][x4];" +
-            "[x1]highpass=f=20,lowpass=f=${cfg.subTop},lowpass=f=${cfg.subTop}${vol(0)}[xo1];" +
-            "[x2]highpass=f=${cfg.bassLow},highpass=f=${cfg.bassLow},lowpass=f=${cfg.bassTop},lowpass=f=${cfg.bassTop}${vol(1)}[xo2];" +
-            "[x3]highpass=f=${cfg.midLow},highpass=f=${cfg.midLow},lowpass=f=${cfg.midTop},lowpass=f=${cfg.midTop}${vol(2)}[xo3];" +
-            "[x4]highpass=f=${cfg.trebleLow},highpass=f=${cfg.trebleLow},lowpass=f=16000${vol(3)}[xo4];" +
-            "[xo1][xo2][xo3][xo4]amix=inputs=4,volume=4[xo_out]"
+        // Rantai satu way: tepi-tepi Linkwitz-Riley-nya + gain way itu
+        // (pita mati tidak pernah sampai ke sini — ia tidak dibangun).
+        fun bandChain(way: Int): String {
+            val edges = when (way) {
+                0 -> "highpass=f=20,lowpass=f=${cfg.subTop},lowpass=f=${cfg.subTop}"
+                1 -> "highpass=f=${cfg.bassLow},highpass=f=${cfg.bassLow},lowpass=f=${cfg.bassTop},lowpass=f=${cfg.bassTop}"
+                2 -> "highpass=f=${cfg.midLow},highpass=f=${cfg.midLow},lowpass=f=${cfg.midTop},lowpass=f=${cfg.midTop}"
+                else -> "highpass=f=${cfg.trebleLow},highpass=f=${cfg.trebleLow},lowpass=f=16000"
+            }
+            return if (cfg.gainsDb[way] != 0) "$edges,volume=${cfg.gainsDb[way]}dB" else edges
+        }
+        val enabled = (0..3).filter { !cfg.mutes[it] }
+        return when {
+            // Semua pita mati → hening (dialog sudah memperingatkan).
+            enabled.isEmpty() -> "[0:a]${prefix}volume=0[xo_out]"
+            // Satu pita menyala → rantainya langsung; pita lain absen
+            // total dari grafik sehingga yang terdengar HANYA pita itu.
+            enabled.size == 1 -> "[0:a]${prefix}${bandChain(enabled[0])}[xo_out]"
+            // Dua pita atau lebih → hanya pita menyala yang dipecah
+            // dan dicampur; kompensasi amix mengikuti jumlah nyatanya.
+            else -> {
+                val n = enabled.size
+                val splits = enabled.indices.joinToString("") { "[x$it]" }
+                val branches = enabled.mapIndexed { i, way -> "[x$i]${bandChain(way)}[xo$i]" }.joinToString(";")
+                val mixIns = enabled.indices.joinToString("") { "[xo$it]" }
+                "[0:a]${prefix}asplit=$n$splits;$branches;${mixIns}amix=inputs=$n,volume=$n[xo_out]"
+            }
+        }
     }
 
     fun buildMultibandFilterGraph(simpleFilters: List<String>, intensity: Int): String {

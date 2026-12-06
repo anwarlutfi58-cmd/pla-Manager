@@ -11,8 +11,10 @@ import com.pla.manajer.util.Prefs
  * - Way 2 Bass: (bawah 60–150 Hz) – (atas 150–250 Hz)
  * - Way 3 Menengah: (bawah 300–1000 Hz) – (atas 1000–3000 Hz)
  * - Way 4 Tinggi: (bawah 4000–8000 Hz) – 16 kHz
- * Setiap way punya gain (±15 dB) dan saklar bisu sendiri; semua tersimpan
- * di Prefs. Rentang geser titik potong dibatasi di dalam rentang yang
+ * Setiap way punya gain (±15 dB) dan saklar pita sendiri (di dialog
+ * tampil sebagai saklar aktif: nyala = way ikut terdengar; simpanan
+ * Prefs-nya berbentuk "bisu" dan dibalik di lapisan dialog); semua
+ * tersimpan di Prefs. Rentang geser titik potong dibatasi di dalam rentang yang
  * ditetapkan untuk tiap way, dengan batas bawah selalu di bawah batas
  * atas pasangannya.
  */

@@ -285,10 +285,16 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
 
     /**
      * Dialog Crossover 4-Way: saklar utama + per way (gain ±15 dB,
-     * saklar bisu, titik potong dalam rentang way-nya). Semua pilihan
-     * langsung tersimpan di Prefs dan pratinjau dinyatakan tidak berlaku
-     * agar putaran berikutnya memakai setelan baru — jalur yang sama
-     * dipakai ekspor/simpan, jadi hasil simpan = yang didengar.
+     * saklar pita — NYALA berarti pita itu ikut terdengar, MATI berarti
+     * pita itu dikeluarkan dari campuran; titik potong dalam rentang
+     * way-nya). Semua pilihan langsung tersimpan di Prefs dan pratinjau
+     * dinyatakan tidak berlaku agar putaran berikutnya memakai setelan
+     * baru — jalur yang sama dipakai ekspor/simpan, jadi hasil simpan
+     * = yang didengar. (Saklar pita dulu berlabel "Bisu" dengan logika
+     * terbalik — nyala = pita hilang — yang membingungkan; kini
+     * semantiknya lurus mengikuti cara pengguna berpikir. Simpanan
+     * Prefs tetap memakai kunci bisu lama, dibalik di lapisan dialog
+     * ini saja, jadi setelan pengguna lama tidak berubah arti.)
      */
     private fun showCrossoverDialog() {
         val prefs = Prefs(this)
@@ -341,7 +347,7 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
             }
         }
         layout.addView(master)
-        layout.addView(label("Selama aktif, crossover menggantikan grafik multiband. Nonaktif = suara persis seperti sebelumnya.", 12f))
+        layout.addView(label("Selama aktif, crossover menggantikan grafik multiband. Nonaktif = suara persis seperti sebelumnya. Saklar tiap pita: nyala = pita itu ikut terdengar, mati = pita itu dikeluarkan dari campuran — misalnya hanya Subwoofer menyala berarti yang terdengar hanya suara rendahnya saja. Bila keempat pita mati, hasilnya hening.", 12f))
 
         val ranges = listOf(
             "20 Hz – 150 Hz", "60 Hz – 250 Hz", "300 Hz – 3 kHz", "4 kHz – 16 kHz"
@@ -370,12 +376,17 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
                 })
             })
             layout.addView(android.widget.Switch(this).apply {
-                text = "Bisu $name"
-                contentDescription = "Saklar bisu $name"
-                isChecked = prefs.getXoMute(way)
+                text = name
+                contentDescription = "Saklar $name. Nyala berarti pita ini ikut terdengar; mati berarti pita ini dikeluarkan dari campuran."
+                // Semantik lurus: saklar NYALA = pita terdengar.
+                // Simpanan lama berbentuk "bisu", jadi dibalik di sini.
+                isChecked = !prefs.getXoMute(way)
                 setOnCheckedChangeListener { _, checked ->
-                    prefs.setXoMute(way, checked)
+                    prefs.setXoMute(way, !checked)
                     previewMgr.invalidatePreview()
+                    if ((0..3).all { prefs.getXoMute(it) }) {
+                        Toast.makeText(this@AudioEditorActivity, "Semua pita mati — hasil crossover akan hening. Nyalakan minimal satu pita agar ada bunyi.", Toast.LENGTH_LONG).show()
+                    }
                 }
             })
             when (way) {
