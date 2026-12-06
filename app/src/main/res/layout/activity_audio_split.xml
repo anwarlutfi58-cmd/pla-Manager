@@ -6,10 +6,12 @@
      Susunan layar (perintah Lutfi 2026-12-07): saklar utama
      pemisahan PALING ATAS, lalu pilihan keluaran pemutar musik,
      lalu dua baris kelompok aplikasi (speaker HP, Bluetooth);
-     unsur lain (saklar pengaktifan, status + tombol sambungan,
-     periksa status) di BAWAH keempat blok itu. TANPA judul bagian
+     unsur lain (status + tombol sambungan, periksa status)
+     di BAWAH keempat blok itu. TANPA judul bagian
      dan TANPA teks penjelasan — hanya label kontrol pendek +
-     nilai status hidup. -->
+     nilai status hidup. Saklar INDUK pengaktifan TIDAK ada di
+     layar ini (perintah Lutfi 2026-12-07): pengaktifan cukup
+     dari Pengaturan, jangan dobel. -->
 <androidx.coordinatorlayout.widget.CoordinatorLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -145,15 +147,6 @@
                         android:layout_marginTop="2dp"
                         android:textSize="13sp" />
                 </LinearLayout>
-
-                <!-- Di bawah keempat blok: saklar pengaktifan fitur -->
-                <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/swSplitCard"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="24dp"
-                    android:text="Aktifkan Pemisah Suara"
-                    android:textSize="14sp" />
 
                 <TextView
                     android:id="@+id/tvSplitStatusLine"

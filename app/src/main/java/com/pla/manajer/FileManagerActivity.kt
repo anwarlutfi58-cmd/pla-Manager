@@ -40,6 +40,15 @@ class FileManagerActivity : AppCompatActivity() {
     private lateinit var b: ActivityFileManagerBinding
     private lateinit var adapter: FileAdapter
     private lateinit var currentDir: File
+    // Akar halaman ini: folder tempat halaman dibuka (initial_path
+    // dari Beranda/pintasan, atau folder awal dari lastPath).
+    private lateinit var rootDir: File
+    // Tumpukan folder yang dilewati pengguna saat masuk ke
+    // subfolder; tombol Kembali memanjat tumpukan ini satu tingkat
+    // demi satu tingkat (dulu halaman ini tidak punya penanganan
+    // Kembali sama sekali, jadi Kembali langsung menutup halaman
+    // ke Beranda walau pengguna sedang jauh di dalam subfolder).
+    private val navStack = ArrayDeque<File>()
     private lateinit var prefs: Prefs
     private lateinit var notif: NotificationHelper
     private lateinit var miniPlayer: MiniPlayerHelper
@@ -76,6 +85,10 @@ class FileManagerActivity : AppCompatActivity() {
         lastShowHidden = prefs.showHiddenFiles
         lastHiddenPaths = prefs.hiddenPaths
         currentDir = File(intent.getStringExtra("initial_path") ?: prefs.lastPath)
+        rootDir = currentDir
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() { handleBack() }
+        })
 
         adapter = FileAdapter(
             onOpen = { f -> if (!adapter.isSelectionMode) open(f) },
@@ -106,7 +119,7 @@ class FileManagerActivity : AppCompatActivity() {
         b.btnTopNew.setOnClickListener { showCreateDialog() }
         b.btnSort.setOnClickListener { showSortDialog() }
         b.btnRefresh.setOnClickListener { refreshFromButton() }
-        b.btnTopBack.setOnClickListener { finish() }
+        b.btnTopBack.setOnClickListener { handleBack() }
         b.btnPaste.setOnClickListener { pasteHere() }
         b.btnCancelPaste.setOnClickListener {
             FileClipboard.clear()
@@ -277,9 +290,36 @@ class FileManagerActivity : AppCompatActivity() {
         )
     }
 
+    // ===== TOMBOL KEMBALI: naik satu folder, bukan lompat keluar =====
+    // Di dalam subfolder: naik SATU tingkat ke folder induk yang
+    // dilewati (dari tumpukan navigasi; cadangan: folder induk di
+    // dalam akar halaman). Pencarian/Tandai yang masih terbuka
+    // ditutup dengan wajar lebih dulu, daftar dimuat lewat jalan
+    // load() yang sudah ada, dan fokus TalkBack kembali ke daftar.
+    // Hanya di akar halaman (Memori Telepon / Kartu SD / Unduhan
+    // tingkat teratas) Kembali berperilaku seperti semula: selesai,
+    // kembali ke Beranda.
+    private fun handleBack() {
+        val parent = navStack.removeLastOrNull()
+            ?: currentDir.parentFile?.takeIf { isWithinRoot(it) }
+        if (parent == null) { finish(); return }
+        if (b.searchContainer.visibility == View.VISIBLE) closeSearch()
+        if (adapter.isSelectionMode) closeSelectionMode()
+        load(parent)
+        b.recycler.post {
+            b.recycler.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+        }
+    }
+
+    private fun isWithinRoot(dir: File): Boolean {
+        val root = rootDir.absolutePath
+        val p = dir.absolutePath
+        return p == root || p.startsWith(root + File.separator)
+    }
+
     // ===== BUKA FILE (audio → service + mini-player, BUKAN pemutar penuh) =====
     private fun open(f: File) {
-        if (f.isDirectory) { closeSelectionMode(); load(f); return }
+        if (f.isDirectory) { navStack.addLast(currentDir); closeSelectionMode(); load(f); return }
         val ext = f.extension.lowercase()
         when {
             ext == "pdf" -> startActivity(Intent(this, PdfReaderActivity::class.java).putExtra("path", f.absolutePath))

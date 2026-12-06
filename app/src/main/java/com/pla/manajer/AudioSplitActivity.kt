@@ -172,12 +172,12 @@ class AudioSplitActivity : AppCompatActivity() {
     // penjelasan (Realme C30 Android 11 memang di luar syarat).
     private fun bindSplitAdvanced() {
         // Semua unsur Mode Lanjutan (saklar utama, dua kelompok,
-        // saklar pengaktifan, status + tombol sambungan, periksa
-        // status). Di Android < 12 semuanya disembunyikan dan hanya
-        // status ketersediaan modenya yang tampil.
+        // status + tombol sambungan, periksa status). Di Android
+        // < 12 semuanya disembunyikan dan hanya status ketersediaan
+        // modenya yang tampil.
         val advViews = listOf(
             b.swAudioSplit, b.llSplitGroupSpeaker, b.llSplitGroupBt,
-            b.swSplitCard, b.tvSplitStatusLine, b.tvAdbStatus,
+            b.tvSplitStatusLine, b.tvAdbStatus,
             b.tvPairingSteps, b.btnAdbPair, b.btnWirelessSettings,
             b.btnPairInApp, b.tvShizukuStatus, b.btnShizuku,
             b.btnSplitStatus, b.tvSplitStatus
@@ -205,20 +205,11 @@ class AudioSplitActivity : AppCompatActivity() {
         b.tvPairingSteps.text = steps
         b.tvPairingSteps.contentDescription = steps
 
-        // Saklar INDUK pengaktifan fitur — kunci Prefs yang sama
-        // dengan saklar induk di Pengaturan > Suara dan Equalizer
-        // (audioSplitCardEnabled). Labelnya cukup "Aktifkan Pemisah
-        // Suara" saja, TANPA keterangan tambahan apa pun (perintah
-        // Lutfi 2026-12-07) — jadi tidak ada contentDescription
-        // penimpa di saklar ini.
-        b.swSplitCard.isChecked = prefs.audioSplitCardEnabled
-        b.swSplitCard.setOnCheckedChangeListener { _, on ->
-            prefs.audioSplitCardEnabled = on
-            Toast.makeText(this,
-                if (on) "Pemisah Suara diaktifkan. Tombol Pemisah Suara sekarang muncul di Beranda."
-                else "Pemisah Suara dimatikan. Tombol Pemisah Suara disembunyikan dari Beranda.",
-                Toast.LENGTH_SHORT).show()
-        }
+        // Saklar INDUK pengaktifan fitur TIDAK ada di layar ini
+        // (perintah Lutfi 2026-12-07: "di menu pemisah suara nggak
+        // perlu ada tombol ini") — pengaktifan cukup dari Pengaturan
+        // > Suara dan Equalizer saja (kunci Prefs
+        // audioSplitCardEnabled), jangan dobel.
 
         RouteAdb.init(this)
         try { rikka.shizuku.Shizuku.addRequestPermissionResultListener(shizukuPermListener) } catch (_: Throwable) {}
