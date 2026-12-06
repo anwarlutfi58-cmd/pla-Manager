@@ -171,19 +171,29 @@ class AudioSplitActivity : AppCompatActivity() {
     // Hanya Android 12+; di bawah itu bagian ini hanya berisi
     // penjelasan (Realme C30 Android 11 memang di luar syarat).
     private fun bindSplitAdvanced() {
+        // Semua unsur Mode Lanjutan (saklar utama, dua kelompok,
+        // saklar pengaktifan, status + tombol sambungan, periksa
+        // status). Di Android < 12 semuanya disembunyikan dan hanya
+        // status ketersediaan modenya yang tampil.
+        val advViews = listOf(
+            b.swAudioSplit, b.llSplitGroupSpeaker, b.llSplitGroupBt,
+            b.swSplitCard, b.tvSplitStatusLine, b.tvAdbStatus,
+            b.tvPairingSteps, b.btnAdbPair, b.btnWirelessSettings,
+            b.btnPairInApp, b.tvShizukuStatus, b.btnShizuku,
+            b.btnSplitStatus, b.tvSplitStatus
+        )
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
             b.tvSplitAdvIntro.text =
-                "Mode Lanjutan membutuhkan Android 12 atau lebih baru. HP ini menjalankan Android yang lebih lama, jadi mode ini belum bisa dipakai di HP ini. Pilihan keluaran pemutar musik aplikasi ini di atas tetap bisa dipakai."
+                "Mode Lanjutan membutuhkan Android 12 atau lebih baru, jadi belum bisa dipakai di HP ini."
             b.tvSplitAdvIntro.contentDescription = b.tvSplitAdvIntro.text
-            b.llSplitAdv.visibility = android.view.View.GONE
+            advViews.forEach { it.visibility = android.view.View.GONE }
             return
         }
-        b.llSplitAdv.visibility = android.view.View.VISIBLE
-        // Perintah Lutfi 2026-12-06: TIDAK ADA teks penjelasan di
-        // layar ini. Teks pengantar tvSplitAdvIntro hanya dipakai di
-        // Android < 12 sebagai status ketersediaan mode (di sana
-        // isinya memang tidak tampil sama sekali); di Android 12+
-        // teksnya disembunyikan.
+        advViews.forEach { it.visibility = android.view.View.VISIBLE }
+        // Perintah Lutfi: TIDAK ADA teks penjelasan di layar ini.
+        // Teks tvSplitAdvIntro hanya dipakai di Android < 12
+        // sebagai status ketersediaan mode; di Android 12+
+        // disembunyikan.
         b.tvSplitAdvIntro.visibility = android.view.View.GONE
 
         // Petunjuk alur pairing BARU (notifikasi), langkah demi langkah.
@@ -195,14 +205,13 @@ class AudioSplitActivity : AppCompatActivity() {
         b.tvPairingSteps.text = steps
         b.tvPairingSteps.contentDescription = steps
 
-        // Saklar INDUK pengaktifan fitur (aturan Lutfi: fitur yang
-        // dihidupkan baru muncul di Beranda). Kunci Prefs yang sama
+        // Saklar INDUK pengaktifan fitur — kunci Prefs yang sama
         // dengan saklar induk di Pengaturan > Suara dan Equalizer
-        // (audioSplitCardEnabled): menyala = tombol Pemisah Suara
-        // tampil di Beranda; mati = tombolnya tidak tampil. Tidak
-        // ada kartu Pemisah Suara di Beranda (dihapus 2026-12-06).
+        // (audioSplitCardEnabled). Labelnya cukup "Aktifkan Pemisah
+        // Suara" saja, TANPA keterangan tambahan apa pun (perintah
+        // Lutfi 2026-12-07) — jadi tidak ada contentDescription
+        // penimpa di saklar ini.
         b.swSplitCard.isChecked = prefs.audioSplitCardEnabled
-        b.swSplitCard.contentDescription = "Aktifkan Pemisah Suara, tampilkan tombol Pemisah Suara di Beranda"
         b.swSplitCard.setOnCheckedChangeListener { _, on ->
             prefs.audioSplitCardEnabled = on
             Toast.makeText(this,
@@ -354,8 +363,9 @@ class AudioSplitActivity : AppCompatActivity() {
         refreshAction = { refreshConnStatus(); refreshStatusLine(); refreshGroupSummaries() }
 
         // ---- saklar utama ----
+        // Tanpa contentDescription penimpa: TalkBack cukup membaca
+        // label saklarnya saja, "Pisahkan suara aplikasi".
         b.swAudioSplit.isChecked = prefs.audioSplitEnabled
-        b.swAudioSplit.contentDescription = "Pisahkan suara aplikasi, saklar utama Mode Lanjutan"
         b.swAudioSplit.setOnCheckedChangeListener { _, on ->
             prefs.audioSplitEnabled = on
             refreshStatusLine()

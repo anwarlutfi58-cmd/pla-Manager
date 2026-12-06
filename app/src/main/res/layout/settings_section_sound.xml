@@ -60,9 +60,10 @@
         android:layout_marginTop="16dp"
         android:text="Pemisah Suara"
         android:textSize="16sp"
-        android:textStyle="bold"
-        android:contentDescription="Bagian Pemisah Suara" />
+        android:textStyle="bold" />
 
+    <!-- Label saklar induk cukup "Aktifkan Pemisah Suara" saja,
+         TANPA teks keterangan tambahan (perintah Lutfi 2026-12-07). -->
     <com.google.android.material.materialswitch.MaterialSwitch
         android:id="@+id/swSplitMaster"
         android:layout_width="match_parent"
@@ -70,12 +71,5 @@
         android:layout_marginTop="8dp"
         android:text="Aktifkan Pemisah Suara"
         android:textSize="14sp" />
-
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:text="Saklar induk fitur Pemisah Suara. Menyala: tombol Pemisah Suara tampil di Beranda. Mati: tombolnya tidak tampil di Beranda. Pengaturan rincinya ada di layar Pemisah Suara."
-        android:textSize="13sp" />
 
 </LinearLayout>
