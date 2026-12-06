@@ -213,6 +213,7 @@ class MediaManagerActivity : AppCompatActivity() {
                 if (currentDir != null) loadDir(currentDir!!) else buildRoots()
                 val added = fresh.size - before
                 toast(if (added > 0) "Disegarkan — $added berkas baru ditemukan" else "Disegarkan")
+                CompletionSound.play(this@MediaManagerActivity)
             } finally {
                 b.btnRefresh.isEnabled = true
             }

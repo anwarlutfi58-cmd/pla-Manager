@@ -216,6 +216,7 @@ class FileManagerActivity : AppCompatActivity() {
                 load(currentDir)
                 val added = freshCount - before
                 toast(if (added > 0) "Disegarkan — $added berkas baru ditemukan" else "Disegarkan")
+                CompletionSound.play(this@FileManagerActivity)
             } finally {
                 b.btnRefresh.isEnabled = true
             }
@@ -481,7 +482,7 @@ class FileManagerActivity : AppCompatActivity() {
         }
     }
 
-    private fun showCreateDialog() { val input = EditText(this).apply { hint = "Nama folder / file.kt"; setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14f) }; AlertDialog.Builder(this).setTitle("Buat Baru").setView(input).setPositiveButton("Buat") { _, _ -> val path = input.text.toString().trim(); if (path.isNotEmpty()) { lifecycleScope.launch { withContext(Dispatchers.IO) { FileUtils.createSmartPath(currentDir, path) }; load(currentDir); toast("Dibuat: $path") } } }.setNegativeButton("Batal", null).show() }
+    private fun showCreateDialog() { val input = EditText(this).apply { hint = "Nama folder / file.kt"; setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14f) }; AlertDialog.Builder(this).setTitle("Buat Baru").setView(input).setPositiveButton("Buat") { _, _ -> val path = input.text.toString().trim(); if (path.isNotEmpty()) { lifecycleScope.launch { withContext(Dispatchers.IO) { FileUtils.createSmartPath(currentDir, path) }; load(currentDir); toast("Dibuat: $path"); CompletionSound.play(this@FileManagerActivity) } } }.setNegativeButton("Batal", null).show() }
     private fun renameDialog(f: File) { val input = EditText(this).apply { setText(f.name) }; AlertDialog.Builder(this).setTitle("Ganti Nama").setView(input).setPositiveButton("OK") { _, _ -> val target = File(f.parentFile, input.text.toString()); if (f.renameTo(target)) { try { android.media.MediaScannerConnection.scanFile(this, arrayOf(f.absolutePath, target.absolutePath), null, null) } catch (_: Exception) {}; CompletionSound.play(this); load(currentDir) } else toast("Gagal rename") }.setNegativeButton("Batal", null).show() }
     private fun zipFile(f: File) { lifecycleScope.launch { notif.showFile("Kompres ZIP", f.name); val out = File(f.parentFile, f.name + ".zip"); withContext(Dispatchers.IO) { FileUtils.zip(f, out) }; load(currentDir); notif.showFile("Kompres selesai", "Berhasil") } }
     private fun unzipFile(f: File) { lifecycleScope.launch { notif.showFile("Ekstrak", f.name); val out = File(f.parentFile, f.nameWithoutExtension); withContext(Dispatchers.IO) { FileUtils.unzip(f, out) }; load(currentDir); notif.showFile("Ekstrak selesai", "Berhasil") } }

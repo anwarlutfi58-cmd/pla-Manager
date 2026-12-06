@@ -689,6 +689,7 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
                 runOnUiThread {
                     android.media.MediaScannerConnection.scanFile(this, arrayOf(file.absolutePath), arrayOf("audio/mpeg")) { _, uri ->
                         runOnUiThread {
+                            CompletionSound.play(this)
                             try {
                                 if (uri != null && android.provider.Settings.System.canWrite(this)) {
                                     android.media.RingtoneManager.setActualDefaultRingtoneUri(this, android.media.RingtoneManager.TYPE_RINGTONE, uri)
@@ -751,7 +752,7 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
                 .let { if (it == com.pla.manajer.data.audio.AudioFormatConfig.SOURCE_RATE_LABEL) sourceSampleRate.toString() else it },
             removeMeta = removeMeta,
             reverb = reverbSpec(), sourceSampleRate = sourceSampleRate, vinylCrackle = vinylOn(),
-            onSuccess = { file -> runOnUiThread { b.btnProcess.isEnabled = true; notif.hideEdit(); AudioSystemHelper.registerToMediaStore(this, file, ext); b.tvProgress.text = "Berhasil disimpan di:\nPlaProjects/Edit_Audio/${file.name}"; Toast.makeText(this, "Audio berhasil diproses!", Toast.LENGTH_LONG).show() } },
+            onSuccess = { file -> runOnUiThread { b.btnProcess.isEnabled = true; notif.hideEdit(); AudioSystemHelper.registerToMediaStore(this, file, ext); b.tvProgress.text = "Berhasil disimpan di:\nPlaProjects/Edit_Audio/${file.name}"; Toast.makeText(this, "Audio berhasil diproses!", Toast.LENGTH_LONG).show(); CompletionSound.play(this) } },
             onError = { failure -> runOnUiThread { b.btnProcess.isEnabled = true; notif.hideEdit(); b.tvProgress.text = failure.userMessage; ExportErrorHelper.show(this, "Ekspor Audio Gagal", failure) } }
             )
         } catch (t: Throwable) {

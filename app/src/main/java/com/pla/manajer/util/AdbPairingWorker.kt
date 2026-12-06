@@ -93,5 +93,9 @@ object AdbPairingWorker {
         // ketik ulang). Keadaan tersambung terbaca di layar Pemisah
         // Suara; tidak ada notifikasi hasil yang tertinggal.
         AdbPairingNotifier.cancel(appCtx)
+        // Nada selesai untuk penyambungan ADB yang berhasil
+        // (perintah Lutfi 2026-12-06) — lewat titik masuk yang sama
+        // dan saklar yang sama seperti operasi lain.
+        CompletionSound.play(appCtx)
     }
 }

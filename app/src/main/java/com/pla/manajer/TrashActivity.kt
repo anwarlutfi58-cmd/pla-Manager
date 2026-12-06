@@ -7,6 +7,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.pla.manajer.adapter.TrashAdapter
 import com.pla.manajer.databinding.ActivityTrashBinding
+import com.pla.manajer.util.CompletionSound
 import com.pla.manajer.util.FileUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
@@ -32,11 +33,13 @@ class TrashActivity : AppCompatActivity() {
                 }
                 dao.remove(t)
                 Toast.makeText(this@TrashActivity, "Dipulihkan", Toast.LENGTH_SHORT).show()
+                CompletionSound.play(this@TrashActivity)
             }},
             onDelete = { t -> lifecycleScope.launch {
                 withContext(Dispatchers.IO) { FileUtils.deleteRecursive(File(t.trashPath)) }
                 dao.remove(t)
                 Toast.makeText(this@TrashActivity, "Dihapus permanen", Toast.LENGTH_SHORT).show()
+                CompletionSound.play(this@TrashActivity)
             }}
         )
         b.recycler.layoutManager = LinearLayoutManager(this)

@@ -17,6 +17,7 @@ import androidx.lifecycle.lifecycleScope
 import com.pla.manajer.databinding.ActivityMainBinding
 import com.pla.manajer.service.GlobalEqualizerService
 import com.pla.manajer.ui.GlobalEqualizerActivity
+import com.pla.manajer.util.CompletionSound
 import com.pla.manajer.util.MediaScannerHelper
 import com.pla.manajer.util.MusicPlaybackService
 import com.pla.manajer.util.NotificationHelper
@@ -485,6 +486,7 @@ class MainActivity : AppCompatActivity() {
                     if (added > 0) "Disegarkan — $added berkas baru ditemukan" else "Disegarkan",
                     Toast.LENGTH_SHORT
                 ).show()
+                CompletionSound.play(this@MainActivity)
             } finally {
                 b.btnRefresh.isEnabled = true
             }

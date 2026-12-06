@@ -401,7 +401,7 @@ class ImageEditorActivity : AppCompatActivity() {
                     ok++
                 } catch (e: Exception) { }
             }
-            runOnUiThread { notif.hideEdit(); Toast.makeText(this, "Selesai: $ok dari ${uris.size} foto tersimpan di PlaProjects/Massal", Toast.LENGTH_LONG).show() }
+            runOnUiThread { notif.hideEdit(); Toast.makeText(this, "Selesai: $ok dari ${uris.size} foto tersimpan di PlaProjects/Massal", Toast.LENGTH_LONG).show(); if (ok > 0) CompletionSound.play(this) }
         }.start()
     }
 

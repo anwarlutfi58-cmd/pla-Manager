@@ -427,6 +427,7 @@ class VideoEditorActivity : AppCompatActivity() {
                         if (ok) {
                             registerVideoToMediaStore(outputFile)
                             Toast.makeText(this, "✅ Berhasil! Tekan 'Putar Hasil Video'", Toast.LENGTH_LONG).show()
+                            CompletionSound.play(this)
                             extraVideoFilter = ""
                             useReverse = false; useMute = false; useGif = false
                         } else {
@@ -538,6 +539,7 @@ class VideoEditorActivity : AppCompatActivity() {
                         if (ok) {
                             registerVideoToMediaStore(outputFile)
                             Toast.makeText(this, "✅ Berhasil! Tekan 'Putar Hasil Video'", Toast.LENGTH_LONG).show()
+                            CompletionSound.play(this)
                             useMute = false; useGif = false; useReverse = false
                         } else {
                             val logs = try { session.allLogsAsString } catch (t: Throwable) { null }

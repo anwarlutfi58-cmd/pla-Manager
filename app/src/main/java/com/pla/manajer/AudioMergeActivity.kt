@@ -9,6 +9,7 @@ import androidx.appcompat.app.AppCompatActivity
 import com.arthenica.ffmpegkit.FFmpegKit
 import com.arthenica.ffmpegkit.ReturnCode
 import com.pla.manajer.databinding.ActivityAudioMergeBinding
+import com.pla.manajer.util.CompletionSound
 import java.io.File
 import java.io.FileOutputStream
 
@@ -94,6 +95,7 @@ class AudioMergeActivity : AppCompatActivity() {
                         if (ok) {
                             b.tvStatusMerge.text = "Berhasil disimpan di:\n${outputFile.name}"
                             Toast.makeText(this, "Audio berhasil digabung!", Toast.LENGTH_LONG).show()
+                            CompletionSound.play(this)
                             tempFile1.delete()
                             tempFile2.delete()
                         } else {

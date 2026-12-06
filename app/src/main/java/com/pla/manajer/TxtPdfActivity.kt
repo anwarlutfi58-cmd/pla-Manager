@@ -16,6 +16,7 @@ import androidx.core.content.FileProvider
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
 import com.pla.manajer.databinding.ActivityTxtPdfBinding
+import com.pla.manajer.util.CompletionSound
 import com.pla.manajer.util.Prefs
 import com.pla.manajer.util.ShareHelper
 import com.pla.manajer.util.TxtPdfHelper
@@ -293,6 +294,7 @@ class TxtPdfActivity : AppCompatActivity() {
             }
             progress(summary)
             announce(summary)
+            if (okCount > 0) CompletionSound.play(this@TxtPdfActivity)
             AlertDialog.Builder(this@TxtPdfActivity).setTitle("Laporan Hasil")
                 .setMessage(report.joinToString("\n"))
                 .setPositiveButton("Tutup", null).show()

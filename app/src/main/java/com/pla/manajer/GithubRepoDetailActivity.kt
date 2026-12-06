@@ -1705,6 +1705,7 @@ jobs:
             val f = GithubApiHelper.downloadRepoZip(this@GithubRepoDetailActivity, token, repoOwner, repoName)
             if (f != null) {
                 NotificationHelper(this@GithubRepoDetailActivity).showFile("Unduhan selesai", f.name, 0)
+                com.pla.manajer.util.CompletionSound.play(this@GithubRepoDetailActivity)
                 AlertDialog.Builder(this@GithubRepoDetailActivity)
                     .setTitle("ZIP Berhasil Diunduh")
                     .setMessage("Lokasi: ${f.absolutePath}\n\nEkstrak menjadi proyek lokal di folder PlaProjects supaya bisa dikerjakan di HP?")
@@ -1748,6 +1749,7 @@ jobs:
             }
             if (result != null) {
                 Toast.makeText(this@GithubRepoDetailActivity, "Ekstrak selesai: ${result.first} berkas ke PlaProjects/${result.second}", Toast.LENGTH_LONG).show()
+                com.pla.manajer.util.CompletionSound.play(this@GithubRepoDetailActivity)
                 AlertDialog.Builder(this@GithubRepoDetailActivity)
                     .setTitle("Ekstrak Selesai")
                     .setMessage("${result.first} berkas diekstrak ke folder PlaProjects/${result.second}.")
@@ -2039,6 +2041,7 @@ jobs:
             val f = GithubApiHelper.downloadReleaseAsset(this@GithubRepoDetailActivity, token, asset)
             if (f != null) {
                 NotificationHelper(this@GithubRepoDetailActivity).showFile("Unduhan selesai", f.name, 0)
+                com.pla.manajer.util.CompletionSound.play(this@GithubRepoDetailActivity)
                 val isApk = f.name.endsWith(".apk", true)
                 val acts = arrayOf("Instal APK", "Bagikan APK", "Periksa Isi APK", "Tutup")
                 AlertDialog.Builder(this@GithubRepoDetailActivity)

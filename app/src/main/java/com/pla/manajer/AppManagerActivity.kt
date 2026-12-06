@@ -1,14 +1,18 @@
 package com.pla.manajer
 
 import android.app.AlertDialog
+import android.content.BroadcastReceiver
 import android.content.ClipData
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -16,6 +20,7 @@ import com.google.android.material.tabs.TabLayout
 import com.pla.manajer.adapter.AppAdapter
 import com.pla.manajer.databinding.ActivityAppManagerBinding
 import com.pla.manajer.databinding.DialogAppActionBinding
+import com.pla.manajer.util.CompletionSound
 import com.pla.manajer.util.Prefs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -32,6 +37,28 @@ class AppManagerActivity : AppCompatActivity() {
     private var allApps: List<ApplicationInfo> = emptyList()
     private var userApps: List<ApplicationInfo> = emptyList()
     private var showGithubTab = false
+
+    // Jalur kabar HAPUS APLIKASI (perintah Lutfi 2026-12-06): tombol
+    // Hapus membuka dialog sistem yang TIDAK mengembalikan hasil,
+    // jadi selesainya penghapusan didengar lewat siaran
+    // ACTION_PACKAGE_REMOVED yang dicocokkan dengan paket yang sedang
+    // diminta pengguna untuk dihapus. Bila pengguna membatalkan dialog
+    // sistem, tidak ada siaran yang cocok — tidak ada nada, dan daftar
+    // tidak berubah. EXTRA_REPLACING dikecualikan: itu pembaruan
+    // aplikasi, bukan penghapusan.
+    private var pendingRemovalPkg: String? = null
+
+    private val packageRemovedReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val pkg = intent?.data?.schemeSpecificPart ?: return
+            val replacing = intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)
+            if (!replacing && pkg == pendingRemovalPkg) {
+                pendingRemovalPkg = null
+                CompletionSound.play(this@AppManagerActivity)
+                loadApps()
+            }
+        }
+    }
     // Urutan memakai preferensi BERSAMA (Prefs.sortMode) dengan arti kanonis yang sama
     // di semua halaman: 0=nama A-Z, 1=nama Z-A, 2=terbaru, 3=terlama, 4=terbesar,
     // 5=terkecil. Sebelumnya halaman ini memakai variabel lokal yang selalu mulai
@@ -69,6 +96,17 @@ class AppManagerActivity : AppCompatActivity() {
         })
 
         loadApps()
+
+        ContextCompat.registerReceiver(
+            this, packageRemovedReceiver,
+            IntentFilter(Intent.ACTION_PACKAGE_REMOVED).apply { addDataScheme("package") },
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+    }
+
+    override fun onDestroy() {
+        try { unregisterReceiver(packageRemovedReceiver) } catch (_: Exception) {}
+        super.onDestroy()
     }
 
     private fun updateCount(count: Int) {
@@ -140,6 +178,7 @@ class AppManagerActivity : AppCompatActivity() {
                     if (added > 0) "Disegarkan — $added aplikasi baru ditemukan" else "Disegarkan",
                     Toast.LENGTH_SHORT
                 ).show()
+                CompletionSound.play(this@AppManagerActivity)
             } finally {
                 b.btnRefreshApps.isEnabled = true
             }
@@ -176,7 +215,7 @@ class AppManagerActivity : AppCompatActivity() {
         val dialog = AlertDialog.Builder(this).setTitle(packageManager.getApplicationLabel(app)).setView(db.root).setNegativeButton("Tutup", null).create()
         db.actionOpen.setOnClickListener { val i = packageManager.getLaunchIntentForPackage(app.packageName); if (i != null) startActivity(i) else Toast.makeText(this, "Tidak bisa dibuka", Toast.LENGTH_SHORT).show(); dialog.dismiss() }
         db.actionShare.setOnClickListener { dialog.dismiss(); shareApk(app) }
-        db.actionDelete.setOnClickListener { startActivity(Intent(Intent.ACTION_DELETE).apply { data = Uri.parse("package:${app.packageName}") }); dialog.dismiss() }
+        db.actionDelete.setOnClickListener { pendingRemovalPkg = app.packageName; startActivity(Intent(Intent.ACTION_DELETE).apply { data = Uri.parse("package:${app.packageName}") }); dialog.dismiss() }
         db.actionBackup.setOnClickListener { dialog.dismiss(); backupApk(app) }
         dialog.show()
     }
@@ -188,6 +227,7 @@ class AppManagerActivity : AppCompatActivity() {
                 withContext(Dispatchers.IO) { FileInputStream(apkFile).use { input -> FileOutputStream(cacheApk).use { output -> input.copyTo(output) } } }
                 val uri = FileProvider.getUriForFile(this@AppManagerActivity, "$packageName.provider", cacheApk)
                 startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "application/vnd.android.package-archive"; putExtra(Intent.EXTRA_STREAM, uri); clipData = ClipData.newRawUri("APK", uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }, "Bagikan APK via"))
+                CompletionSound.play(this@AppManagerActivity)
             } catch (e: Exception) { Toast.makeText(this@AppManagerActivity, "Gagal: ${e.message}", Toast.LENGTH_SHORT).show() }
         }
     }
@@ -198,7 +238,7 @@ class AppManagerActivity : AppCompatActivity() {
         val destFile = File(backupDir, "$appName.apk")
         Toast.makeText(this, "Mencadangkan $appName...", Toast.LENGTH_SHORT).show()
         lifecycleScope.launch {
-            try { withContext(Dispatchers.IO) { FileInputStream(apkFile).use { input -> FileOutputStream(destFile).use { output -> input.copyTo(output) } } }; Toast.makeText(this@AppManagerActivity, "Berhasil dicadangkan ke:\n${destFile.absolutePath}", Toast.LENGTH_LONG).show() }
+            try { withContext(Dispatchers.IO) { FileInputStream(apkFile).use { input -> FileOutputStream(destFile).use { output -> input.copyTo(output) } } }; Toast.makeText(this@AppManagerActivity, "Berhasil dicadangkan ke:\n${destFile.absolutePath}", Toast.LENGTH_LONG).show(); CompletionSound.play(this@AppManagerActivity) }
             catch (e: Exception) { Toast.makeText(this@AppManagerActivity, "Gagal: ${e.message}", Toast.LENGTH_SHORT).show() }
         }
     }

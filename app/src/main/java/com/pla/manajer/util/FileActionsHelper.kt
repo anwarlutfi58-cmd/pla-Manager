@@ -166,11 +166,11 @@ object FileActionsHelper {
     }
 
     fun zipOne(activity: AppCompatActivity, f: File, notif: NotificationHelper, onDone: () -> Unit) {
-        activity.lifecycleScope.launch { notif.showFile("Kompres ZIP", f.name); withContext(Dispatchers.IO) { FileUtils.zip(f, File(f.parentFile, f.name + ".zip")) }; notif.showFile("ZIP selesai", "Berhasil"); onDone() }
+        activity.lifecycleScope.launch { notif.showFile("Kompres ZIP", f.name); withContext(Dispatchers.IO) { FileUtils.zip(f, File(f.parentFile, f.name + ".zip")) }; notif.showFile("ZIP selesai", "Berhasil"); CompletionSound.play(activity); onDone() }
     }
 
     fun unzip(activity: AppCompatActivity, f: File, notif: NotificationHelper, onDone: () -> Unit) {
-        activity.lifecycleScope.launch { notif.showFile("Ekstrak", f.name); withContext(Dispatchers.IO) { FileUtils.unzip(f, File(f.parentFile, f.nameWithoutExtension)) }; notif.showFile("Ekstrak selesai", "Berhasil"); onDone() }
+        activity.lifecycleScope.launch { notif.showFile("Ekstrak", f.name); withContext(Dispatchers.IO) { FileUtils.unzip(f, File(f.parentFile, f.nameWithoutExtension)) }; notif.showFile("Ekstrak selesai", "Berhasil"); CompletionSound.play(activity); onDone() }
     }
 
     fun showZipContents(activity: AppCompatActivity, f: File) {
@@ -189,7 +189,7 @@ object FileActionsHelper {
         activity.lifecycleScope.launch {
             notif.showFile("Kompres ZIP", "${files.size} file..."); val outDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS); val out = File(outDir, "PLA_${System.currentTimeMillis()}.zip")
             withContext(Dispatchers.IO) { java.util.zip.ZipOutputStream(out.outputStream().buffered()).use { zos -> files.forEach { f -> zos.putNextEntry(java.util.zip.ZipEntry(f.name)); f.inputStream().copyTo(zos); zos.closeEntry() } } }
-            notif.showFile("ZIP selesai", out.name); onDone()
+            notif.showFile("ZIP selesai", out.name); CompletionSound.play(activity); onDone()
         }
     }
 }
