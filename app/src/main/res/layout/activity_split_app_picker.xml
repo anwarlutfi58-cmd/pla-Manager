@@ -54,7 +54,7 @@
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|end"
         android:layout_margin="16dp"
-        android:contentDescription="Kembali ke menu Suara dan Equalizer"
+        android:contentDescription="Kembali ke layar Pemisah Suara"
         app:srcCompat="@drawable/ic_back" />
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

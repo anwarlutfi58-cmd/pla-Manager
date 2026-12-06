@@ -21,6 +21,7 @@ class NotificationHelper(private val context: Context) {
         const val CHANNEL_PLAYER = "pla_player_channel"
         const val CHANNEL_EDIT   = "pla_edit_channel"
         const val CHANNEL_FILE   = "pla_file_channel"
+        const val CHANNEL_PAIRING = "pla_pairing_channel"
         const val ID_PLAYER = 1001
         const val ID_EDIT   = 1002
         const val ID_FILE   = 1003
@@ -40,7 +41,8 @@ class NotificationHelper(private val context: Context) {
             val player = NotificationChannel(CHANNEL_PLAYER, "Pemutar Musik", NotificationManager.IMPORTANCE_LOW).apply { description = "Kontrol pemutar musik"; setShowBadge(false); lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC }
             val edit = NotificationChannel(CHANNEL_EDIT, "Proses Edit", NotificationManager.IMPORTANCE_LOW).apply { description = "Notifikasi saat mengedit"; setShowBadge(false) }
             val file = NotificationChannel(CHANNEL_FILE, "Operasi File", NotificationManager.IMPORTANCE_DEFAULT).apply { description = "Notifikasi operasi file"; setShowBadge(false) }
-            manager.createNotificationChannels(listOf(player, edit, file))
+            val pairing = NotificationChannel(CHANNEL_PAIRING, "Penyambungan Pemisah Suara", NotificationManager.IMPORTANCE_HIGH).apply { description = "Kolom kode dan hasil penyambungan ADB Pemisah Suara"; setShowBadge(false) }
+            manager.createNotificationChannels(listOf(player, edit, file, pairing))
         }
     }
 

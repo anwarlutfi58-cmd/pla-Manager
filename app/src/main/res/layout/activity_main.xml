@@ -267,14 +267,23 @@
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Equalizer 32 Band" android:textSize="12sp" android:textColor="#333333" android:layout_marginTop="4dp"/>
             </LinearLayout>
 
+            <!-- TOMBOL PEMISAH SUARA (2026-12-06): fitur berdiri
+                 sendiri sederajat Edit Foto / Edit Audio / Equalizer.
+                 Selalu tampil; membuka layar Pemisah Suara penuh
+                 (AudioSplitActivity). -->
+            <LinearLayout android:id="@+id/cardAudioSplitButton" android:contentDescription="Pemisah Suara" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:orientation="vertical" android:gravity="center" android:padding="8dp" android:background="?attr/selectableItemBackground">
+                <ImageView android:importantForAccessibility="no" android:layout_width="40dp" android:layout_height="40dp" android:src="@android:drawable/ic_menu_share" app:tint="#009688"/>
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Pemisah Suara" android:textSize="12sp" android:textColor="#333333" android:layout_marginTop="4dp"/>
+            </LinearLayout>
+
         </GridLayout>
 
         <!-- KARTU PEMISAH SUARA (Mode Lanjutan): hanya tampil bila
-             saklar "Aktifkan Mode Lanjutan" di Pengaturan > Suara dan
-             Equalizer > Pemisah Suara dinyalakan (prefs
-             audio_split_card_enabled), seperti kartu fitur sistem.
-             Isinya status layanan + saklar layanan itu sendiri, supaya
-             layanan dinyalakan/dimatikan langsung dari Beranda. -->
+             saklar "Aktifkan Mode Lanjutan" di layar Pemisah Suara
+             dinyalakan (prefs audio_split_card_enabled), seperti kartu
+             fitur sistem. Isinya status layanan + saklar layanan itu
+             sendiri, supaya layanan dinyalakan/dimatikan langsung
+             dari Beranda; tombol Bukanya membuka layar Pemisah Suara. -->
         <LinearLayout
             android:id="@+id/cardAudioSplit"
             android:layout_width="match_parent"
@@ -317,7 +326,7 @@
                 android:layout_marginTop="8dp"
                 android:textSize="13sp"
                 android:textColor="#333333"
-                android:text="Penyambungan pertama (ADB bawaan atau Shizuku) dilakukan di menu Pemisah Suara di Pengaturan. Sesudah tersambung, layanan bisa dinyalakan dari kartu ini."
+                android:text="Penyambungan pertama (ADB bawaan atau Shizuku) dilakukan di layar Pemisah Suara. Sesudah tersambung, layanan bisa dinyalakan dari kartu ini."
                 android:visibility="gone" />
 
             <com.google.android.material.button.MaterialButton
@@ -325,8 +334,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="Buka Menu Pemisah Suara"
-                android:contentDescription="Buka menu Pemisah Suara lengkap di Pengaturan" />
+                android:text="Buka Layar Pemisah Suara"
+                android:contentDescription="Buka layar Pemisah Suara lengkap" />
         </LinearLayout>
 
     </LinearLayout>

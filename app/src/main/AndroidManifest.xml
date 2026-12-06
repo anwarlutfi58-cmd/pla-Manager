@@ -19,6 +19,9 @@
     <uses-permission android:name="com.android.launcher.permission.INSTALL_SHORTCUT" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- Layanan latar depan singkat penyambungan ADB Pemisah Suara
+         (alur pairing lewat notifikasi) bertipe dataSync. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <!-- Pemisah Suara Mode Lanjutan: klien ADB bawaan berbicara ke adbd
          HP sendiri lewat soket TCP (127.0.0.1 / alamat Wi-Fi sendiri) dan
          penemuan mDNS layanan Debugging Nirkabel. Tidak ada data yang
@@ -159,6 +162,23 @@
         <activity android:name=".SettingsActivity" />
         <activity android:name=".SettingsSectionActivity" />
         <activity android:name=".SplitAppPickerActivity" />
+        <!-- Pemisah Suara BERDIRI SENDIRI (2026-12-06): layar penuh
+             fitur ini, dipindah keluar dari Pengaturan. -->
+        <activity android:name=".AudioSplitActivity" android:label="Pemisah Suara" />
+        <!-- Alur pairing ADB lewat notifikasi: penerima kode 6 angka
+             yang diketik pengguna di kolom notifikasi (RemoteInput),
+             dan layanan latar depan singkat yang memasangkan. -->
+        <receiver
+            android:name=".AdbPairingCodeReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.pla.manajer.ADB_PAIRING_CODE" />
+            </intent-filter>
+        </receiver>
+        <service
+            android:name=".AdbPairingService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
         <activity android:name=".AppManagerActivity" />
         <activity android:name=".MediaManagerActivity" />
         <activity android:name=".CloudActivity" />
