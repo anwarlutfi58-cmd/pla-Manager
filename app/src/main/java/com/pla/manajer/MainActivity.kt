@@ -1,6 +1,9 @@
 package com.pla.manajer
 
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
@@ -9,11 +12,14 @@ import android.view.View
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.pla.manajer.databinding.ActivityMainBinding
 import com.pla.manajer.service.GlobalEqualizerService
 import com.pla.manajer.ui.GlobalEqualizerActivity
 import com.pla.manajer.util.MediaScannerHelper
+import com.pla.manajer.util.MusicPlaybackService
+import com.pla.manajer.util.NotificationHelper
 import com.pla.manajer.util.PlaMediaPlayer
 import com.pla.manajer.util.Prefs
 import com.pla.manajer.util.RouteAdb
@@ -165,9 +171,130 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        // ===== BILAH MINI PEMUTAR TERAKHIR DI BERANDA =====
+        // Pengingat putar (permintaan Lutfi 2026-12-06): tombol
+        // pemutar kecil di bawah kanan berisi lagu yang terakhir
+        // diputar — ketuk judul/bilahnya membuka pemutar penuh,
+        // ketuk tombolnya memutar/menjeda atau melanjutkan lagu
+        // terakhir dari posisi tersimpan. Keadaan putar/jeda
+        // mengikuti siaran MusicPlaybackService.
+        b.miniPlayerHome.setOnClickListener { openFullPlayerFromHome() }
+        b.tvMiniHomeTitle.setOnClickListener { openFullPlayerFromHome() }
+        b.btnMiniHomePlay.setOnClickListener { onHomeMiniPlayClicked() }
+        try {
+            val f = IntentFilter().apply {
+                addAction(AudioPlayerActivity.ACTION_STATE_CHANGED)
+                addAction(AudioPlayerActivity.ACTION_FINISHED)
+            }
+            ContextCompat.registerReceiver(this, homeMiniStateReceiver, f, ContextCompat.RECEIVER_NOT_EXPORTED)
+            homeMiniReceiverRegistered = true
+        } catch (_: Exception) {}
+
         refreshStorageInfo()
         loadCategoryStats()
         requestStorageAccessOnFirstLaunch()
+    }
+
+    override fun onDestroy() {
+        if (homeMiniReceiverRegistered) {
+            try { unregisterReceiver(homeMiniStateReceiver) } catch (_: Exception) {}
+            homeMiniReceiverRegistered = false
+        }
+        super.onDestroy()
+    }
+
+    private var homeMiniReceiverRegistered = false
+
+    /** Siaran keadaan putar dari MusicPlaybackService: segarkan
+     * bilah mini Beranda supaya ikon dan judulnya selalu sebenarnya. */
+    private val homeMiniStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(ctx: Context?, intent: Intent?) {
+            when (intent?.action) {
+                AudioPlayerActivity.ACTION_STATE_CHANGED,
+                AudioPlayerActivity.ACTION_FINISHED -> refreshMiniPlayer()
+            }
+        }
+    }
+
+    /**
+     * Segarkan bilah mini Pemutar Terakhir. Syarat tampil: saklar
+     * "Pemutar Terakhir di Beranda" menyala DAN (pemutar masih hidup
+     * di proses ini ATAU ada simpanan lagu terakhir yang berkasnya
+     * masih ada). Saklar mati = bilah tidak muncul sama sekali.
+     */
+    private fun refreshMiniPlayer() {
+        val current = PlaMediaPlayer.currentFile
+        val savedPath = prefs.lastPlayedPath
+        val savedFile = if (savedPath.isNotEmpty()) File(savedPath) else null
+        val hasSaved = savedFile != null && savedFile.exists()
+        if (!prefs.showHomeMiniPlayer || (current == null && !hasSaved)) {
+            b.miniPlayerHome.visibility = View.GONE
+            setHomeBottomPadding(false)
+            return
+        }
+        val title: String
+        val playing: Boolean
+        if (current != null) {
+            title = current.name
+            playing = PlaMediaPlayer.isPlaying
+        } else {
+            title = prefs.lastPlayedTitle.ifEmpty { savedFile!!.name }
+            playing = false
+        }
+        b.miniPlayerHome.visibility = View.VISIBLE
+        setHomeBottomPadding(true)
+        b.tvMiniHomeTitle.text = title
+        b.tvMiniHomeTitle.contentDescription = "Buka pemutar, lagu terakhir: $title"
+        b.miniPlayerHome.contentDescription = "Pemutar terakhir: $title. Ketuk untuk membuka pemutar."
+        b.btnMiniHomePlay.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
+        b.btnMiniHomePlay.contentDescription = if (playing) "Jeda $title" else "Putar $title"
+    }
+
+    /** Bilah mengambang menutupi sudut isi Beranda; beri ruang bawah
+     * tambahan pada isi hanya selama bilahnya tampil. */
+    private fun setHomeBottomPadding(barShown: Boolean) {
+        val d = resources.displayMetrics.density
+        val side = (16 * d).toInt()
+        b.homeContent.setPadding(side, side, side, if (barShown) (96 * d).toInt() else side)
+    }
+
+    /** Ketuk tombol putar/jeda bilah mini: pemutar hidup = putar/jeda
+     * seperti biasa; pemutar belum hidup = lanjutkan lagu terakhir
+     * dari simpanan, dari posisi terakhir yang tersimpan. */
+    private fun onHomeMiniPlayClicked() {
+        if (PlaMediaPlayer.currentFile != null) {
+            sendPlayerCommand(NotificationHelper.ACTION_PLAY_PAUSE)
+        } else {
+            val path = prefs.lastPlayedPath
+            if (path.isEmpty() || !File(path).exists()) { refreshMiniPlayer(); return }
+            val i = Intent(this, MusicPlaybackService::class.java).apply {
+                action = MusicPlaybackService.CMD_PLAY_LIST
+                putStringArrayListExtra(MusicPlaybackService.EXTRA_PATHS, arrayListOf(path))
+                putExtra(MusicPlaybackService.EXTRA_START_INDEX, 0)
+                putExtra(MusicPlaybackService.EXTRA_START_POSITION, prefs.lastPlayedPosition)
+            }
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) startForegroundService(i) else startService(i)
+        }
+        b.btnMiniHomePlay.postDelayed({ refreshMiniPlayer() }, 400)
+    }
+
+    private fun sendPlayerCommand(action: String) {
+        val i = Intent(this, MusicPlaybackService::class.java).apply { this.action = action }
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) startForegroundService(i) else startService(i)
+    }
+
+    /** Ketuk judul/bilah mini: buka pemutar penuh pada lagu terakhir.
+     * Bila pemutar belum hidup, posisi tersimpan ikut dikirim supaya
+     * pemutar penuh juga melanjutkan dari titik terakhir. */
+    private fun openFullPlayerFromHome() {
+        val current = PlaMediaPlayer.currentFile
+        val path = current?.absolutePath ?: prefs.lastPlayedPath
+        if (path.isEmpty() || !File(path).exists()) { refreshMiniPlayer(); return }
+        startActivity(Intent(this, AudioPlayerActivity::class.java).apply {
+            putStringArrayListExtra("file_paths", arrayListOf(path))
+            putExtra("start_path", path)
+            if (current == null) putExtra(AudioPlayerActivity.EXTRA_START_POSITION_MS, prefs.lastPlayedPosition)
+        })
     }
 
     override fun onResume() {
@@ -198,6 +325,10 @@ class MainActivity : AppCompatActivity() {
         // Pengaturan (dan HP menjalankan Android 12+); statusnya
         // disegarkan tiap Beranda kembali tampil.
         refreshSplitCard()
+
+        // Bilah mini Pemutar Terakhir: keadaan terakhir (lagu, posisi,
+        // putar/jeda) diselaraskan tiap Beranda kembali tampil.
+        refreshMiniPlayer()
 
         refreshStorageInfo()
         loadCategoryStats()

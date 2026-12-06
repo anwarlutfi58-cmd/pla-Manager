@@ -93,6 +93,9 @@ class AudioPlayerActivity : AppCompatActivity() {
     companion object {
         const val ACTION_STATE_CHANGED = "com.pla.manajer.PLAYER_STATE_CHANGED"
         const val ACTION_FINISHED = "com.pla.manajer.PLAYER_FINISHED"
+        // Posisi awal (ms) saat pemutar dibuka dari bilah mini Beranda
+        // untuk melanjutkan lagu terakhir dari titik tersimpan.
+        const val EXTRA_START_POSITION_MS = "start_position_ms"
         const val EXTRA_PLAYING = "extra_playing"
         const val EXTRA_INDEX = "extra_index"
         const val EXTRA_TITLE = "extra_title"
@@ -110,13 +113,19 @@ class AudioPlayerActivity : AppCompatActivity() {
         var startPath: String? = intent.getStringExtra("start_path")
         var pathsList = intent.getStringArrayListExtra("file_paths")
 
-        if (pathsList.isNullOrEmpty() && intent?.action == Intent.ACTION_SEND) {
-            val uri = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
-            else @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_STREAM)
-            if (uri != null) {
-                val tempFile = File(cacheDir, "shared_music_player.mp3")
-                contentResolver.openInputStream(uri)?.use { input -> FileOutputStream(tempFile).use { output -> input.copyTo(output) } }
-                startPath = tempFile.absolutePath; pathsList = arrayListOf(tempFile.absolutePath)
+        if (pathsList.isNullOrEmpty()) {
+            // Jalur dari APLIKASI LAIN: "Buka dengan" (ACTION_VIEW —
+            // berkasnya ada di intent.data) atau "Bagikan" (ACTION_SEND /
+            // ACTION_SEND_MULTIPLE — berkasnya di EXTRA_STREAM). Dulu
+            // hanya ACTION_SEND yang dibaca, itu pun selalu disalin
+            // dengan nama karangan "shared_music_player.mp3";
+            // ACTION_VIEW tidak dibaca sama sekali, jadi memilih
+            // pemutar ini dari WhatsApp/Telegram membuka layar kosong
+            // dan berkasnya tidak pernah terputar.
+            val external = resolveExternalPaths(intent)
+            if (!external.isNullOrEmpty()) {
+                pathsList = external
+                startPath = external.first()
             }
         }
 
@@ -179,8 +188,100 @@ class AudioPlayerActivity : AppCompatActivity() {
             putExtra(MusicPlaybackService.EXTRA_START_INDEX, currentIndex)
             putExtra(MusicPlaybackService.EXTRA_SHUFFLE, isShuffle)
             putExtra(MusicPlaybackService.EXTRA_REPEAT, repeatMode)
+            // Posisi lanjut dari Beranda (0 = dari awal, perilaku biasa).
+            putExtra(MusicPlaybackService.EXTRA_START_POSITION, intent.getIntExtra(EXTRA_START_POSITION_MS, 0))
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(i) else startService(i)
+    }
+
+    /**
+     * singleTop: pemutar sudah terbuka, lalu pengguna membuka atau
+     * membagikan audio LAIN dari aplikasi lain — putar berkas barunya
+     * (dulu intent baru ini hilang begitu saja dan tidak terjadi
+     * apa-apa). Intent internal (start_path dari bilah mini) juga
+     * ditangani: lagu lain dari yang sedang terpasang diputar ulang
+     * sebagai daftar baru.
+     */
+    override fun onNewIntent(newIntent: Intent) {
+        super.onNewIntent(newIntent)
+        setIntent(newIntent)
+        val external = resolveExternalPaths(newIntent)
+        if (!external.isNullOrEmpty()) {
+            filePaths = external
+            currentIndex = 0
+            b.tvTitle.text = File(external.first()).name
+            b.tvCounter.text = "1 dari ${external.size}"
+            startPlaybackService()
+            return
+        }
+        val sp = newIntent.getStringExtra("start_path")
+        val pl = newIntent.getStringArrayListExtra("file_paths")
+        if (sp != null && !pl.isNullOrEmpty() && sp != PlaMediaPlayer.currentFile?.absolutePath) {
+            var list: List<String> = pl
+            val idx = list.indexOf(sp)
+            if (idx > 0) list = list.drop(idx) + list.take(idx)
+            filePaths = list
+            currentIndex = 0
+            startPlaybackService()
+        }
+    }
+
+    /**
+     * Salin Uri dari aplikasi lain ke cache supaya bisa diputar
+     * MusicPlaybackService (yang bekerja dengan jalur berkas). Nama
+     * salinan = nama tampil asli dari aplikasi pengirim, supaya judul
+     * yang dibacakan TalkBack adalah judul lagunya sendiri. Uri
+     * file:// yang berkasnya benar-benar ada dipakai langsung tanpa
+     * menyalin.
+     */
+    private fun importSharedUri(uri: Uri): File? {
+        if (uri.scheme == "file") {
+            val f = uri.path?.let { File(it) }
+            if (f != null && f.exists()) return f
+        }
+        return try {
+            var name: String? = null
+            contentResolver.query(uri, null, null, null, null)?.use { c ->
+                val idx = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0 && c.moveToFirst()) name = c.getString(idx)
+            }
+            if (name.isNullOrBlank()) name = uri.lastPathSegment?.substringAfterLast('/')
+            if (name.isNullOrBlank()) name = "Audio dibagikan.mp3"
+            val safeName = name!!.replace(Regex("[\\\\/:*?\"<>|]"), "_")
+            val dir = File(cacheDir, "pemutar_bagikan").apply { mkdirs() }
+            val out = File(dir, safeName)
+            val input = contentResolver.openInputStream(uri) ?: return null
+            input.use { i -> FileOutputStream(out).use { o -> i.copyTo(o) } }
+            if (out.length() > 0) out else null
+        } catch (_: Exception) { null }
+    }
+
+    /**
+     * Ambil daftar berkas dari intent aplikasi lain: ACTION_VIEW
+     * (intent.data), ACTION_SEND (EXTRA_STREAM tunggal), atau
+     * ACTION_SEND_MULTIPLE (EXTRA_STREAM daftar). Null = intent ini
+     * bukan dari aplikasi lain.
+     */
+    private fun resolveExternalPaths(source: Intent?): ArrayList<String>? {
+        if (source == null) return null
+        val uris = mutableListOf<Uri>()
+        when (source.action) {
+            Intent.ACTION_VIEW -> source.data?.let { uris.add(it) }
+            Intent.ACTION_SEND -> {
+                val u = if (Build.VERSION.SDK_INT >= 33) source.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                    else @Suppress("DEPRECATION") source.getParcelableExtra(Intent.EXTRA_STREAM)
+                u?.let { uris.add(it) }
+            }
+            Intent.ACTION_SEND_MULTIPLE -> {
+                val list = if (Build.VERSION.SDK_INT >= 33) source.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                    else @Suppress("DEPRECATION") source.getParcelableArrayListExtra(Intent.EXTRA_STREAM)
+                list?.let { uris.addAll(it) }
+            }
+            else -> return null
+        }
+        if (uris.isEmpty()) return null
+        val paths = uris.mapNotNull { importSharedUri(it)?.absolutePath }
+        return if (paths.isEmpty()) null else ArrayList(paths)
     }
 
     private fun sendCommand(action: String) {

@@ -144,6 +144,13 @@ class SettingsSectionActivity : AppCompatActivity() {
                 if (isChecked) "Kartu Proyek DITAMPILKAN di Beranda." else "Kartu Proyek DISEMBUNYIKAN dari Beranda.",
                 Toast.LENGTH_SHORT).show()
         }
+        v.swShowHomeMiniPlayer.isChecked = prefs.showHomeMiniPlayer
+        v.swShowHomeMiniPlayer.setOnCheckedChangeListener { _, isChecked ->
+            prefs.showHomeMiniPlayer = isChecked
+            Toast.makeText(this,
+                if (isChecked) "Pemutar Terakhir DITAMPILKAN di Beranda (bila ada lagu yang terakhir diputar)." else "Pemutar Terakhir DISEMBUNYIKAN dari Beranda.",
+                Toast.LENGTH_SHORT).show()
+        }
     }
 
     // ===== Menu Fitur dan Editor =====

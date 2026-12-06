@@ -340,6 +340,33 @@ class Prefs(context: Context) {
         get() = prefs.getBoolean("show_home_projects", true)
         set(value) = prefs.edit().putBoolean("show_home_projects", value).apply()
 
+    // Saklar bilah mini "Pemutar Terakhir" di Beranda (permintaan
+    // Lutfi 2026-12-06): bawaan MENYALA. Bila menyala DAN ada lagu
+    // yang terakhir diputar (simpanan di bawah), tombol pemutar kecil
+    // mengambang di bawah kanan Beranda sebagai pengingat — dari situ
+    // putar dilanjutkan tanpa membuka berkas lagi. Mati = tombol
+    // tidak muncul sama sekali.
+    var showHomeMiniPlayer: Boolean
+        get() = prefs.getBoolean("show_home_mini_player", true)
+        set(value) = prefs.edit().putBoolean("show_home_mini_player", value).apply()
+
+    // ===== Simpanan lagu terakhir diputar =====
+    // Diisi MusicPlaybackService tiap lagu mulai diputar (jalur +
+    // judul) dan posisinya diperbarui berkala saat memutar serta
+    // saat jeda. Dipakai bilah mini Beranda untuk melanjutkan putar
+    // (termasuk sesudah aplikasi ditutup paksa/dibuka ulang).
+    var lastPlayedPath: String
+        get() = prefs.getString("last_played_path", "") ?: ""
+        set(value) = prefs.edit().putString("last_played_path", value).apply()
+
+    var lastPlayedTitle: String
+        get() = prefs.getString("last_played_title", "") ?: ""
+        set(value) = prefs.edit().putString("last_played_title", value).apply()
+
+    var lastPlayedPosition: Int
+        get() = prefs.getInt("last_played_position", 0)
+        set(value) = prefs.edit().putInt("last_played_position", value.coerceAtLeast(0)).apply()
+
     var bassBoost: Int
         get() = prefs.getInt("eq_bass_boost", 0)
         set(value) = prefs.edit().putInt("eq_bass_boost", value.coerceIn(0, 1000)).apply()

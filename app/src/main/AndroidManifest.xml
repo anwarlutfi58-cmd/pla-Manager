@@ -109,10 +109,27 @@
             </intent-filter>
         </activity>
 
-        <activity android:name=".AudioPlayerActivity" android:label="PLA Music" android:launchMode="singleTop" android:exported="true">
+        <!-- Pemutar musik bawaan. Labelnya "Pemutar Musik PLA" supaya
+             jelas terbedakan dari editor "PLA Audio" di daftar
+             "Buka dengan"/"Bagikan" aplikasi lain. -->
+        <activity android:name=".AudioPlayerActivity" android:label="Pemutar Musik PLA" android:launchMode="singleTop" android:exported="true">
+            <!-- "Buka dengan" dari WhatsApp/Telegram/penjelajah lain:
+                 ACTION_VIEW audio lewat skema lazim. -->
             <intent-filter>
-                <action android:name="android.intent.action.SEND" /><action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" /><data android:mimeType="audio/*" />
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+                <data android:mimeType="audio/*" />
+            </intent-filter>
+            <!-- "Bagikan" ke pemutar: satu atau banyak audio sekaligus. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="audio/*" />
             </intent-filter>
         </activity>
 

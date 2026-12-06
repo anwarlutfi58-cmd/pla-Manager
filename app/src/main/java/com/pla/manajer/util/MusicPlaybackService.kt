@@ -26,9 +26,17 @@ class MusicPlaybackService : Service() {
         const val EXTRA_START_INDEX = "extra_start_index"
         const val EXTRA_SHUFFLE = "extra_shuffle"
         const val EXTRA_REPEAT = "extra_repeat"
+        // Posisi awal (ms) untuk lagu pertama daftar — dipakai bilah
+        // mini Beranda saat melanjutkan lagu terakhir dari simpanan.
+        const val EXTRA_START_POSITION = "extra_start_position"
         const val CMD_PLAY_LIST = "cmd_play_list"
         const val CMD_RESUME = "cmd_resume"
     }
+
+    /** Posisi awal tertunda untuk lagu pertama (dari EXTRA_START_POSITION). */
+    private var pendingStartPosition = 0
+    /** Posisi terakhir yang sudah ditulis ke simpanan lagu terakhir. */
+    private var lastSavedPosition = -1
 
     /** FIX: Timer update notifikasi + broadcast posisi SETIAP DETIK saat musik main */
     private val notifUpdater = object : Runnable {
@@ -37,6 +45,14 @@ class MusicPlaybackService : Service() {
                 val title = PlaMediaPlayer.currentFile?.name ?: "Musik"
                 val dur = PlaMediaPlayer.getDuration()
                 val pos = PlaMediaPlayer.getCurrentPosition()
+                // Simpanan lagu terakhir: posisi diperbarui paling
+                // sering tiap ±5 detik, supaya melanjutkan putar dari
+                // Beranda tetap dekat dengan titik terakhir walau
+                // aplikasi ditutup paksa di tengah lagu.
+                if (kotlin.math.abs(pos - lastSavedPosition) >= 5000) {
+                    lastSavedPosition = pos
+                    try { Prefs(this@MusicPlaybackService).lastPlayedPosition = pos } catch (_: Exception) {}
+                }
                 updateSessionState(true)
                 // Update notifikasi dengan posisi terbaru (durasi bergerak!)
                 // Beban dikurangi: dulu SETIAP DETIK notifikasi dibangun
@@ -68,6 +84,7 @@ class MusicPlaybackService : Service() {
                 currentIndex = intent.getIntExtra(EXTRA_START_INDEX, 0)
                 isShuffle = intent.getBooleanExtra(EXTRA_SHUFFLE, false)
                 repeatMode = intent.getIntExtra(EXTRA_REPEAT, 0)
+                pendingStartPosition = intent.getIntExtra(EXTRA_START_POSITION, 0)
                 playCurrent()
             }
             CMD_RESUME -> resumeFromPause()
@@ -108,6 +125,22 @@ class MusicPlaybackService : Service() {
                 }
             }
         }
+        // Catat lagu ini sebagai yang TERAKHIR DIPUTAR (untuk bilah
+        // mini pengingat putar di Beranda); posisi mulai dari nol,
+        // kecuali ada posisi awal tertunda (melanjutkan dari Beranda).
+        lastSavedPosition = 0
+        try {
+            val p = Prefs(this)
+            p.lastPlayedPath = file.absolutePath
+            p.lastPlayedTitle = file.name
+            p.lastPlayedPosition = 0
+        } catch (_: Exception) {}
+        if (pendingStartPosition > 0) {
+            PlaMediaPlayer.seekTo(pendingStartPosition)
+            lastSavedPosition = pendingStartPosition
+            try { Prefs(this).lastPlayedPosition = pendingStartPosition } catch (_: Exception) {}
+            pendingStartPosition = 0
+        }
         updateSessionState(true)
         showMediaNotification(true)
         notifyStateChanged(true)
@@ -131,6 +164,12 @@ class MusicPlaybackService : Service() {
 
     private fun pauseWithAutoHide() {
         stopNotifUpdater()
+        // Simpan titik jeda terakhir untuk simpanan lagu terakhir.
+        try {
+            val pos = PlaMediaPlayer.getCurrentPosition()
+            lastSavedPosition = pos
+            Prefs(this).lastPlayedPosition = pos
+        } catch (_: Exception) {}
         PlaMediaPlayer.pause()
         updateSessionState(false)
         showMediaNotification(false)
@@ -240,6 +279,11 @@ class MusicPlaybackService : Service() {
     private fun stopAndRelease() {
         stopNotifUpdater()
         handler.removeCallbacks(autoHideRunnable)
+        // Lagu terakhir tetap tercatat sebagai pengingat di Beranda,
+        // tetapi posisinya kembali ke awal — pengguna menutup putar
+        // dengan sengaja, jadi kelanjutannya mulai dari depan lagu.
+        try { Prefs(this).lastPlayedPosition = 0 } catch (_: Exception) {}
+        lastSavedPosition = 0
         PlaMediaPlayer.stop()
         notif.hidePlayer()
         mediaSession?.isActive = false

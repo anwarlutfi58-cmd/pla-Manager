@@ -1,11 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="#F5F5F5">
+    android:layout_height="match_parent">
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#F5F5F5">
 
     <LinearLayout
+        android:id="@+id/homeContent"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
@@ -325,4 +330,53 @@
         </LinearLayout>
 
     </LinearLayout>
-</ScrollView>
+    </ScrollView>
+
+    <!-- BILAH MINI PEMUTAR TERAKHIR (pengingat putar, permintaan
+         Lutfi 2026-12-06): mengambang di BAWAH KANAN Beranda. Tampil
+         hanya bila saklar "Pemutar Terakhir di Beranda" di Pengaturan
+         > Tampilan Beranda menyala DAN ada lagu yang terakhir
+         diputar. Ketuk judul/bilahnya = buka pemutar penuh; ketuk
+         tombol putar = putar/jeda, atau lanjutkan lagu terakhir dari
+         posisi tersimpan lewat MusicPlaybackService yang sama. Gaya
+         bilahnya sama dengan bilah mini di halaman berkas. -->
+    <LinearLayout
+        android:id="@+id/miniPlayerHome"
+        android:layout_width="wrap_content"
+        android:layout_height="56dp"
+        android:layout_gravity="bottom|end"
+        android:layout_margin="16dp"
+        android:background="#1E2A38"
+        android:elevation="6dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="8dp"
+        android:visibility="gone">
+
+        <ImageView
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_music_note" />
+
+        <TextView
+            android:id="@+id/tvMiniHomeTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:maxWidth="170dp"
+            android:textColor="#FFFFFF"
+            android:textSize="14sp" />
+
+        <ImageButton
+            android:id="@+id/btnMiniHomePlay"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_marginStart="6dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:src="@drawable/ic_play" />
+    </LinearLayout>
+
+</FrameLayout>

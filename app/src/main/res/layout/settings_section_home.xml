@@ -48,4 +48,21 @@
         android:text="Tampilkan Kartu Proyek di Beranda"
         android:textSize="14sp" />
 
+    <com.google.android.material.materialswitch.MaterialSwitch
+        android:id="@+id/swShowHomeMiniPlayer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:contentDescription="Saklar tampilkan pemutar terakhir di Beranda"
+        android:text="Tampilkan Pemutar Terakhir di Beranda"
+        android:textSize="14sp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="Bila saklar ini menyala dan ada lagu yang terakhir diputar, tombol pemutar kecil muncul di bawah kanan Beranda sebagai pengingat. Dari tombol itu putar bisa dilanjutkan dari posisi terakhir tanpa membuka berkasnya lagi; mengetuk judulnya membuka pemutar penuh."
+        android:textColor="?android:attr/textColorSecondary"
+        android:textSize="12sp" />
+
 </LinearLayout>
