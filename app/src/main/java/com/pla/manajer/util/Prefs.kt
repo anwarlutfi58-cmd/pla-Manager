@@ -104,6 +104,49 @@ class Prefs(context: Context) {
         get() = prefs.getBoolean("preview_limit_60", false)
         set(value) = prefs.edit().putBoolean("preview_limit_60", value).apply()
 
+    // ===== Pilihan terakhir MENU EKSPOR editor audio (permintaan
+    // Lutfi 2026-12-06) =====
+    // Pilihan format tidak lagi berupa halaman/tab di editor: halaman
+    // Format DIHAPUS, dan pilihan format/kedalaman/bitrate/laju/mutu
+    // kini diatur di menu Ekspor yang muncul saat tombol Simpan
+    // diketuk. Pilihan yang terakhir dipakai MENYIMPAN disimpan di
+    // sini dan menjadi bawaan menu Ekspor berikutnya; jalur lain yang
+    // memakai bawaan format (Nada Dering) membaca mutu dari sini.
+    // Bawaan-bawaan ini sama persis dengan bawaan halaman Format lama:
+    // format MP3, bitrate 192k, laju "Ikuti Sumber", mutu 100%.
+    var exportFormatId: String
+        get() = prefs.getString("export_format_id", "mp3") ?: "mp3"
+        set(value) = prefs.edit().putString("export_format_id", value).apply()
+
+    // Label kedalaman bit terpilih (mis. "16-bit"); kosong = pakai
+    // bawaan format dari AudioFormatConfig saat menu Ekspor dibuka.
+    var exportBitDepth: String
+        get() = prefs.getString("export_bit_depth", "") ?: ""
+        set(value) = prefs.edit().putString("export_bit_depth", value).apply()
+
+    // Label bitrate terpilih (mis. "192k"); kosong = pakai bawaan
+    // aturan format (192k bila tersedia) saat menu Ekspor dibuka.
+    var exportBitrate: String
+        get() = prefs.getString("export_bitrate", "") ?: ""
+        set(value) = prefs.edit().putString("export_bitrate", value).apply()
+
+    // Label laju sampel terpilih (angka, mis. "44100", atau entri
+    // "Ikuti Sumber" dari AudioFormatConfig.SOURCE_RATE_LABEL).
+    var exportSampleRate: String
+        get() = prefs.getString("export_sample_rate", "Ikuti Sumber") ?: "Ikuti Sumber"
+        set(value) = prefs.edit().putString("export_sample_rate", value).apply()
+
+    // Mutu keluaran persen (penggeser Mutu di menu Ekspor; juga
+    // mengatur MP3 VBR dan dipakai Nada Dering).
+    var exportQuality: Int
+        get() = prefs.getInt("export_quality", 100)
+        set(value) = prefs.edit().putInt("export_quality", value.coerceIn(0, 100)).apply()
+
+    // Kotak "Hapus Metadata Privasi" di menu Ekspor.
+    var exportRemoveMeta: Boolean
+        get() = prefs.getBoolean("export_remove_meta", false)
+        set(value) = prefs.edit().putBoolean("export_remove_meta", value).apply()
+
     // Pilihan tampilan editor teks PLA Teks (tersimpan antar pembukaan).
     var textShowLineNumbers: Boolean
         get() = prefs.getBoolean("text_show_line_numbers", true)

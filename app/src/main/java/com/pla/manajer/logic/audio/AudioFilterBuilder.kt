@@ -418,10 +418,16 @@ object AudioFilterBuilder {
             }
         }
 
-        // Hapus Watermark Suno (halaman Format): kotak ini SEBELUMNYA
-        // MATI. Watermark Suno berada di frekuensi sangat tinggi;
-        // mitigasi yang lazim adalah lowpass 16 kHz — kini terhubung.
-        if (b.cbTabFormat.isChecked && b.cbRemoveWatermark.isChecked) {
+        // Hapus Watermark Suno: kotak ini SEBELUMNYA MATI. Watermark
+        // Suno berada di frekuensi sangat tinggi; mitigasi yang lazim
+        // adalah lowpass 16 kHz — kini terhubung. Gerbangnya kini
+        // kotak alatnya SENDIRI: dulu digerbang ganda dengan kotak
+        // pengaktif tab Format, tetapi tab Format sudah tidak ada
+        // (pilihan format pindah ke menu Ekspor, 2026-12-06) dan kotak
+        // Watermark pindah ke halaman Fade & Noise — sesuai aturan
+        // Lutfi bahwa tiap alat digerbang kotak centangnya sendiri:
+        // tidak dicentang = tahap ini absen dari pratinjau dan ekspor.
+        if (b.cbRemoveWatermark.isChecked) {
             filters.add("lowpass=f=16000")
         }
 

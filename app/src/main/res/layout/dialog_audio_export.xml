@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- MENU EKSPOR editor audio (permintaan Lutfi 2026-12-06): pilihan
+     format/kedalaman/bitrate/laju/mutu + kolom nama hasil + kotak
+     hapus metadata, semuanya dalam satu menu yang muncul saat tombol
+     Simpan diketuk. Menggantikan halaman/tab Format yang dihapus dari
+     editor. Warna teks SENGAJA tidak dipatok di sini — mengikuti tema
+     dialog agar selalu terbaca (termasuk oleh TalkBack). -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingHorizontal="20dp"
+    android:paddingTop="8dp">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Format:" android:textStyle="bold"/>
+        <Spinner android:id="@+id/spinnerExportFormat" android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="4dp" android:contentDescription="Format"/>
+
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Kedalaman Bit:" android:textStyle="bold" android:layout_marginTop="12dp"/>
+        <Spinner android:id="@+id/spinnerExportBitDepth" android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="4dp"/>
+
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Bitrate:" android:textStyle="bold" android:layout_marginTop="12dp"/>
+        <Spinner android:id="@+id/spinnerExportBitrate" android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="4dp"/>
+
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Laju Sampel:" android:textStyle="bold" android:layout_marginTop="12dp"/>
+        <Spinner android:id="@+id/spinnerExportSampleRate" android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="4dp"/>
+
+        <TextView android:id="@+id/tvExportQualityLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Mutu Keluaran: 100%" android:textStyle="bold" android:layout_marginTop="12dp"/>
+        <SeekBar android:id="@+id/seekExportQuality" android:layout_width="match_parent" android:layout_height="48dp" android:max="100" android:progress="100" android:splitTrack="false" android:paddingHorizontal="16dp" android:contentDescription="Mutu keluaran dalam persen"/>
+
+        <CheckBox android:id="@+id/cbExportRemoveMeta" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Hapus Metadata Privasi"/>
+
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Simpan Sebagai (nama berkas hasil):" android:textStyle="bold" android:layout_marginTop="12dp"/>
+        <EditText android:id="@+id/etExportName" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:inputType="text" android:maxLines="1" android:hint="Nama berkas hasil" android:contentDescription="Kolom nama berkas hasil. Nama bawaan mengikuti judul dan format yang dipilih, tanpa angka panjang. Boleh diganti dengan mengetik nama sendiri sebelum menyimpan." android:importantForAutofill="no"/>
+    </LinearLayout>
+</ScrollView>

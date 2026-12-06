@@ -33,21 +33,18 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
     // Semua halaman tab sekarang menyatu di activity_audio_editor.xml
     // (dulu file tab_*.xml terpisah yang di-inflate dinamis, sehingga
     //  ViewBinding tidak bisa melihat ID-ID di dalamnya).
-    // Urutan sesuai TabItem di XML; tab ke-14 (3D/Spatial) memakai Fragment.
+    // Urutan sesuai TabItem di XML; tab terakhir (3D/Spatial) memakai
+    // Fragment. Halaman Format TIDAK ada lagi di daftar ini (dihapus
+    // 2026-12-06): pilihan format pindah ke menu Ekspor.
     private val tabPages: List<View> by lazy {
         listOf(
-            b.pageTrim, b.pageFormat, b.pageSpeed, b.pageEqMaster, b.pageStereo,
+            b.pageTrim, b.pageSpeed, b.pageEqMaster, b.pageStereo,
             b.pageLoudness, b.pageDinamika, b.pageResample, b.pageStereoPro,
             b.pageVokalPro, b.pageEfekSpesial, b.pageEchoReverb, b.pageFadeNoise
         )
     }
 
     private var sourceSampleRate = 44100
-    // Keadaan kolom Simpan Sebagai: nama bawaan mengikuti pola baru
-    // (judul + Mastering + rincian format) dan terus disegarkan selama
-    // pengguna BELUM mengetik nama sendiri di kolom itu.
-    private var saveNameEditedByUser = false
-    private var settingSaveName = false
     private var sourceDurationSec = 0.0
     private var startTime = "00:00:00"
     private var endTime = "00:00:00"
@@ -87,26 +84,12 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
             b.btnPreviewAudio.isEnabled = true
         }
 
-        // Setup UI Cerdas (Spinner Format Otomatis)
+        // Setup UI (spinner Resample + ruangan Mastering). Spinner
+        // pilihan format TIDAK disiapkan di sini lagi: mereka tinggal
+        // di menu Ekspor dan disiapkan saat menu itu dibuka.
         detectSampleRate()
         AudioUiSetupHelper.setupSmartSpinners(this, b) { previewMgr.invalidatePreview() }
 
-        // Kolom Simpan Sebagai: nama bawaan pola baru, disegarkan
-        // setiap pilihan format/kedalaman/bitrate/laju berubah, dan
-        // berhenti disegarkan begitu pengguna mengetik nama sendiri.
-        b.etSaveName.addTextChangedListener(object : android.text.TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: android.text.Editable?) { if (!settingSaveName) saveNameEditedByUser = true }
-        })
-        val nameListener = object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, pos: Int, id: Long) { refreshSaveNameDefault() }
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
-        }
-        b.spinnerBitDepth.onItemSelectedListener = nameListener
-        b.spinnerBitrate.onItemSelectedListener = nameListener
-        b.spinnerSampleRate.onItemSelectedListener = nameListener
-        refreshSaveNameDefault()
         AudioUiSetupHelper.resetAllCheckboxes(b)
         AudioUiSetupHelper.bindSlidersToDirtyPreview(b) { previewMgr.invalidatePreview() }
 
@@ -129,12 +112,6 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
             Prefs(this).previewLimit60 = checked
             previewMgr.invalidatePreview()
         }
-
-        b.seekQuality.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(sb: android.widget.SeekBar?, p: Int, fromUser: Boolean) { b.tvQualityLabel.text = "Mutu Keluaran: $p%"; previewMgr.invalidatePreview() }
-            override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
-            override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {}
-        })
 
         // Setup Tab & Load Konten Awal
         setupTabs()
@@ -168,7 +145,7 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
                 durationSec = { sourceDurationSec }
             )
         }
-        b.btnProcess.setOnClickListener { processAudio() }
+        b.btnProcess.setOnClickListener { showExportDialog() }
         // Deretan alat tersendiri di atas: tiap alat tombolnya sendiri,
         // berlabel namanya sendiri (bukan lagi satu tombol bundel).
         b.btnToolMerge.setOnClickListener { mergePicker.launch(arrayOf("audio/*")) }
@@ -202,18 +179,6 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
             page.visibility = if (i == position) View.VISIBLE else View.GONE
         }
         if (position == 1) {
-            // Halaman Format ditampilkan: pastikan daftar Kedalaman
-            // Bit, Bitrate, dan Laju Sampel yang terlihat BENAR-BENAR
-            // sesuai format yang terpilih saat ini (mis. WAV = 8/16/
-            // 24/32 bit + float dan laju sampai 192000), bukan daftar
-            // format sebelumnya — jaring pemulihan bila callback
-            // spinner Format tidak terpicu di perangkat pengguna.
-            AudioUiSetupHelper.refreshFormatRules(this, b)
-            // Nama bawaan di kolom Simpan Sebagai ikut disegarkan dari
-            // pilihan format yang berlaku saat ini.
-            refreshSaveNameDefault()
-        }
-        if (position == 2) {
             // Halaman Nada & Kecepatan dibuka: beri tahu pengguna mesin
             // nada mana yang dipakai, dengan kata sehari-hari, dan
             // umumkan lewat TalkBack. Memanggil isAvailable() di sini
@@ -227,7 +192,7 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
             b.tvSpeedInfo.text = info
             b.tvSpeedInfo.announceForAccessibility(info)
         }
-        if (position == 13) {
+        if (position == 12) {
             // Khusus Tab 3D/Spatial pakai Fragment di container tersendiri
             b.containerSpatial.visibility = View.VISIBLE
             if (!spatialTab.isAdded) {
@@ -285,16 +250,14 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
                 // (sebelumnya fade keluar tidak pernah bekerja).
                 val dur = session?.mediaInformation?.duration
                 if (!dur.isNullOrBlank()) sourceDurationSec = dur.toDoubleOrNull() ?: 0.0
-                // Spinner Laju Sampel bawaan mengikuti laju berkas
-                // sumber (bila format mengizinkan) agar ekspor tidak
-                // me-resample tanpa perlu — pratinjau tidak pernah
-                // me-resample, dan hasil simpan harus sama mutunya.
+                // Laju berkas sumber dicatat: menu Ekspor
+                // menerjemahkan pilihan "Ikuti Sumber" menjadi angka
+                // ini (ekspor tidak me-resample tanpa perlu —
+                // pratinjau tidak pernah me-resample, dan hasil
+                // simpan harus sama mutunya), dan angka ini pula yang
+                // tertulis pada nama hasil untuk pilihan itu.
                 withContext(Dispatchers.Main) {
                     AudioUiSetupHelper.selectSourceSampleRate(b, sourceSampleRate)
-                    // Laju sumber kini pasti: segarkan nama bawaan agar
-                    // angka laju pada pola "Ikuti Sumber" adalah laju
-                    // sebenarnya dari berkas ini, bukan bawaan 44100.
-                    refreshSaveNameDefault()
                 }
             } catch (_: Exception) { sourceSampleRate = 44100 }
         }
@@ -538,44 +501,145 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
         }.show()
     }
 
-    // ===== Nama hasil simpan: pola baru Lutfi (2026-12-06) =====
-    // "<Judul> Mastering <rincian format>.<ext>" — tanpa tanda kurung,
-    // tanpa angka panjang. Rincian mengikuti pilihan format pengguna:
-    // WAV/FLAC/AIFF memakai kedalaman bit + laju; MP3/AAC/M4A/Opus
-    // memakai bitrate (+ laju bila dipilih eksplisit).
+    // ===== MENU EKSPOR (perintah Lutfi 2026-12-06) =====
+    // Pilihan format TIDAK lagi berupa halaman/tab di editor. Saat
+    // tombol "Proses & Simpan Audio" diketuk, menu Ekspor ini muncul
+    // berisi dalam satu tempat: Format + Kedalaman Bit + Bitrate +
+    // Laju Sampel (aturan dan tangga persis AudioFormatConfig lewat
+    // AudioUiSetupHelper.applyFormatRules — isinya tidak diubah,
+    // hanya tempatnya), penggeser Mutu, kotak Hapus Metadata, kolom
+    // nama hasil pola "<Judul> Mastering <rincian format>.<ext>"
+    // (berubah langsung mengikuti pilihan format; berhenti berubah
+    // begitu pengguna mengetik nama sendiri), dan tombol SIMPAN.
+    // Batal menutup menu tanpa mengekspor apa pun. Pilihan yang
+    // dipakai menyimpan disimpan ke Prefs dan menjadi bawaan menu
+    // berikutnya; pratinjau tidak membaca pilihan format sama sekali
+    // (ia me-render grafik filter bersama pada 192k seperti
+    // sebelumnya), jadi hilangnya halaman Format tidak mengubah
+    // bunyi pratinjau sedikit pun.
 
-    private fun currentFormatId(): String {
-        val idx = b.spinnerFormat.selectedItemPosition
-        return com.pla.manajer.data.audio.AudioFormatConfig.FORMAT_IDS[idx.coerceIn(0, com.pla.manajer.data.audio.AudioFormatConfig.FORMAT_IDS.size - 1)]
-    }
-
-    private fun currentExt(fmt: String): String =
+    private fun exportExt(fmt: String): String =
         when (fmt) { "wav24" -> "wav"; "mp3vbr" -> "mp3"; "flac12" -> "flac"; else -> fmt }
 
-    private fun currentNameDetail(fmt: String): String = AudioSystemHelper.masteringDetail(
-        fmt,
-        b.spinnerBitDepth.selectedItem?.toString(),
-        b.spinnerBitrate.selectedItem?.toString(),
-        b.spinnerSampleRate.selectedItem?.toString(),
-        sourceSampleRate
-    )
+    private fun showExportDialog() {
+        val prefs = Prefs(this)
+        val view = layoutInflater.inflate(R.layout.dialog_audio_export, null)
+        val spFormat = view.findViewById<android.widget.Spinner>(R.id.spinnerExportFormat)
+        val spDepth = view.findViewById<android.widget.Spinner>(R.id.spinnerExportBitDepth)
+        val spBitrate = view.findViewById<android.widget.Spinner>(R.id.spinnerExportBitrate)
+        val spRate = view.findViewById<android.widget.Spinner>(R.id.spinnerExportSampleRate)
+        val seekQuality = view.findViewById<android.widget.SeekBar>(R.id.seekExportQuality)
+        val tvQuality = view.findViewById<android.widget.TextView>(R.id.tvExportQualityLabel)
+        val cbMeta = view.findViewById<android.widget.CheckBox>(R.id.cbExportRemoveMeta)
+        val etName = view.findViewById<android.widget.EditText>(R.id.etExportName)
+        val spinnerSet = AudioUiSetupHelper.FormatSpinnerSet(spDepth, spBitrate, spRate)
 
-    private fun generatedSaveFileName(): String {
-        val fmt = currentFormatId()
-        return AudioSystemHelper.masteringFileName(inputFile.nameWithoutExtension, currentExt(fmt), currentNameDetail(fmt))
-    }
+        // Keadaan kolom nama: nama bawaan mengikuti pola dan terus
+        // disegarkan selama pengguna BELUM mengetik nama sendiri.
+        var nameEditedByUser = false
+        var settingName = false
 
-    /** Segarkan isi kolom Simpan Sebagai dengan nama bawaan pola baru —
-     *  kecuali pengguna sudah mengetik nama sendiri di kolom itu. */
-    private fun refreshSaveNameDefault() {
-        if (saveNameEditedByUser) return
-        val name = generatedSaveFileName()
-        if (b.etSaveName.text.toString() != name) {
-            settingSaveName = true
-            b.etSaveName.setText(name)
-            b.etSaveName.setSelection(name.length)
-            settingSaveName = false
+        fun fmtId(): String {
+            val idx = spFormat.selectedItemPosition
+            return com.pla.manajer.data.audio.AudioFormatConfig.FORMAT_IDS[idx.coerceIn(0, com.pla.manajer.data.audio.AudioFormatConfig.FORMAT_IDS.size - 1)]
         }
+        fun refreshNameDefault() {
+            if (nameEditedByUser) return
+            val fmt = fmtId()
+            val detail = AudioSystemHelper.masteringDetail(
+                fmt,
+                spDepth.selectedItem?.toString(),
+                spBitrate.selectedItem?.toString(),
+                spRate.selectedItem?.toString(),
+                sourceSampleRate
+            )
+            val name = AudioSystemHelper.masteringFileName(inputFile.nameWithoutExtension, exportExt(fmt), detail)
+            if (etName.text.toString() != name) {
+                settingName = true
+                etName.setText(name)
+                etName.setSelection(name.length)
+                settingName = false
+            }
+        }
+
+        // --- Isi awal dari pilihan terakhir yang tersimpan ---
+        spFormat.adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, com.pla.manajer.data.audio.AudioFormatConfig.FORMAT_LABELS)
+        val savedFmtIdx = com.pla.manajer.data.audio.AudioFormatConfig.FORMAT_IDS.indexOf(prefs.exportFormatId)
+        spFormat.setSelection(if (savedFmtIdx >= 0) savedFmtIdx else 0)
+        AudioUiSetupHelper.applyFormatRules(this, spinnerSet, fmtId())
+        // Pulihkan pilihan terakhir di dalam format itu bila labelnya
+        // masih ada di tangga format ini; kalau tidak, bawaan aturan
+        // format yang berlaku (sama seperti halaman lama).
+        AudioUiSetupHelper.selectSpinnerLabel(spDepth, prefs.exportBitDepth)
+        AudioUiSetupHelper.selectSpinnerLabel(spBitrate, prefs.exportBitrate)
+        AudioUiSetupHelper.selectSpinnerLabel(spRate, prefs.exportSampleRate)
+        seekQuality.progress = prefs.exportQuality
+        tvQuality.text = "Mutu Keluaran: ${seekQuality.progress}%"
+        cbMeta.isChecked = prefs.exportRemoveMeta
+
+        // --- Kabel interaksi ---
+        etName.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) { if (!settingName) nameEditedByUser = true }
+        })
+        val subListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, v: View?, pos: Int, id: Long) { refreshNameDefault() }
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+        }
+        spDepth.onItemSelectedListener = subListener
+        spBitrate.onItemSelectedListener = subListener
+        spRate.onItemSelectedListener = subListener
+        // Penjaga: spinner Format juga memanggil pendengarnya sekali
+        // saat menu pertama kali ditata (pilihan awal) — itu BUKAN
+        // penggantian format dan tidak boleh menimpa pilihan terakhir
+        // yang baru dipulihkan di atas. Aturan format hanya diterapkan
+        // ulang bila formatnya SUNGGUHAN berubah.
+        var appliedFmtId = fmtId()
+        spFormat.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                val f = fmtId()
+                if (f != appliedFmtId) {
+                    appliedFmtId = f
+                    // Format diganti: terapkan tangga format barunya
+                    // (kedalaman/bitrate/laju kembali ke bawaan format
+                    // itu — perilaku yang sama dengan halaman lama).
+                    AudioUiSetupHelper.applyFormatRules(this@AudioEditorActivity, spinnerSet, f)
+                }
+                refreshNameDefault()
+            }
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+        }
+        seekQuality.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: android.widget.SeekBar?, p: Int, fromUser: Boolean) { tvQuality.text = "Mutu Keluaran: $p%" }
+            override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
+            override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {}
+        })
+        refreshNameDefault()
+
+        AlertDialog.Builder(this)
+            .setTitle("Ekspor Audio")
+            .setView(view)
+            .setPositiveButton("Simpan") { _, _ ->
+                val fmt = fmtId()
+                val depthLabel = spDepth.selectedItem?.toString()
+                val bitrateLabel = spBitrate.selectedItem?.toString()
+                val rateLabel = spRate.selectedItem?.toString()
+                val quality = seekQuality.progress
+                val removeMeta = cbMeta.isChecked
+                val typedName = etName.text?.toString()?.trim().orEmpty()
+                // Pilihan ini menjadi bawaan menu Ekspor berikutnya
+                // dan bawaan jalur lain (mutu Nada Dering).
+                prefs.exportFormatId = fmt
+                prefs.exportBitDepth = depthLabel.orEmpty()
+                prefs.exportBitrate = bitrateLabel.orEmpty()
+                prefs.exportSampleRate = rateLabel ?: com.pla.manajer.data.audio.AudioFormatConfig.SOURCE_RATE_LABEL
+                prefs.exportQuality = quality
+                prefs.exportRemoveMeta = removeMeta
+                runExport(fmt, depthLabel, bitrateLabel, rateLabel, quality, removeMeta, typedName, nameEditedByUser)
+            }
+            .setNegativeButton("Batal", null)
+            .show()
     }
 
     /** Judul berkas pertama dari URI pemilih (untuk nama hasil Gabung). */
@@ -607,7 +671,7 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
             context = this, inputFile = inputFile, outputFile = outFile,
             simpleFilters = getFilters(), hasMb = needMultiband(), mbIntensity = b.seekMbIntensity.progress, xoConfig = crossoverConfig(),
             isTrim = b.cbTabTrim.isChecked, startTime = startTime, endTime = endTime,
-            format = "mp3", bitDepth = "16-bit", qualityPercent = b.seekQuality.progress.coerceIn(10, 100),
+            format = "mp3", bitDepth = "16-bit", qualityPercent = Prefs(this).exportQuality.coerceIn(10, 100),
             bitrate = "192k", sampleRate = "44100", removeMeta = false,
             reverb = reverbSpec(), sourceSampleRate = sourceSampleRate, vinylCrackle = vinylOn(),
             onSuccess = { file ->
@@ -631,30 +695,30 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
         )
     }
 
-    private fun processAudio() {
+    /**
+     * Jalankan ekspor dengan pilihan dari MENU EKSPOR (dulu bernama
+     * processAudio dan membaca spinner di halaman Format; halaman itu
+     * kini tidak ada — semua nilai datang sebagai parameter dari
+     * menu, jadi jalur simpan tidak menyentuh spinner halaman mana
+     * pun dan kelas NPE ekspor lama hilang oleh konstruksi).
+     */
+    private fun runExport(fmt: String, depthLabel: String?, bitrateLabel: String?, rateLabel: String?, quality: Int, removeMeta: Boolean, typedName: String, nameEditedByUser: Boolean) {
         try {
             previewMgr.release()
         } catch (_: Throwable) {}
-        // Jalur simpan membaca ketiga spinner pilihan format: pastikan
-        // isinya sinkron dengan format terpilih sebelum dibaca (bila
-        // belum sinkron, aturan format diterapkan sekarang; pilihan
-        // pengguna di dalam format yang sama tidak ditimpa).
-        AudioUiSetupHelper.refreshFormatRules(this, b)
-        val fmt = currentFormatId()
-        val ext = currentExt(fmt)
-        // Nama hasil mengikuti pola baru Lutfi (2026-12-06): judul +
+        val ext = exportExt(fmt)
+        // Nama hasil mengikuti pola Lutfi (2026-12-06): judul +
         // "Mastering" + rincian format terpilih, mis. "A Mastering 16
         // bit 44100 khz.wav" — tanpa tanda kurung, tanpa angka panjang
-        // (sumber angka panjang lama: cap waktu yang disisipkan
-        // getMasteringOutputFile bila nama sudah dipakai; kini nama
-        // unik memakai akhiran angka pendek " (1)", " (2)").
-        // Bila pengguna mengetik nama sendiri di kolom Simpan Sebagai,
-        // nama ketikannya yang dipakai (ekstensi disesuaikan format).
-        val typedName = b.etSaveName.text?.toString()?.trim().orEmpty()
-        val outFile = if (saveNameEditedByUser && typedName.isNotEmpty())
+        // (nama unik memakai akhiran angka pendek " (1)", " (2)").
+        // Bila pengguna mengetik nama sendiri di kolom nama menu
+        // Ekspor, nama ketikannya yang dipakai (ekstensi disesuaikan
+        // format).
+        val detail = AudioSystemHelper.masteringDetail(fmt, depthLabel, bitrateLabel, rateLabel, sourceSampleRate)
+        val outFile = if (nameEditedByUser && typedName.isNotEmpty())
             AudioSystemHelper.getOutputFileForName(typedName, ext)
         else
-            AudioSystemHelper.getMasteringOutputFile(inputFile.nameWithoutExtension, ext, currentNameDetail(fmt))
+            AudioSystemHelper.getMasteringOutputFile(inputFile.nameWithoutExtension, ext, detail)
 
         b.btnProcess.isEnabled = false; b.tvProgress.text = "Sedang memproses... Mohon tunggu."
 
@@ -663,20 +727,18 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
             context = this, inputFile = inputFile, outputFile = outFile,
             simpleFilters = getFilters(), hasMb = needMultiband(), mbIntensity = b.seekMbIntensity.progress, xoConfig = crossoverConfig(),
             isTrim = b.cbTabTrim.isChecked, startTime = startTime, endTime = endTime,
-            // Pembacaan spinner dijaga null dengan bawaan yang masuk
+            // Nilai dari menu dijaga null dengan bawaan yang masuk
             // akal (bit depth bawaan UI 24-bit; bitrate 192k = bawaan
-            // renderAudio; laju sampel mengikuti berkas sumber) — pola
-            // .selectedItem.toString() tanpa penjagaan di baris inilah
-            // yang membunuh ekspor dengan NullPointerException.
-            format = fmt, bitDepth = b.spinnerBitDepth.selectedItem?.toString() ?: "24-bit", qualityPercent = b.seekQuality.progress.coerceIn(10, 100),
-            bitrate = b.spinnerBitrate.selectedItem?.toString() ?: "192k",
-            // Entri "Ikuti Sumber" pada spinner Laju Sampel
+            // renderAudio; laju sampel mengikuti berkas sumber).
+            format = fmt, bitDepth = depthLabel ?: "24-bit", qualityPercent = quality.coerceIn(10, 100),
+            bitrate = bitrateLabel ?: "192k",
+            // Entri "Ikuti Sumber" pada pilihan Laju Sampel
             // diterjemahkan di sini menjadi laju berkas sumber;
             // renderAudio lalu melewati -ar sama sekali karena laju
             // terpilih == laju sumber (tanpa resample diam-diam).
-            sampleRate = (b.spinnerSampleRate.selectedItem?.toString() ?: sourceSampleRate.toString())
+            sampleRate = (rateLabel ?: sourceSampleRate.toString())
                 .let { if (it == com.pla.manajer.data.audio.AudioFormatConfig.SOURCE_RATE_LABEL) sourceSampleRate.toString() else it },
-            removeMeta = b.cbRemoveMetadata.isChecked,
+            removeMeta = removeMeta,
             reverb = reverbSpec(), sourceSampleRate = sourceSampleRate, vinylCrackle = vinylOn(),
             onSuccess = { file -> runOnUiThread { b.btnProcess.isEnabled = true; notif.hideEdit(); AudioSystemHelper.registerToMediaStore(this, file, ext); b.tvProgress.text = "Berhasil disimpan di:\nPlaProjects/Edit_Audio/${file.name}"; Toast.makeText(this, "Audio berhasil diproses!", Toast.LENGTH_LONG).show() } },
             onError = { failure -> runOnUiThread { b.btnProcess.isEnabled = true; notif.hideEdit(); b.tvProgress.text = failure.userMessage; ExportErrorHelper.show(this, "Ekspor Audio Gagal", failure) } }

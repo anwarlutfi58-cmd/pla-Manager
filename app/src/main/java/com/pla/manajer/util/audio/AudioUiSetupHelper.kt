@@ -18,20 +18,29 @@ object AudioUiSetupHelper {
     var knownSourceSampleRate: Int = 44100
 
     /**
-     * Format terakhir yang aturannya benar-benar sudah diterapkan ke
-     * ketiga spinner oleh applyFormatRules. Dipakai refreshFormatRules
-     * untuk mendeteksi keadaan tidak sinkron (spinner Format sudah
-     * berpindah tetapi callback-nya tidak terpicu) tanpa menimpa
-     * pilihan kedalaman/bitrate/laju yang sudah diatur pengguna di
-     * dalam format yang sama.
+     * Kumpulan tiga spinner pilihan format di MENU EKSPOR editor
+     * audio (Kedalaman Bit, Bitrate, Laju Sampel). Sejak 2026-12-06
+     * pilihan format TIDAK lagi tinggal di halaman/tab editor —
+     * halaman Format dihapus atas perintah Lutfi — melainkan di menu
+     * Ekspor yang muncul saat tombol Simpan diketuk. Menu itu dibuat
+     * baru setiap kali dibuka, jadi aturan format selalu diterapkan
+     * segar di sana dan tidak ada lagi keadaan tidak sinkron warisan
+     * halaman (dulu daftar kedalaman/laju bisa tertinggal dari format
+     * terpilih karena pengisiannya bergantung pada satu callback
+     * spinner di halaman yang berstatus GONE).
      */
-    private var appliedFormatId: String? = null
+    class FormatSpinnerSet(
+        val bitDepth: android.widget.Spinner,
+        val bitrate: android.widget.Spinner,
+        val sampleRate: android.widget.Spinner
+    )
 
     /**
      * Terapkan daftar pilihan satu format ke spinner Kedalaman Bit,
      * Bitrate, dan Laju Sampel: pasang adapter + pilih bawaan yang
-     * aman. Dipakai saat penyiapan awal (format bawaan) dan setiap
-     * format diganti pengguna.
+     * aman. Dipakai menu Ekspor saat dibuka (format bawaan = pilihan
+     * terakhir yang tersimpan) dan setiap format diganti pengguna di
+     * menu itu.
      *
      * SEBAB PILIHAN DULU TIDAK LENGKAP (terbukti dari kode lama):
      * - Spinner Kedalaman Bit TIDAK PERNAH diatur fungsi ini — isinya
@@ -47,27 +56,27 @@ object AudioUiSetupHelper {
      * diam-diam: spinner-nya berisi satu entri penjelasan yang
      * terbaca TalkBack (mis. "Tidak berlaku (format terkompresi)").
      */
-    private fun applyFormatRules(activity: AppCompatActivity, b: ActivityAudioEditorBinding, fmtId: String) {
+    fun applyFormatRules(activity: AppCompatActivity, spinners: FormatSpinnerSet, fmtId: String) {
         fun spinnerAdapter(items: Array<String>) =
             ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, items)
 
         // --- Kedalaman Bit ---
         val depths = AudioFormatConfig.BIT_DEPTHS[fmtId]
         if (depths != null) {
-            b.spinnerBitDepth.adapter = spinnerAdapter(depths)
+            spinners.bitDepth.adapter = spinnerAdapter(depths)
             val defDepth = depths.indexOf(AudioFormatConfig.DEFAULT_BIT_DEPTH[fmtId] ?: "24-bit")
-            b.spinnerBitDepth.setSelection(if (defDepth >= 0) defDepth else 0)
-            b.spinnerBitDepth.contentDescription = "Kedalaman bit"
+            spinners.bitDepth.setSelection(if (defDepth >= 0) defDepth else 0)
+            spinners.bitDepth.contentDescription = "Kedalaman bit"
         } else {
-            b.spinnerBitDepth.adapter = spinnerAdapter(arrayOf(AudioFormatConfig.DEPTH_NA_LABEL))
-            b.spinnerBitDepth.contentDescription =
+            spinners.bitDepth.adapter = spinnerAdapter(arrayOf(AudioFormatConfig.DEPTH_NA_LABEL))
+            spinners.bitDepth.contentDescription =
                 "Kedalaman bit tidak berlaku untuk format terkompresi. Pilihan ini aktif untuk format WAV, FLAC, dan AIFF."
         }
 
         // --- Bitrate ---
         val bitrates = AudioFormatConfig.BITRATES[fmtId]
         if (bitrates != null) {
-            b.spinnerBitrate.adapter = spinnerAdapter(bitrates)
+            spinners.bitrate.adapter = spinnerAdapter(bitrates)
             // Pilihan bawaan HARUS bermutu tinggi (penegasan pengguna:
             // hasil simpan tidak boleh lebih buruk dari pratinjau).
             // Bitrate: dulu setSelection(0) = pilihan TERENDAH (MP3
@@ -75,13 +84,13 @@ object AudioUiSetupHelper {
             // karena pratinjau selalu 192k. Kini bawaan 192k (sama
             // dengan pratinjau) bila tersedia, kalau tidak tertinggi.
             val defBitrate = bitrates.indexOf("192k")
-            b.spinnerBitrate.setSelection(if (defBitrate >= 0) defBitrate else bitrates.lastIndex)
-            b.spinnerBitrate.contentDescription = "Bitrate"
+            spinners.bitrate.setSelection(if (defBitrate >= 0) defBitrate else bitrates.lastIndex)
+            spinners.bitrate.contentDescription = "Bitrate"
         } else {
             val naLabel = if (fmtId == "mp3vbr") AudioFormatConfig.BITRATE_NA_VBR_LABEL
                 else AudioFormatConfig.BITRATE_NA_LOSSLESS_LABEL
-            b.spinnerBitrate.adapter = spinnerAdapter(arrayOf(naLabel))
-            b.spinnerBitrate.contentDescription =
+            spinners.bitrate.adapter = spinnerAdapter(arrayOf(naLabel))
+            spinners.bitrate.contentDescription =
                 if (fmtId == "mp3vbr") "Bitrate tidak berlaku untuk MP3 VBR; mutunya diatur penggeser Mutu."
                 else "Bitrate tidak berlaku untuk format tanpa kompresi; mutunya ditentukan kedalaman bit dan laju sampel."
         }
@@ -91,34 +100,25 @@ object AudioUiSetupHelper {
         // ekspor tidak me-resample berkas tanpa diminta (dulu bawaan
         // 44100 menurunkan berkas 48000 Hz diam-diam saat disimpan).
         val rates = AudioFormatConfig.SAMPLE_RATES[fmtId] ?: arrayOf("44100", "48000")
-        b.spinnerSampleRate.adapter = spinnerAdapter(arrayOf(AudioFormatConfig.SOURCE_RATE_LABEL) + rates)
-        b.spinnerSampleRate.setSelection(0)
-        b.spinnerSampleRate.contentDescription = "Laju sampel. Bawaan mengikuti laju berkas sumber, tanpa mengubah laju."
-
-        appliedFormatId = fmtId
+        spinners.sampleRate.adapter = spinnerAdapter(arrayOf(AudioFormatConfig.SOURCE_RATE_LABEL) + rates)
+        spinners.sampleRate.setSelection(0)
+        spinners.sampleRate.contentDescription = "Laju sampel. Bawaan mengikuti laju berkas sumber, tanpa mengubah laju."
     }
 
-    /**
-     * Sinkronkan ulang ketiga spinner (Kedalaman Bit, Bitrate, Laju
-     * Sampel) dengan format yang SEDANG TERPILIH di spinner Format —
-     * tetapi hanya bila aturan yang terpasang belum sesuai format itu.
-     *
-     * SEBAB DIPERLUKAN (laporan pengguna 2026-12-04): memilih WAV di
-     * spinner Format tidak mengubah daftar kedalaman/laju yang tampil.
-     * Pengisian daftar selama ini bergantung pada SATU picu saja —
-     * onItemSelected spinner Format — tanpa jalan pemulihan bila picu
-     * itu tidak terjadi pada pemakaian nyata di perangkat tertentu.
-     * Kini halaman Format yang ditampilkan dan jalur simpan sama-sama
-     * memanggil fungsi ini lebih dulu: bila format terpilih berbeda
-     * dari format yang aturannya terpasang, aturan diterapkan saat itu
-     * juga; bila sudah sama, pilihan pengguna di dalam format itu
-     * TIDAK ditimpa.
-     */
-    fun refreshFormatRules(activity: AppCompatActivity, b: ActivityAudioEditorBinding) {
-        val pos = b.spinnerFormat.selectedItemPosition
-        if (pos < 0) return
-        val fmtId = AudioFormatConfig.FORMAT_IDS[pos.coerceIn(0, AudioFormatConfig.FORMAT_IDS.size - 1)]
-        if (fmtId != appliedFormatId) applyFormatRules(activity, b, fmtId)
+    /** Pilih entri berlabel [label] pada spinner bila label itu ada
+     *  di adapter-nya saat ini; kembalikan true bila berhasil. Dipakai
+     *  menu Ekspor untuk memulihkan pilihan terakhir yang tersimpan
+     *  sesudah aturan format diterapkan. */
+    fun selectSpinnerLabel(spinner: android.widget.Spinner, label: String?): Boolean {
+        if (label.isNullOrEmpty()) return false
+        val adapter = spinner.adapter ?: return false
+        for (i in 0 until adapter.count) {
+            if (adapter.getItem(i)?.toString() == label) {
+                spinner.setSelection(i)
+                return true
+            }
+        }
+        return false
     }
 
     /**
@@ -133,40 +133,15 @@ object AudioUiSetupHelper {
     }
 
     fun setupSmartSpinners(activity: AppCompatActivity, b: ActivityAudioEditorBinding, onMasteringRoomChanged: () -> Unit = {}) {
-        // Adapter Format
-        b.spinnerFormat.adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, AudioFormatConfig.FORMAT_LABELS)
-        b.spinnerFormat.contentDescription = "Format"
-
-        // PERBAIKAN NPE EKSPOR (jejak asli dari HP pengguna): adapter
-        // Bitrate & Sample Rate WAJIB terpasang sejak onCreate — TIDAK
-        // boleh hanya di dalam callback spinnerFormat seperti sebelumnya.
-        // Callback onItemSelected baru berjalan saat spinnerFormat ikut
-        // ter-layout, padahal spinnerFormat berada di halaman tab Format
-        // yang berstatus GONE selama tab lain yang aktif; akibatnya
-        // callback tidak pernah berjalan, kedua spinner itu tidak pernah
-        // beradapter, selectedItem-nya null, dan ekspor mati dengan
-        // NullPointerException di processAudio SEBELUM FFmpeg sempat
-        // jalan — persis pada pemakaian tombol Ekspor yang diketuk tanpa
-        // pernah membuka tab Format. Kini aturan format bawaan (indeks 0)
-        // diterapkan langsung di sini; callback hanya memperbarui.
-        applyFormatRules(activity, b, AudioFormatConfig.FORMAT_IDS[0])
-
-        // Listener Cerdas: Saat Format Berubah
-        b.spinnerFormat.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, pos: Int, id: Long) {
-                val fmtId = AudioFormatConfig.FORMAT_IDS[pos.coerceIn(0, AudioFormatConfig.FORMAT_IDS.size - 1)]
-                applyFormatRules(activity, b, fmtId)
-            }
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
-        }
-
-        // Spinner Lain (Static)
-        b.spinnerQuality.adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, arrayOf("Kualitas Rendah", "Normal", "Tinggi"))
-        b.spinnerSaveAs.adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, arrayOf("Simpan Normal", "Nada Dering", "Alarm", "Notifikasi"))
-        // Adapter spinnerBitDepth TIDAK dipasang di sini lagi: isinya
-        // kini per format dan dipasang applyFormatRules di atas (dulu
-        // daftar tetap 16/24/32-bit untuk semua format — salah satu
-        // sebab pilihan kedalaman terasa tidak lengkap).
+        // Spinner Format/Kedalaman/Bitrate/Laju TIDAK lagi disiapkan
+        // di sini: sejak 2026-12-06 keempatnya tinggal di MENU EKSPOR
+        // (halaman Format editor dihapus atas perintah Lutfi) dan
+        // disiapkan segar setiap menu itu dibuka oleh
+        // AudioEditorActivity.showExportDialog lewat applyFormatRules.
+        // Dengan itu kelas NPE ekspor lama (spinner halaman GONE yang
+        // adapter-nya tidak pernah terpasang sehingga selectedItem
+        // null) hilang oleh konstruksi: jalur simpan tidak lagi
+        // membaca spinner halaman mana pun.
 
         // Spinner laju Resample (tab Resample): adapter ini SEBELUMNYA
         // TIDAK PERNAH dipasang di mana pun — tidak ada .adapter= di kode
@@ -197,10 +172,10 @@ object AudioUiSetupHelper {
 
     fun resetAllCheckboxes(b: ActivityAudioEditorBinding) {
         val allCbs = listOf(
-            b.cbTabTrim, b.cbTabFormat, b.cbTabSpeed, b.cbTabEq, b.cbTabStereo, 
-            b.cbTabLoudness, b.cbTabDinamika, b.cbTabResample, b.cbTabStereoPro, 
+            b.cbTabTrim, b.cbTabSpeed, b.cbTabEq, b.cbTabStereo,
+            b.cbTabLoudness, b.cbTabDinamika, b.cbTabResample, b.cbTabStereoPro,
             b.cbTabVokal, b.cbTabEfekSpesial, b.cbTabEchoReverb, b.cbTabFade,
-            b.cbRemoveWatermark, b.cbRemoveMetadata, b.cbNormalizeLufs, b.cbNormalizePeak, 
+            b.cbRemoveWatermark, b.cbNormalizeLufs, b.cbNormalizePeak,
             b.cbAgc, b.cbCompressor, b.cbMultiband, b.cbSoxResample, b.cbStereoEnhancer, 
             b.cbStereoWidener, b.cbVocalDoubler, b.cbWhisper, b.cbBreathControl, b.cbDeEsser, 
             b.cbChorus, b.cbRobotVoice, b.cbChipmunk, b.cbDeepVoice, b.cbTelephone, b.cbRadio, 
@@ -225,7 +200,8 @@ object AudioUiSetupHelper {
         fun fmt1(v: Double): String =
             if (v == v.toLong().toDouble()) v.toLong().toString()
             else String.format(java.util.Locale.US, "%.1f", v)
-        b.tvQualityLabel.text = "Mutu Keluaran: ${b.seekQuality.progress}%"
+        // Label Mutu Keluaran TIDAK lagi diperbarui di sini: penggeser
+        // Mutu pindah ke menu Ekspor dan labelnya diperbarui di sana.
         b.tvTempoLabel.text = "Kecepatan: " + String.format(java.util.Locale.US, "%.2fx", (b.seekTempo.progress + 50) / 100f)
         val semis = (b.seekPitch.progress - 50) / 10f
         b.tvPitchLabel.text = if (semis == 0f) "Nada: 0 (Tetap)" else "Nada: ${fmt1(semis.toDouble())} semitone"
@@ -277,7 +253,7 @@ object AudioUiSetupHelper {
         val seekBars = listOf(b.seekTempo, b.seekPitch, b.seekVolume, b.seekMaster, b.seekLimiter,
                b.seekPanning, b.seekStereo, b.seekMbIntensity, b.seekEnhancerIntensity,
                b.seekWidenerMid, b.seekWidenerSide, b.seekEchoDelay, b.seekEchoFeedback,
-               b.seekReverbRoom, b.seekReverbDamping, b.seekFadeIn, b.seekFadeOut, b.seekAutoTune, b.seekQuality,
+               b.seekReverbRoom, b.seekReverbDamping, b.seekFadeIn, b.seekFadeOut, b.seekAutoTune,
                b.seekCompThreshold, b.seekCompRatio, b.seekCompAttack, b.seekCompRelease)
         seekBars.forEach { it.setOnSeekBarChangeListener(listener) }
         refreshValueLabels(b)
@@ -287,10 +263,10 @@ object AudioUiSetupHelper {
         eqBars.forEach { it.setOnSeekBarChangeListener(listener) }
         
         val allCbs = listOf(
-            b.cbTabTrim, b.cbTabFormat, b.cbTabSpeed, b.cbTabEq, b.cbTabStereo, 
-            b.cbTabLoudness, b.cbTabDinamika, b.cbTabResample, b.cbTabStereoPro, 
+            b.cbTabTrim, b.cbTabSpeed, b.cbTabEq, b.cbTabStereo,
+            b.cbTabLoudness, b.cbTabDinamika, b.cbTabResample, b.cbTabStereoPro,
             b.cbTabVokal, b.cbTabEfekSpesial, b.cbTabEchoReverb, b.cbTabFade,
-            b.cbRemoveWatermark, b.cbRemoveMetadata, b.cbNormalizeLufs, b.cbNormalizePeak, 
+            b.cbRemoveWatermark, b.cbNormalizeLufs, b.cbNormalizePeak,
             b.cbAgc, b.cbCompressor, b.cbMultiband, b.cbSoxResample, b.cbStereoEnhancer, 
             b.cbStereoWidener, b.cbVocalDoubler, b.cbWhisper, b.cbBreathControl, b.cbDeEsser, 
             b.cbChorus, b.cbRobotVoice, b.cbChipmunk, b.cbDeepVoice, b.cbTelephone, b.cbRadio, 

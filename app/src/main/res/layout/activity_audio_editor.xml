@@ -50,7 +50,6 @@
         app:tabSelectedTextColor="#FFFFFF">
 
         <com.google.android.material.tabs.TabItem android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Potong" />
-        <com.google.android.material.tabs.TabItem android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Format" />
         <com.google.android.material.tabs.TabItem android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Nada &amp; Kecepatan" />
         <com.google.android.material.tabs.TabItem android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="EQ &amp; Master" />
         <com.google.android.material.tabs.TabItem android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Stereo" />
@@ -110,36 +109,15 @@
             </LinearLayout>
         </ScrollView>
 
-        <ScrollView
-                android:id="@+id/pageFormat"
-                android:visibility="gone"
-                xmlns:android="http://schemas.android.com/apk/res/android"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:paddingHorizontal="16dp"
-            android:paddingTop="16dp">
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
-                <CheckBox android:id="@+id/cbTabFormat" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Aktifkan Tab Format" android:textColor="#FFFFFF" android:checked="true"/>
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Format &amp; Kualitas:" android:textColor="#FFFFFF" android:textStyle="bold"/>
-                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="8dp">
-                    <Spinner android:id="@+id/spinnerFormat" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1"/>
-                    <Spinner android:id="@+id/spinnerBitrate" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:layout_marginStart="8dp"/>
-                </LinearLayout>
-                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="8dp">
-                    <Spinner android:id="@+id/spinnerSampleRate" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1"/>
-                    <Spinner android:id="@+id/spinnerQuality" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:layout_marginStart="8dp"/>
-                <TextView android:id="@+id/tvQualityLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Mutu Keluaran: 100%" android:textColor="#FFFFFF" android:textStyle="bold" android:layout_marginTop="8dp"/>
-                <SeekBar android:id="@+id/seekQuality" android:layout_width="match_parent" android:layout_height="48dp" android:max="100" android:progress="100" android:splitTrack="false" android:paddingHorizontal="16dp" android:contentDescription="Mutu keluaran dalam persen"/>
-                </LinearLayout>
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Kedalaman Bit:" android:textColor="#FFFFFF" android:textStyle="bold" android:layout_marginTop="8dp"/>
-                <Spinner android:id="@+id/spinnerBitDepth" android:layout_width="match_parent" android:layout_height="40dp"/>
-                <Spinner android:id="@+id/spinnerSaveAs" android:layout_width="match_parent" android:layout_height="40dp" android:layout_marginTop="8dp"/>
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Simpan Sebagai (nama berkas hasil):" android:textColor="#FFFFFF" android:textStyle="bold" android:layout_marginTop="8dp"/>
-                <EditText android:id="@+id/etSaveName" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:inputType="text" android:maxLines="1" android:textColor="#FFFFFF" android:textColorHint="#AAAAAA" android:hint="Nama berkas hasil" android:contentDescription="Kolom nama berkas hasil. Nama bawaan mengikuti judul dan format yang dipilih, tanpa angka panjang. Boleh diganti dengan mengetik nama sendiri sebelum menyimpan." android:importantForAutofill="no"/>
-                <CheckBox android:id="@+id/cbRemoveWatermark" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Hapus Watermark Suno (Lowpass)" android:textColor="#FFFFFF"/>
-                <CheckBox android:id="@+id/cbRemoveMetadata" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Hapus Metadata Privasi" android:textColor="#FFFFFF"/>
-            </LinearLayout>
-        </ScrollView>
+        <!-- Halaman Format DIHAPUS (perintah Lutfi 2026-12-06): pilihan
+             format/kedalaman/bitrate/laju/mutu + kolom nama hasil kini
+             tinggal di MENU EKSPOR (dialog_audio_export.xml) yang muncul
+             saat tombol Simpan diketuk. Dua kotak yang dulu tinggal di
+             halaman ini pindah tempat mengikuti sifatnya:
+             - "Hapus Metadata Privasi" = pilihan simpan, ikut ke menu
+               Ekspor.
+             - "Hapus Watermark Suno (Lowpass)" = alat penyaring yang
+               ikut terbawa pratinjau, pindah ke halaman Fade & Noise. -->
 
         <ScrollView
                 android:id="@+id/pageSpeed"
@@ -364,6 +342,7 @@
                 <CheckBox android:id="@+id/cbDeClick" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="De-click (Hilangkan Bunyi Klik)" android:textColor="#FFFFFF"/>
                 <CheckBox android:id="@+id/cbSilenceRemove" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Silence Remover (Otomatis Hapus Hening)" android:textColor="#FFFFFF"/>
                 <CheckBox android:id="@+id/cbHumRemover" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Pengurang Dengung &amp; Desis (alat baru)" android:textColor="#FFFFFF"/>
+                <CheckBox android:id="@+id/cbRemoveWatermark" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:text="Hapus Watermark Suno (Lowpass)" android:textColor="#FFFFFF"/>
             </LinearLayout>
         </ScrollView>
 
