@@ -11,6 +11,8 @@ import android.os.Environment
 import android.os.StatFs
 import android.provider.Settings
 import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.inputmethod.InputMethodManager
 import android.webkit.MimeTypeMap
 import android.widget.CheckBox
 import android.widget.EditText
@@ -93,12 +95,12 @@ class FileManagerActivity : AppCompatActivity() {
         b.tvSelectCount.visibility = View.GONE
         b.btnSelectAllTop.setOnClickListener { selectAll() }
         b.btnSearchTop.setOnClickListener {
-            b.etSearch.visibility = if (b.etSearch.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-            if (b.etSearch.visibility == View.VISIBLE) b.etSearch.requestFocus()
+            if (b.searchContainer.visibility == View.VISIBLE) closeSearch() else openSearch()
         }
+        b.btnCloseSearch.setOnClickListener { closeSearch() }
         val initialQuery = intent.getStringExtra("search_query")
         if (!initialQuery.isNullOrEmpty()) {
-            b.etSearch.visibility = View.VISIBLE
+            b.searchContainer.visibility = View.VISIBLE
             b.etSearch.setText(initialQuery)
         }
         b.btnTopNew.setOnClickListener { showCreateDialog() }
@@ -122,6 +124,38 @@ class FileManagerActivity : AppCompatActivity() {
 
         b.etSearch.doAfterTextChanged { refreshList() }
         ensurePermission()
+    }
+
+    // ===== PENCARIAN: satu ketukan tombol Cari harus LANGSUNG menulis =====
+    // Dulu tombolnya hanya mengubah tampil/sembunyi kolom (requestFocus
+    // saja): fokus TalkBack tetap di tombol, papan ketik tidak selalu
+    // muncul, jadi pengguna harus BERBURU kolomnya dulu. Kini membuka
+    // pencarian memindahkan fokus teks DAN fokus TalkBack ke kolomnya
+    // (yang tempatnya tetap, langsung di bawah bilah atas) dan
+    // memunculkan papan ketik — siap mengetik saat itu juga.
+    private fun openSearch() {
+        b.searchContainer.visibility = View.VISIBLE
+        b.etSearch.requestFocus()
+        b.etSearch.post {
+            val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+            imm.showSoftInput(b.etSearch, InputMethodManager.SHOW_IMPLICIT)
+            // Fokus TalkBack ikut pindah ke kolom: TalkBack membacakan
+            // labelnya, "Kolom pencarian".
+            b.etSearch.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+        }
+    }
+
+    // Menutup pencarian: teks dibersihkan (daftar kembali utuh lewat
+    // doAfterTextChanged), papan ketik disembunyikan, baris pencarian
+    // dilipat, dan fokus TalkBack kembali ke daftar berkas.
+    private fun closeSearch() {
+        b.etSearch.text?.clear()
+        val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+        imm.hideSoftInputFromWindow(b.etSearch.windowToken, 0)
+        b.searchContainer.visibility = View.GONE
+        b.recycler.post {
+            b.recycler.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+        }
     }
 
     // Himpunan nama isi folder saat ini pada pemuatan terakhir; dipakai
@@ -221,7 +255,7 @@ class FileManagerActivity : AppCompatActivity() {
         b.btnSort.visibility = if (!active) View.VISIBLE else View.GONE
         b.btnRefresh.visibility = if (!active) View.VISIBLE else View.GONE
         b.btnSearchTop.visibility = if (!active) View.VISIBLE else View.GONE
-        if (active) b.etSearch.visibility = View.GONE
+        if (active) b.searchContainer.visibility = View.GONE
         b.tvStorageInfo.visibility = if (!active) View.VISIBLE else View.GONE
     }
 

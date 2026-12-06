@@ -6,6 +6,8 @@ import android.graphics.Color
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.inputmethod.InputMethodManager
 import android.webkit.MimeTypeMap
 import android.widget.EditText
 import android.widget.ImageButton
@@ -48,6 +50,8 @@ class MediaManagerActivity : AppCompatActivity() {
     private var folderSizes = HashMap<String, Long>()
     private lateinit var crumbBar: LinearLayout
     private lateinit var searchBar: EditText
+    private lateinit var searchContainer: LinearLayout
+    private lateinit var btnCloseSearch: ImageButton
     private lateinit var btnSearchTop: ImageButton
     private lateinit var tvSelectCount: TextView
     private lateinit var tvSelCount: TextView
@@ -76,12 +80,21 @@ class MediaManagerActivity : AppCompatActivity() {
 
         crumbBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(24, 12, 24, 12) }
         val parent = b.recyclerMedia.parent as LinearLayout; parent.addView(crumbBar, 1)
-        searchBar = EditText(this).apply { hint = "Cari..."; setSingleLine(); textSize = 14f; setPadding(32, 12, 32, 12); visibility = View.GONE; addTextChangedListener(object : android.text.TextWatcher { override fun beforeTextChanged(s: CharSequence?, a: Int, c: Int, d: Int) {}; override fun onTextChanged(s: CharSequence?, a: Int, c: Int, d: Int) { searchQuery = s?.toString() ?: ""; applyFilter() }; override fun afterTextChanged(s: android.text.Editable?) {} }) }
-        parent.addView(searchBar, 2)
+        searchBar = EditText(this).apply { hint = "Cari..."; contentDescription = "Kolom pencarian"; setSingleLine(); textSize = 14f; setPadding(32, 12, 32, 12); addTextChangedListener(object : android.text.TextWatcher { override fun beforeTextChanged(s: CharSequence?, a: Int, c: Int, d: Int) {}; override fun onTextChanged(s: CharSequence?, a: Int, c: Int, d: Int) { searchQuery = s?.toString() ?: ""; applyFilter() }; override fun afterTextChanged(s: android.text.Editable?) {} }) }
+        btnCloseSearch = ImageButton(this).apply { setImageResource(android.R.drawable.ic_menu_close_clear_cancel); contentDescription = "Tutup Pencarian"; val tv = android.util.TypedValue(); context.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true); setBackgroundResource(tv.resourceId); setOnClickListener { closeSearch() } }
+        // Kolom pencarian dibungkus wadah berisi tombol tutup, tempatnya
+        // tetap di bawah bilah atas (indeks 2 pada induk yang sama).
+        searchContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; visibility = View.GONE
+            val btnSize = (48 * resources.displayMetrics.density).toInt()
+            addView(searchBar, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(btnCloseSearch, LinearLayout.LayoutParams(btnSize, btnSize))
+        }
+        parent.addView(searchContainer, 2)
         // Tombol cari kini dari layout (btnSearchTop): posisi, ukuran 48dp,
         // ikon, dan label "Cari" sama persis dengan Beranda & File Manager.
         btnSearchTop = b.btnSearchTop
-        btnSearchTop.setOnClickListener { searchBar.visibility = if (searchBar.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
+        btnSearchTop.setOnClickListener { if (searchContainer.visibility == View.VISIBLE) closeSearch() else openSearch() }
         tvSelectCount = TextView(this).apply { textSize = 13f; setTextColor(Color.parseColor("#00BFA5")); setPadding(16, 0, 4, 0); gravity = Gravity.CENTER; visibility = View.GONE; contentDescription = "Tandai Semua"; setOnClickListener { selectAll() } }
         (b.btnSort.parent as LinearLayout).addView(tvSelectCount, 2)
         tvSelCount = TextView(this).apply { textSize = 13f; setTextColor(Color.parseColor("#00BFA5")); setPadding(0, 0, 16, 0); gravity = Gravity.CENTER; visibility = View.GONE }
@@ -90,6 +103,35 @@ class MediaManagerActivity : AppCompatActivity() {
         b.btnTopBack.setOnClickListener { handleBack() }; b.btnSort.setOnClickListener { showSortDialog() }
         b.btnRefresh.setOnClickListener { refreshFromButton() }
         loadRoots()
+    }
+
+    // ===== PENCARIAN: satu ketukan tombol Cari harus LANGSUNG menulis =====
+    // Pola lama sama cacatnya dengan penjelajah dulu: tombolnya hanya
+    // mengubah tampil/sembunyi kolom, TANPA memindahkan fokus sama
+    // sekali — pengguna harus berburu kolomnya. Kini membuka pencarian
+    // memindahkan fokus teks DAN fokus TalkBack ke kolomnya dan
+    // memunculkan papan ketik, persis seperti di FileManagerActivity.
+    private fun openSearch() {
+        searchContainer.visibility = View.VISIBLE
+        searchBar.requestFocus()
+        searchBar.post {
+            val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+            imm.showSoftInput(searchBar, InputMethodManager.SHOW_IMPLICIT)
+            searchBar.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+        }
+    }
+
+    // Menutup pencarian: teks dibersihkan (saringan lepas), papan ketik
+    // disembunyikan, baris pencarian dilipat, fokus TalkBack kembali ke
+    // daftar berkas.
+    private fun closeSearch() {
+        searchBar.setText("")
+        val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+        imm.hideSoftInputFromWindow(searchBar.windowToken, 0)
+        searchContainer.visibility = View.GONE
+        b.recyclerMedia.post {
+            b.recyclerMedia.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+        }
     }
 
     // onResume pertama dilewati pemeriksaan segar ringan: onCreate baru
@@ -230,6 +272,7 @@ class MediaManagerActivity : AppCompatActivity() {
     private fun updateSelectionUi() {
         val active = adapter.isSelectionMode; val n = adapter.selectedFiles.size
         b.selectionToolbar.visibility = if (active) View.VISIBLE else View.GONE
+        if (active && ::searchContainer.isInitialized) searchContainer.visibility = View.GONE
         btnSearchTop.visibility = if (!active) View.VISIBLE else View.GONE
         b.btnSort.visibility = if (!active) View.VISIBLE else View.GONE
         b.btnRefresh.visibility = if (!active) View.VISIBLE else View.GONE

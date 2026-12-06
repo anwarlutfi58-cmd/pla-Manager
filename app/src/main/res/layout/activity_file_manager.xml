@@ -29,7 +29,15 @@
             <ImageButton android:id="@+id/btnTopNew" android:layout_width="40dp" android:layout_height="40dp" android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_add" android:contentDescription="Buat Folder" app:tint="?attr/colorOnPrimaryContainer" />
         </LinearLayout>
 
-        <EditText android:id="@+id/etSearch" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_margin="8dp" android:background="@drawable/bg_card" android:hint="Cari berkas..." android:contentDescription="Cari berkas" android:inputType="text" android:padding="12dp" android:visibility="gone" />
+        <!-- BARIS PENCARIAN: tempatnya TETAP langsung di bawah bilah atas.
+             Dibuka dari tombol Cari: fokus TalkBack dan kursor langsung
+             pindah ke kolomnya dan papan ketik muncul (openSearch() di
+             FileManagerActivity). Tombol silang menutup pencarian dan
+             mengembalikan fokus ke daftar berkas (closeSearch()). -->
+        <LinearLayout android:id="@+id/searchContainer" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_margin="8dp" android:gravity="center_vertical" android:orientation="horizontal" android:visibility="gone">
+            <EditText android:id="@+id/etSearch" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:background="@drawable/bg_card" android:hint="Cari berkas..." android:contentDescription="Kolom pencarian" android:imeOptions="actionSearch" android:inputType="text" android:padding="12dp" android:singleLine="true" />
+            <ImageButton android:id="@+id/btnCloseSearch" android:layout_width="48dp" android:layout_height="48dp" android:layout_marginStart="4dp" android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="Tutup Pencarian" android:src="@android:drawable/ic_menu_close_clear_cancel" />
+        </LinearLayout>
 
         <androidx.recyclerview.widget.RecyclerView android:id="@+id/recycler" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:clipToPadding="false" />
 
