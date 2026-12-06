@@ -1,7 +1,12 @@
 package com.pla.manajer.util
 
 import android.content.Context
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.os.Build
 import java.security.MessageDigest
+import kotlin.concurrent.thread
 
 /**
  * Pengendali Pemisah Suara Mode Lanjutan: menyebarkan berkas pembantu
@@ -50,6 +55,69 @@ object RouteController {
         return Pair(0, "")
     }
 
+    /**
+     * Jenis keluaran KABEL yang oleh pembantu diperlakukan sebagai
+     * tujuan "wired" (harus sama dengan targetOf() di PlaAppRoute):
+     * 3 = headset kabel, 4 = headphone kabel, 11 = perangkat USB,
+     * 22 = headset USB.
+     */
+    private val WIRED_TYPES = intArrayOf(3, 4, 11, 22)
+
+    /**
+     * Apakah keluaran kabel (headset/headphone kabel atau USB) sedang
+     * tersambung. Kelompok kedua Pemisah Suara adalah kelompok
+     * GABUNGAN Bluetooth / headset kabel (permintaan Lutfi
+     * 2026-12-07): himpunan aplikasinya tetap satu (Prefs
+     * audioSplitBtPkgs), tetapi uid-nya ditulis ke rute "wired" bila
+     * keluaran kabel tersambung, selain itu ke rute "bt" — mengikuti
+     * perangkat yang sedang aktif, tanpa kelompok ketiga.
+     */
+    fun wiredOutputConnected(ctx: Context): Boolean {
+        val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
+        return try {
+            am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.type in WIRED_TYPES }
+        } catch (_: Throwable) { false }
+    }
+
+    @Volatile private var watchingDevices = false
+
+    /**
+     * Pantau colok/cabut perangkat keluaran selama proses aplikasi
+     * hidup (dipanggil sekali dari PlaApp): bila headset kabel
+     * tersambung atau tercabut (atau perangkat lain berubah) selagi
+     * layanan menyala, peta diterapkan ulang dari latar — isi peta
+     * berubah mengikuti perangkat yang aktif, dan penjaga peta tak
+     * berubah di apply() menahan penulisan ulang yang tidak perlu.
+     * Pembantu sendiri juga aman tanpa ini: tujuan yang perangkatnya
+     * hilang tidak diberi aturan, jadi suaranya mengikuti sistem.
+     */
+    fun watchDeviceChanges(ctx: Context) {
+        if (watchingDevices) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val appCtx = ctx.applicationContext
+        val am = appCtx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        watchingDevices = true
+        try {
+            am.registerAudioDeviceCallback(object : AudioDeviceCallback() {
+                override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) =
+                    reapplyOnDeviceChange(appCtx)
+                override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) =
+                    reapplyOnDeviceChange(appCtx)
+            }, null)
+        } catch (_: Throwable) { watchingDevices = false }
+    }
+
+    private fun reapplyOnDeviceChange(appCtx: Context) {
+        val prefs = Prefs(appCtx)
+        if (!prefs.audioSplitEnabled) return
+        if (prefs.audioSplitBtPkgs.isEmpty()) return
+        thread {
+            try {
+                if (RouteBackends.current() != null) apply(appCtx, prefs)
+            } catch (_: Throwable) {}
+        }
+    }
+
     /** Terapkan persetujuan fokus ganda pengguna ke berkas penanda + pengaturan sistem. */
     fun applyMultiFocusConsent(ctx: Context, prefs: Prefs): Pair<Int, String> {
         return when (prefs.audioSplitMfConsent) {
@@ -62,7 +130,11 @@ object RouteController {
     /**
      * Tulis peta pilihan (paket per tujuan) dan nyalakan pembantu.
      * Kelompok kosong tidak ditulis; bila kedua kelompok kosong,
-     * pembantu dimatikan.
+     * pembantu dimatikan. Kelompok kedua (gabungan Bluetooth /
+     * headset kabel) ditulis di bawah kunci "wired" bila keluaran
+     * kabel sedang tersambung, selain itu di bawah kunci "bt" —
+     * satu-satunya baris kelompok itu yang ditulis mengikuti
+     * perangkat yang aktif.
      */
     fun apply(ctx: Context, prefs: Prefs): Pair<Int, String> {
         var r = deploy(ctx, prefs)
@@ -73,9 +145,10 @@ object RouteController {
             prefs.routeLastMap = ""
             return stop()
         }
+        val btKey = if (wiredOutputConnected(ctx)) "wired" else "bt"
         val sb = StringBuilder()
         if (speaker.isNotEmpty()) sb.append("speaker:").append(speaker.joinToString(",")).append('\n')
-        if (bt.isNotEmpty()) sb.append("bt:").append(bt.joinToString(",")).append('\n')
+        if (bt.isNotEmpty()) sb.append(btKey).append(':').append(bt.joinToString(",")).append('\n')
         val mapContent = sb.toString()
         // PENJAGA PETA TAK BERUBAH: apply() dipanggil dari banyak
         // jalan (saklar kartu Beranda, sambung ulang ADB, bootstrap

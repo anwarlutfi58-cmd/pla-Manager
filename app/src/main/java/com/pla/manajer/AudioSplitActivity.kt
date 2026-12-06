@@ -166,7 +166,8 @@ class AudioSplitActivity : AppCompatActivity() {
     // ADB bawaan (sambungan ADB ke HP sendiri lewat Debugging Nirkabel,
     // tanpa memasang apa pun) atau Shizuku bila ada — dan memasang
     // aturan keluaran AudioPolicy per aplikasi yang dicentang pengguna
-    // ke dua kelompok: speaker HP atau speaker Bluetooth. Aturan mati
+    // ke dua kelompok: speaker HP atau Bluetooth / headset kabel
+    // (kelompok kedua gabungan, mengikuti perangkat yang aktif). Aturan mati
     // bersama proses pembantu, jadi suara tidak pernah bisu permanen.
     // Hanya Android 12+; di bawah itu bagian ini hanya berisi
     // penjelasan (Realme C30 Android 11 memang di luar syarat).
@@ -228,7 +229,7 @@ class AudioSplitActivity : AppCompatActivity() {
             val s = prefs.audioSplitSpeakerPkgs.size
             val bt = prefs.audioSplitBtPkgs.size
             return if (!prefs.audioSplitEnabled) "Status: Pemisahan suara NONAKTIF: saklar mati."
-            else "Status: Pemisahan suara AKTIF — $s aplikasi di speaker HP, $bt aplikasi di speaker Bluetooth."
+            else "Status: Pemisahan suara AKTIF — $s aplikasi di speaker HP, $bt aplikasi di Bluetooth / headset kabel."
         }
 
         fun refreshStatusLine() {
@@ -318,7 +319,7 @@ class AudioSplitActivity : AppCompatActivity() {
             val bt = groupSummary(prefs.audioSplitBtPkgs)
             b.tvSplitBtSummary.text = bt
             b.llSplitGroupBt.contentDescription =
-                "Aplikasi di speaker Bluetooth. $bt. Ketuk untuk memilih aplikasi di speaker Bluetooth."
+                "Aplikasi di Bluetooth / headset kabel. $bt. Ketuk untuk memilih aplikasi di Bluetooth / headset kabel."
         }
 
         b.llSplitGroupSpeaker.setOnClickListener {
@@ -452,16 +453,23 @@ class AudioSplitActivity : AppCompatActivity() {
                 if (checkedPkgs.isEmpty()) {
                     lines += "Belum ada aplikasi yang dicentang."
                 }
+                // Kelompok kedua GABUNGAN: target yang berlaku mengikuti
+                // perangkat yang sedang aktif — headset kabel bila
+                // tersambung, selain itu Bluetooth (sama dengan kunci
+                // peta yang ditulis RouteController.apply).
+                val btWiredActive = RouteController.wiredOutputConnected(applicationContext)
+                val btTargetName = if (btWiredActive) "headset kabel" else "Bluetooth"
+                val btMatchTypes = if (btWiredActive) intArrayOf(3, 4, 11, 22) else intArrayOf(8, 26, 27)
                 for ((pkg, targetGroup) in checkedPkgs) {
                     val label = labels[pkg] ?: pkg
-                    val targetName = if (targetGroup == "speaker") "speaker HP" else "speaker Bluetooth"
+                    val targetName = if (targetGroup == "speaker") "speaker HP" else btTargetName
                     val uid = try { packageManager.getApplicationInfo(pkg, 0).uid } catch (_: Throwable) { -1 }
                     val dev = if (uid >= 0) play[uid] else null
                     lines += when {
                         uid < 0 -> "- $label (target $targetName): aplikasinya sudah tidak terpasang."
                         dev == null -> "- $label (target $targetName): sedang tidak memutar suara."
                         targetGroup == "speaker" && dev == 2 -> "- $label (target speaker HP): sedang diputar di speaker HP. Sesuai."
-                        targetGroup == "bt" && (dev == 8 || dev == 26 || dev == 27) -> "- $label (target speaker Bluetooth): sedang diputar di speaker Bluetooth. Sesuai."
+                        targetGroup == "bt" && dev != null && dev in btMatchTypes -> "- $label (target $targetName): sedang diputar di ${deviceTypeName(dev)}. Sesuai."
                         else -> "- $label (target $targetName): sedang diputar di ${deviceTypeName(dev)}. TIDAK SESUAI — hentikan lalu putar ulang aplikasinya."
                     }
                 }

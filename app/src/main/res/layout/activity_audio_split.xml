@@ -5,7 +5,7 @@
      ID-ID view dipertahankan sama agar logika tidak berubah.
      Susunan layar (perintah Lutfi 2026-12-07): saklar utama
      pemisahan PALING ATAS, lalu pilihan keluaran pemutar musik,
-     lalu dua baris kelompok aplikasi (speaker HP, Bluetooth);
+     lalu dua baris kelompok aplikasi (speaker HP, Bluetooth / headset kabel);
      unsur lain (status + tombol sambungan, periksa status)
      di BAWAH keempat blok itu. TANPA judul bagian
      dan TANPA teks penjelasan — hanya label kontrol pendek +
@@ -121,7 +121,7 @@
                         android:textSize="13sp" />
                 </LinearLayout>
 
-                <!-- (4) Kelompok Bluetooth -->
+                <!-- (4) Kelompok Bluetooth / headset kabel (gabungan) -->
                 <LinearLayout
                     android:id="@+id/llSplitGroupBt"
                     android:layout_width="match_parent"
@@ -136,7 +136,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Aplikasi di speaker Bluetooth"
+                        android:text="Aplikasi di Bluetooth / headset kabel"
                         android:textSize="14sp"
                         android:textStyle="bold" />
 

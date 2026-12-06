@@ -8,6 +8,7 @@ import androidx.core.content.ContextCompat
 import com.pla.manajer.data.AppDatabase
 import com.pla.manajer.util.AccentColors
 import com.pla.manajer.util.Prefs
+import com.pla.manajer.util.RouteController
 import java.util.Collections
 import java.util.WeakHashMap
 
@@ -28,6 +29,13 @@ class PlaApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Pemantau perangkat keluaran untuk Pemisah Suara Mode
+        // Lanjutan: kelompok gabungan Bluetooth / headset kabel
+        // harus berpindah rute mengikuti perangkat yang aktif
+        // (colok/cabut headset kabel memicu penerapan ulang peta).
+        // Pendaftarannya murah dan badannya hanya bekerja bila
+        // layanan menyala dan kelompok itu terisi.
+        RouteController.watchDeviceChanges(this)
         // Warna aksen aplikasi (permintaan Lutfi 2026-12-05):
         // sebelum halaman mana pun dibuat, timpa atribut aksen tema
         // (colorPrimary dan keluarganya) dengan overlay warna

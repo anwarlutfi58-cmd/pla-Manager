@@ -15,8 +15,9 @@ import kotlin.concurrent.thread
 
 /**
  * Halaman pilih aplikasi untuk SATU kelompok keluaran Pemisah Suara
- * Mode Lanjutan (speaker HP atau speaker Bluetooth), dibuka dari
- * baris kelompok di layar Pemisah Suara (AudioSplitActivity).
+ * Mode Lanjutan (speaker HP atau Bluetooth / headset kabel —
+ * kelompok kedua adalah gabungan yang mengikuti perangkat aktif),
+ * dibuka dari baris kelompok di layar Pemisah Suara (AudioSplitActivity).
  *
  * Susunan ini meniru tangkapan layar rujukan (SplitAudio) yang dikirim
  * Lutfi 2026-12-05: pilihan aplikasi tidak lagi satu daftar panjang
@@ -48,8 +49,8 @@ class SplitAppPickerActivity : AppCompatActivity() {
         RouteAdb.init(this)
 
         val isSpeaker = intent.getStringExtra(EXTRA_GROUP) != GROUP_BT
-        val groupName = if (isSpeaker) "speaker HP" else "speaker Bluetooth"
-        b.tvPickerTitle.text = if (isSpeaker) "Aplikasi di speaker HP" else "Aplikasi di speaker Bluetooth"
+        val groupName = if (isSpeaker) "speaker HP" else "Bluetooth / headset kabel"
+        b.tvPickerTitle.text = if (isSpeaker) "Aplikasi di speaker HP" else "Aplikasi di Bluetooth / headset kabel"
         b.tvPickerTitle.contentDescription = "Pilih aplikasi di $groupName"
 
         fun selected(): Set<String> =
