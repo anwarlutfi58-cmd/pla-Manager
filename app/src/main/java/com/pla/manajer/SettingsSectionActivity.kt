@@ -311,6 +311,21 @@ class SettingsSectionActivity : AppCompatActivity() {
             Toast.makeText(this, if (isChecked) "Suara selesai operasi berkas AKTIF" else "Suara selesai operasi berkas MATI", Toast.LENGTH_SHORT).show()
             if (isChecked) CompletionSound.play(this)
         }
+        // Saklar INDUK Pemisah Suara (perintah Lutfi 2026-12-06):
+        // selalu bisa dijangkau dari sini. Kunci Prefs yang sama
+        // dengan saklar di layar Pemisah Suara
+        // (audioSplitCardEnabled). Mati = tombol grid DAN kartu
+        // Pemisah Suara tidak tampil di Beranda; menyala = keduanya
+        // tampil. Dulu di sini hanya ada teks petunjuk, dan tombol
+        // grid di Beranda tampil terus walau fitur belum diaktifkan.
+        v.swSplitMaster.isChecked = prefs.audioSplitCardEnabled
+        v.swSplitMaster.setOnCheckedChangeListener { _, isChecked ->
+            prefs.audioSplitCardEnabled = isChecked
+            Toast.makeText(this,
+                if (isChecked) "Pemisah Suara diaktifkan. Tombol dan kartu Pemisah Suara sekarang muncul di Beranda."
+                else "Pemisah Suara dimatikan. Tombol dan kartunya disembunyikan dari Beranda.",
+                Toast.LENGTH_SHORT).show()
+        }
     }
 
     // ===== Menu Editor Teks dan Aksesibilitas =====

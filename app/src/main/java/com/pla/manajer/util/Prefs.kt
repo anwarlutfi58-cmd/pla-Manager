@@ -333,6 +333,16 @@ class Prefs(context: Context) {
         get() = prefs.getString("route_deployed_hash", "") ?: ""
         set(value) = prefs.edit().putString("route_deployed_hash", value).apply()
 
+    // Isi peta pilihan terakhir yang ditulis RouteController.apply.
+    // Dipakai penjaga di apply(): bila isi petanya sama dengan yang
+    // sedang berlaku dan pembantu masih berjalan, berkas peta TIDAK
+    // ditulis ulang — menulis ulang memicu pembantu membaca ulang
+    // peta dan memasang ulang kebijakannya (suara yang sedang diputar
+    // bisa tersentak) tanpa ada perubahan apa pun.
+    var routeLastMap: String
+        get() = prefs.getString("route_last_map", "") ?: ""
+        set(value) = prefs.edit().putString("route_last_map", value).apply()
+
     // ===== Efek suara PEMUTAR (hanya sesi pemutar aplikasi ini) =====
     // Aturan centang Lutfi: saklar mati = efek TIDAK ditempelkan sama
     // sekali ke sesi pemutar (bukan sekadar dinonaktifkan). Bawaan MATI:

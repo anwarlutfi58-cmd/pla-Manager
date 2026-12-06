@@ -69,12 +69,30 @@ object RouteController {
         if (r.first != 0) return r
         val speaker = prefs.audioSplitSpeakerPkgs.sorted()
         val bt = prefs.audioSplitBtPkgs.sorted()
-        if (speaker.isEmpty() && bt.isEmpty()) return stop()
+        if (speaker.isEmpty() && bt.isEmpty()) {
+            prefs.routeLastMap = ""
+            return stop()
+        }
         val sb = StringBuilder()
         if (speaker.isNotEmpty()) sb.append("speaker:").append(speaker.joinToString(",")).append('\n')
         if (bt.isNotEmpty()) sb.append("bt:").append(bt.joinToString(",")).append('\n')
-        r = RouteBackends.writeFile(PKGMAP_PATH, sb.toString().toByteArray(Charsets.UTF_8), "644", 30)
+        val mapContent = sb.toString()
+        // PENJAGA PETA TAK BERUBAH: apply() dipanggil dari banyak
+        // jalan (saklar kartu Beranda, sambung ulang ADB, bootstrap
+        // layar) — juga saat pilihan pengguna TIDAK berubah sama
+        // sekali. Menulis ulang berkas peta pada keadaan itu membuat
+        // pembantu membaca ulang petanya dan memasang ulang
+        // kebijakan dari nol (putaran utamanya mencabut kebijakan
+        // setiap waktu-ubah berkas berubah), sehingga suara yang
+        // sedang terputar tersentak tanpa sebab. Bila isinya sama
+        // dengan yang terakhir ditulis DAN pembantu masih berjalan,
+        // tidak ada yang perlu dilakukan.
+        if (mapContent == prefs.routeLastMap && routerPid() != null) {
+            return Pair(0, "")
+        }
+        r = RouteBackends.writeFile(PKGMAP_PATH, mapContent.toByteArray(Charsets.UTF_8), "644", 30)
         if (r.first != 0) return r
+        prefs.routeLastMap = mapContent
         applyMultiFocusConsent(ctx, prefs)
         return RouteBackends.run("sh $SH_PATH startmap", 30)
     }

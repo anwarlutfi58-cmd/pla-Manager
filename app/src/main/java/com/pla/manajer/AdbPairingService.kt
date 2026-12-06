@@ -17,8 +17,11 @@ import kotlin.concurrent.thread
  * pengguna tetap berada di layar kode Debugging Nirkabel.
  * Notifikasi layanannya adalah notifikasi pairing yang sama
  * (ID sama): tahapnya berganti dari "sedang memasangkan" menjadi
- * hasil akhir, dan notifikasi hasil DILEPAS (detach) agar tetap
- * tampil sesudah layanan berhenti.
+ * hasil akhir. Sesudah ADB tersambung, AdbPairingWorker MEMBATALKAN
+ * notifikasi itu (perintah Lutfi 2026-12-06: notifikasi pairing
+ * tidak menetap); stopForeground di bawah memakai DETACH agar
+ * notifikasi kegagalan (kolom ketik ulang) yang dipasang pekerja
+ * tidak ikut terhapus saat layanan berhenti.
  */
 class AdbPairingService : Service() {
 

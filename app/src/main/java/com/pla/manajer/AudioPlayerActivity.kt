@@ -24,6 +24,7 @@ import com.pla.manajer.ui.GlobalEqualizerActivity
 import com.pla.manajer.util.GlobalFxEngine
 import com.pla.manajer.util.MusicPlaybackService
 import com.pla.manajer.util.NotificationHelper
+import com.pla.manajer.util.PlaAudioFx
 import com.pla.manajer.util.PlaMediaPlayer
 import com.pla.manajer.util.Prefs
 import java.io.File
@@ -415,13 +416,14 @@ class AudioPlayerActivity : AppCompatActivity() {
      * Menu EFEK SUARA PEMUTAR — isinya MENYESUAIKAN Equalizer Global
      * secara otomatis (aturan Lutfi, 2026-12-06):
      * - Equalizer Global MENYALA (Prefs.eqEnabled): menu menampilkan
-     *   cermin baca setelan Equalizer Global (32 pita + Bass Boost
-     *   global, persis seperti di layarnya) karena suara pemutar
-     *   memang diproses mesin global; tidak ada saklar cermin manual,
-     *   dan Equalizer/Bass milik pemutar TIDAK ikut bekerja (dicegah
-     *   di ensurePlayerEq/ensurePlayerBass) agar tidak dobel proses.
-     *   Mengubah pita dilakukan di layar Equalizer Global (tombol ada
-     *   di menu ini).
+     *   PENGGESER Equalizer Global itu sendiri (32 pita + Bass Boost
+     *   global, terikat simpanan yang sama dan diterapkan lewat
+     *   PlaAudioFx.applyAll seperti di layar Equalizer Global) karena
+     *   suara pemutar memang diproses mesin global; tidak ada saklar
+     *   cermin manual, dan Equalizer/Bass milik pemutar TIDAK ikut
+     *   bekerja (dicegah di ensurePlayerEq/ensurePlayerBass) agar
+     *   tidak dobel proses. (Sebelum perbaikan 2026-12-06 bagian ini
+     *   hanya baris teks baca-saja yang tidak bisa digeser.)
      * - Equalizer Global MATI: menu berisi hanya 1) Equalizer Pemutar
      *   (audiofx sesi pemutar, milik aplikasi ini) dan 2) Penguat Bass
      *   Pemutar — equalizer bawaan Android milik pemutar itu sendiri.
@@ -436,6 +438,10 @@ class AudioPlayerActivity : AppCompatActivity() {
      * menunggu lagu berikutnya.
      */
     private fun showPlayerEffectsDialog() {
+        // PlaAudioFx menyimpan Prefs-nya sendiri (lateinit): pastikan
+        // sudah diinisialisasi sebelum penggeser global di bawah
+        // memanggil applyAll() — init() idempoten.
+        PlaAudioFx.init(this)
         val scroll = android.widget.ScrollView(this)
         val layout = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
@@ -460,29 +466,75 @@ class AudioPlayerActivity : AppCompatActivity() {
         layout.addView(note("Menu ini menyesuaikan Equalizer Global secara otomatis: bila Equalizer Global menyala, pemutar mengikuti setelan Equalizer Global; bila mati, pemutar memakai equalizer bawaan Android miliknya sendiri."))
 
         if (fxPrefs.eqEnabled) {
-        // ===== GLOBAL MENYALA: CERMIN BACA EQUALIZER GLOBAL =====
+        // ===== GLOBAL MENYALA: PENGGESER EQUALIZER GLOBAL =====
         // Tidak ada saklar cermin manual di sini — tampilannya
         // mengikuti saklar Equalizer Global di Pengaturan dengan
-        // sendirinya. Nilai yang ditampilkan dibaca dari simpanan
-        // yang sama dengan layar Equalizer Global (Prefs.getEqLevel
-        // per frekuensi ISO + bassBoost), jadi selalu sama persis.
+        // sendirinya. PENGGESER DI SINI SUNGGUHAN (perbaikan
+        // 2026-12-06: sebelumnya hanya baris TEKS baca-saja, jadi
+        // Lutfi mencoba menggesernya dan tidak bisa): nilainya
+        // terikat pada simpanan Equalizer Global yang sama
+        // (Prefs.getEqLevel per frekuensi + bassBoost) dan setiap
+        // perubahan diterapkan saat itu juga lewat jalan yang sama
+        // persis dengan layar Equalizer Global (PlaAudioFx.applyAll)
+        // — mengubah dari pemutar = mengubah setelan global itu
+        // sendiri, bukan salinannya.
         layout.addView(header("Mengikuti Equalizer Global"))
-        layout.addView(note("Equalizer Global sedang MENYALA. Suara pemutar ini diproses oleh Equalizer Global, jadi setelan yang tampil di bawah ini adalah setelan Equalizer Global itu sendiri. Equalizer Pemutar dan Penguat Bass Pemutar TIDAK ikut bekerja dalam keadaan ini, agar satu lagu tidak diproses dua kali. Untuk mengubah pita, buka layar Equalizer Global."))
+        layout.addView(note("Equalizer Global sedang MENYALA. Suara pemutar ini diproses oleh Equalizer Global, dan penggeser di bawah ini adalah setelan Equalizer Global itu sendiri — menggesernya mengubah setelan global saat itu juga. Equalizer Pemutar dan Penguat Bass Pemutar TIDAK ikut bekerja dalam keadaan ini, agar satu lagu tidak diproses dua kali."))
         layout.addView(android.widget.TextView(this).apply {
             text = "Status: Equalizer Global MENYALA — pemutar mengikuti Equalizer Global"
             contentDescription = "Status: Equalizer Global MENYALA — pemutar mengikuti Equalizer Global"
             setTextColor(0xFF80CBC4.toInt())
             setPadding(0, 4, 0, 4)
         })
-        layout.addView(note("Bass Boost Global: ${fxPrefs.bassBoost / 10}%"))
+        val bassLabel = android.widget.TextView(this).apply {
+            text = "Bass Boost Global: ${fxPrefs.bassBoost / 10}%"
+            setTextColor(0xFFFFFFFF.toInt())
+            setPadding(0, 16, 0, 0)
+        }
+        layout.addView(bassLabel)
+        layout.addView(SeekBar(this).apply {
+            max = 1000
+            progress = fxPrefs.bassBoost
+            contentDescription = "Penggeser Bass Boost Global, ${fxPrefs.bassBoost / 10} persen"
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                    if (fromUser) {
+                        fxPrefs.bassBoost = p
+                        bassLabel.text = "Bass Boost Global: ${p / 10}%"
+                        contentDescription = "Penggeser Bass Boost Global, ${p / 10} persen"
+                        PlaAudioFx.applyAll()
+                    }
+                }
+                override fun onStartTrackingTouch(sb: SeekBar?) {}
+                override fun onStopTrackingTouch(sb: SeekBar?) {}
+            })
+        })
         for (freq in GlobalFxEngine.ISO_FREQS) {
-            val db = fxPrefs.getEqLevel(freq)
             val freqText = if (freq >= 1000) "${freq / 1000} kHz" else "$freq Hz"
-            layout.addView(android.widget.TextView(this).apply {
-                text = "$freqText : $db dB"
-                contentDescription = "Pita Equalizer Global $freqText, $db desibel"
+            val savedDb = fxPrefs.getEqLevel(freq)
+            val bandLabel = android.widget.TextView(this).apply {
+                text = "$freqText : $savedDb dB"
                 setTextColor(0xFFFFFFFF.toInt())
-                setPadding(0, 10, 0, 0)
+                setPadding(0, 16, 0, 0)
+            }
+            layout.addView(bandLabel)
+            layout.addView(SeekBar(this).apply {
+                max = 30
+                progress = savedDb + 15
+                contentDescription = "Pita Equalizer Global $freqText, $savedDb desibel"
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                        if (fromUser) {
+                            val db = p - 15
+                            fxPrefs.setEqLevel(freq, db)
+                            bandLabel.text = "$freqText : $db dB"
+                            contentDescription = "Pita Equalizer Global $freqText, $db desibel"
+                            PlaAudioFx.applyAll()
+                        }
+                    }
+                    override fun onStartTrackingTouch(sb: SeekBar?) {}
+                    override fun onStopTrackingTouch(sb: SeekBar?) {}
+                })
             })
         }
         layout.addView(android.widget.Button(this).apply {

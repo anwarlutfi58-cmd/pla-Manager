@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Menu Suara dan Equalizer. Bagian Pemisah Suara (dasar + Mode
-     Lanjutan) SUDAH DIPINDAH keluar dari sini (permintaan Lutfi
-     2026-12-06) ke layar berdiri sendiri AudioSplitActivity —
-     tidak dobel: di Pengaturan hanya tersisa Equalizer Global dan
-     Suara Operasi Berkas. -->
+<!-- Menu Suara dan Equalizer. Isi Pemisah Suara (dasar + Mode
+     Lanjutan) tinggal di layar berdiri sendiri AudioSplitActivity;
+     di sini hanya ada saklar INDUK pengaktifannya (perintah Lutfi
+     2026-12-06: saklarnya selalu bisa dijangkau dari Pengaturan),
+     selain Equalizer Global dan Suara Operasi Berkas. -->
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
@@ -58,7 +58,24 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
-        android:text="Pemisah Suara sekarang menjadi fitur berdiri sendiri dengan layarnya sendiri, sederajat Edit Foto, Edit Audio, dan Equalizer. Buka lewat tombol Pemisah Suara di Beranda."
+        android:text="Pemisah Suara"
+        android:textSize="16sp"
+        android:textStyle="bold"
+        android:contentDescription="Bagian Pemisah Suara" />
+
+    <com.google.android.material.materialswitch.MaterialSwitch
+        android:id="@+id/swSplitMaster"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="Aktifkan Pemisah Suara"
+        android:textSize="14sp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="Saklar induk fitur Pemisah Suara. Menyala: tombol dan kartu Pemisah Suara tampil di Beranda. Mati: keduanya tidak tampil di Beranda. Pengaturan rincinya ada di layar Pemisah Suara."
         android:textSize="13sp" />
 
 </LinearLayout>

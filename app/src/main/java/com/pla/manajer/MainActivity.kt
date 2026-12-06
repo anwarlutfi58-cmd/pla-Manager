@@ -130,9 +130,13 @@ class MainActivity : AppCompatActivity() {
         b.cardEditVideo.setOnClickListener { startActivity(Intent(this, VideoEditorActivity::class.java)) }
         b.cardTxtPdf.setOnClickListener { startActivity(Intent(this, TxtPdfActivity::class.java)) }
         b.cardGlobalEq.setOnClickListener { startActivity(Intent(this, GlobalEqualizerActivity::class.java)) }
-        // Pemisah Suara berdiri sendiri (2026-12-06): tombol grid ini
-        // selalu tampil, sederajat Edit Foto / Edit Audio / Equalizer,
-        // dan membuka layar Pemisah Suara penuhnya sendiri.
+        // Pemisah Suara berdiri sendiri: tombol grid ini membuka layar
+        // Pemisah Suara penuhnya sendiri. ATURAN BERANDA (Lutfi,
+        // ditegaskan lagi 2026-12-06): fitur yang BELUM diaktifkan
+        // tidak tampil di Beranda — tombol ini hanya muncul bila
+        // saklar induk "Aktifkan Pemisah Suara" menyala (Pengaturan >
+        // Suara dan Equalizer, atau layar Pemisah Suara; kunci Prefs
+        // yang sama). Keadaannya diselaraskan di onResume.
         b.cardAudioSplitButton.setOnClickListener { startActivity(Intent(this, AudioSplitActivity::class.java)) }
 
         b.btnRefresh.setOnClickListener { refreshFromButton() }
@@ -325,6 +329,12 @@ class MainActivity : AppCompatActivity() {
             b.cardGlobalEq.visibility = View.GONE
             try { stopService(Intent(this, GlobalEqualizerService::class.java)) } catch (_: Exception) {}
         }
+
+        // Tombol grid Pemisah Suara mengikuti saklar induk yang sama
+        // dengan kartunya: mati = tombol DAN kartu sama-sama tidak
+        // tampil di Beranda; menyala = keduanya tampil.
+        b.cardAudioSplitButton.visibility =
+            if (prefs.audioSplitCardEnabled) View.VISIBLE else View.GONE
 
         // Kartu Pemisah Suara: tampil hanya bila fitur diaktifkan di
         // layar Pemisah Suara (dan HP menjalankan Android 12+);

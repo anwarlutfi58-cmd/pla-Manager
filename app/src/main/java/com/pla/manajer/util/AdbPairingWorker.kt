@@ -85,9 +85,13 @@ object AdbPairingWorker {
         if (prefs.audioSplitEnabled && RouteBackends.current() != null) {
             try { RouteController.apply(appCtx, prefs) } catch (_: Throwable) {}
         }
-        AdbPairingNotifier.showResult(appCtx,
-            "ADB tersambung (jalur lokal, tanpa Wi-Fi). Pemisah Suara Mode Lanjutan " +
-                "siap dipakai, dan sesudah ini sambungan pulih sendiri sesudah HP " +
-                "dinyalakan ulang. Ketuk notifikasi ini untuk membuka layar Pemisah Suara.")
+        // Notifikasi pairing TIDAK menetap (perintah Lutfi
+        // 2026-12-06): begitu ADB tersambung, notifikasi kolom kode
+        // ini DIBATALKAN — seperti notifikasi pemutar musik yang
+        // hilang sesudah selesai. Ia hanya hidup selama langkah
+        // pairing (kolom kode / sedang memasangkan / gagal dan bisa
+        // ketik ulang). Keadaan tersambung terbaca di layar Pemisah
+        // Suara; tidak ada notifikasi hasil yang tertinggal.
+        AdbPairingNotifier.cancel(appCtx)
     }
 }

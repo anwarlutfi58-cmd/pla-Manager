@@ -1,8 +1,10 @@
 package com.pla.manajer.util
 
+import android.content.ContentUris
 import android.content.Context
 import android.media.MediaScannerConnection
 import android.os.Environment
+import android.provider.MediaStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -11,22 +13,37 @@ import java.io.File
 import kotlin.coroutines.resume
 
 /**
- * Pindai ulang media untuk tombol "Segarkan".
+ * Pendamaian media untuk tombol "Segarkan" (diperbaiki 2026-12-06).
  *
- * Selama ini aplikasi TIDAK pernah meminta pemindaian ulang: semua
- * daftar dan angka Beranda hanya membaca MediaStore apa adanya, dan
- * MediaScannerConnection.scanFile hanya dipanggil untuk berkas tunggal
- * yang dibuat/diubah aplikasi sendiri (ekspor audio, hasil TXT ke PDF,
- * ganti nama). Berkas yang baru disalin aplikasi lain atau lewat kabel
- * data baru muncul setelah pemindai sistem Android kebetulan lewat —
- * bisa lama — sehingga terasa "harus hapus data / instal ulang".
+ * CARA LAMA — dan sebab Segarkan terasa "belum berfungsi" pada uji
+ * Lutfi: helper ini hanya MENYERAHKAN berkas yang ADA di disk ke
+ * pemindai sistem, dalam kelompok-kelompok yang seluruhnya dibatasi
+ * 30 detik. Dua kegagalan mengikuti dari rancangan itu:
+ * 1. Berkas yang sudah DIHAPUS tidak pernah dibersihkan: baris
+ *    MediaStore-nya tidak disentuh apa pun (yang diserahkan ke
+ *    pemindai hanya jalur yang masih ada), jadi hantunya bertahan.
+ * 2. Berkas BARU (mis. hasil simpan editor audio) sering tidak
+ *    sempat terindeks: pustaka Lutfi berisi belasan ribu berkas
+ *    media, dan antrean pindai ribuan berkas lama yang sebenarnya
+ *    sudah terindeks menghabiskan batas 30 detik sebelum folder
+ *    berkas baru tercapai.
  *
- * Helper ini menelusuri pohon berkas di memori internal + kartu SD
- * (melewati Android/data dan Android/obb, yang memang tidak pernah
- * ditampilkan aplikasi), mengumpulkan berkas media/dokumen, lalu
- * menyerahkannya ke MediaScannerConnection dalam kelompok-kelompok
- * sampai pemindai selesai (atau batas waktu tercapai). Sesudah itu
- * kueri MediaStore biasa akan menemukan berkas barunya.
+ * CARA BARU — damai dua arah, terarah, dan cepat:
+ * 1. Kumpulkan jalur berkas media di disk (penelusuran yang sama).
+ * 2. Baca peta MediaStore (koleksi Files: _ID + DATA).
+ * 3. BARIS BASI: jalur terindeks yang berkasnya sudah tidak ada di
+ *    disk DAN volumenya sedang terpasang → barisnya DIHAPUS dari
+ *    MediaStore (penghapusan baris Files menjalar ke koleksi
+ *    Gambar/Audio/Video karena tabelnya sama), dan jalurnya ikut
+ *    diserahkan ke pemindai sebagai pengaman. Penjaga volume itu
+ *    penting: kartu SD yang sedang tidak terpasang membuat semua
+ *    berkasnya "tidak ada", dan barisnya TIDAK boleh ikut terhapus.
+ * 4. BERKAS BARU: hanya berkas di disk yang BELUM terindeks yang
+ *    diserahkan ke pemindai — biasanya segelintir, jadi selesai
+ *    dalam hitungan detik walau pustakanya besar.
+ * Sesudah rescan() kembali, kueri biasa (daftar kategori, angka
+ * Beranda, pemeriksaan segar onResume) membaca keadaan yang sudah
+ * didamaikan ini.
  */
 object MediaRescanHelper {
 
@@ -38,23 +55,112 @@ object MediaRescanHelper {
     // penyimpanan yang sangat besar.
     private const val MAX_FILES = 20000
     private const val BATCH_SIZE = 400
-    private const val SCAN_TIMEOUT_MS = 30000L
+    // Batas waktu seluruh penyerahan ke pemindai. Daftar yang
+    // diserahkan sekarang hanya berkas baru + jalur basi (biasanya
+    // sedikit), jadi batas ini hanya pengaman terakhir.
+    private const val SCAN_TIMEOUT_MS = 120000L
 
     /**
-     * Jalankan pemindaian ulang. Mengembalikan jumlah berkas yang
-     * diserahkan ke pemindai sistem (bukan jumlah berkas baru — itu
-     * diukur pemanggil dengan membandingkan hitungan sebelum/sesudah).
+     * Jalankan pendamaian. Mengembalikan jumlah jalur yang diserahkan
+     * ke pemindai sistem (berkas baru + jalur basi) — jumlah berkas
+     * barunya sendiri diukur pemanggil dengan membandingkan hitungan
+     * sebelum/sesudah, seperti sebelumnya.
      */
     suspend fun rescan(context: Context): Int {
         val appContext = context.applicationContext
-        val paths = withContext(Dispatchers.IO) { collectPaths(appContext) }
-        if (paths.isEmpty()) return 0
+        val toScan = withContext(Dispatchers.IO) { reconcile(appContext) }
+        if (toScan.isEmpty()) return 0
         withTimeoutOrNull(SCAN_TIMEOUT_MS) {
-            for (batch in paths.chunked(BATCH_SIZE)) {
+            for (batch in toScan.chunked(BATCH_SIZE)) {
                 scanBatch(appContext, batch.toTypedArray())
             }
         }
-        return paths.size
+        return toScan.size
+    }
+
+    /**
+     * Inti pendamaian (benang IO): kembalikan daftar jalur yang perlu
+     * diserahkan ke pemindai (berkas baru + jalur basi), sambil
+     * menghapus baris MediaStore yang basi dari sisi aplikasi.
+     */
+    private fun reconcile(context: Context): List<String> {
+        val diskPaths = collectPaths(context)
+        val diskSet = diskPaths.toHashSet()
+
+        // Peta MediaStore sekarang: jalur -> _ID (koleksi Files
+        // memuat semua baris media + dokumen).
+        val indexed = HashMap<String, Long>()
+        try {
+            val filesUri = MediaStore.Files.getContentUri("external")
+            context.contentResolver.query(
+                filesUri,
+                arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DATA),
+                null, null, null
+            )?.use { cursor ->
+                val idIdx = cursor.getColumnIndex(MediaStore.MediaColumns._ID)
+                val dataIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
+                while (cursor.moveToNext()) {
+                    val path = if (dataIdx >= 0) cursor.getString(dataIdx) else null
+                    if (!path.isNullOrEmpty() && idIdx >= 0) {
+                        indexed[path] = cursor.getLong(idIdx)
+                    }
+                }
+            }
+        } catch (_: Exception) { /* peta kosong: semua berkas disk dianggap baru */ }
+
+        val toScan = ArrayList<String>()
+
+        // --- arah 1: baris basi (berkas sudah tidak ada) ---
+        if (indexed.isNotEmpty()) {
+            val filesUri = MediaStore.Files.getContentUri("external")
+            for ((path, id) in indexed) {
+                if (path in diskSet) continue
+                val f = File(path)
+                if (f.exists()) continue
+                // Berkas di bawah Android/data|obb tidak pernah
+                // ditampilkan aplikasi dan tidak dikumpulkan dalam
+                // penelusuran disk; jangan sentuh barisnya.
+                if (path.contains("/Android/data/") || path.contains("/Android/obb/")) continue
+                // Hanya bersihkan bila volume tempat berkas itu
+                // berada sedang terpasang — kartu SD yang tercabut
+                // tidak boleh membuat baris-barisnya terhapus.
+                if (!isVolumeMounted(path)) continue
+                try {
+                    context.contentResolver.delete(
+                        ContentUris.withAppendedId(filesUri, id), null, null
+                    )
+                } catch (_: Exception) { /* pemindai di bawah jadi pengaman */ }
+                // Serahkan juga jalurnya ke pemindai: memindai jalur
+                // yang sudah tidak ada membuat pemindai sistem
+                // membersihkan baris sisanya sendiri.
+                toScan.add(path)
+            }
+        }
+
+        // --- arah 2: berkas baru (di disk, belum terindeks) ---
+        for (path in diskPaths) {
+            if (path !in indexed) toScan.add(path)
+        }
+        return toScan
+    }
+
+    /**
+     * Volume tempat sebuah jalur berada sedang terpasang?
+     * Akar volumenya: "/storage/emulated/0" untuk memori internal,
+     * "/storage/<id>" untuk kartu SD. Jalur di luar /storage tidak
+     * didamaikan (dikembalikan false agar barisnya tidak disentuh).
+     */
+    private fun isVolumeMounted(path: String): Boolean {
+        if (!path.startsWith("/storage/")) return false
+        val rest = path.removePrefix("/storage/")
+        val first = rest.substringBefore('/')
+        val root = if (first == "emulated") {
+            val second = rest.removePrefix("emulated/").substringBefore('/')
+            "/storage/emulated/$second"
+        } else {
+            "/storage/$first"
+        }
+        return try { File(root).isDirectory } catch (_: Exception) { false }
     }
 
     /** Satu kelompok scanFile; selesai bila semua callback kelompok ini kembali. */

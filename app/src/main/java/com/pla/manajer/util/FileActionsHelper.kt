@@ -28,10 +28,119 @@ object FileActionsHelper {
             .setItems(options) { _, which ->
                 val dest = when (which) { 0 -> Environment.getExternalStorageDirectory(); 1 -> MediaBrowser.getSdCard(activity); else -> Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS) }
                 if (dest == null) { Toast.makeText(activity, "Tujuan tidak tersedia", Toast.LENGTH_SHORT).show(); return@setItems }
-                // Lewat mesin tempel bersama (FileTransferManager):
-                // kotak proses, penanganan nama sama, suara selesai.
-                FileTransferManager.start(activity, files, dest, isMove) { onDone() }
+                // Sesudah penyimpanan dipilih, pengguna menelusuri
+                // folder di dalamnya dan mengetuk "Pilih folder ini"
+                // di tingkat mana pun (perintah Lutfi 2026-12-06:
+                // memilih "Kartu SD" saja tidak cukup — harus bisa
+                // memilih folder tujuannya). Memilih akar penyimpanan
+                // langsung tetap bisa: ketuk "Pilih folder ini" tanpa
+                // masuk folder mana pun.
+                showFolderPicker(activity, dest) { chosen ->
+                    // Lewat mesin tempel bersama (FileTransferManager):
+                    // kotak proses, penanganan nama sama, suara selesai.
+                    FileTransferManager.start(activity, files, chosen, isMove) { onDone() }
+                }
             }.show()
+    }
+
+    /**
+     * Pemilih folder tujuan Salin/Pindah: mulai dari [startDir]
+     * (akar penyimpanan atau folder awal), pengguna bisa masuk ke
+     * folder di dalamnya, naik ke folder atas (tidak melewati akar
+     * volumenya), dan mengetuk tombol "Pilih folder ini" di tingkat
+     * mana pun untuk menetapkan folder yang sedang tampil sebagai
+     * tujuan. Semua baris berlabel TalkBack; daftar folder dimuat di
+     * latar. Folder titik dan folder yang disembunyikan lewat tombol
+     * Sembunyikan mengikuti saringan aplikasi seperti di penjelajah.
+     */
+    fun showFolderPicker(activity: AppCompatActivity, startDir: File, onPicked: (File) -> Unit) {
+        val prefs = Prefs(activity)
+        // Batas naik: akar volume tempat startDir berada.
+        val internalRoot = Environment.getExternalStorageDirectory().absolutePath
+        val sdRoot = try { MediaBrowser.getSdCard(activity)?.absolutePath } catch (_: Exception) { null }
+        val limit = when {
+            startDir.absolutePath == internalRoot || startDir.absolutePath.startsWith("$internalRoot/") -> internalRoot
+            sdRoot != null && (startDir.absolutePath == sdRoot || startDir.absolutePath.startsWith("$sdRoot/")) -> sdRoot
+            else -> startDir.absolutePath
+        }
+        fun simpleLabel(path: String): String = when {
+            path == internalRoot -> "Memori Internal"
+            path.startsWith("$internalRoot/") -> "Memori Internal" + path.removePrefix(internalRoot)
+            sdRoot != null && path == sdRoot -> "Kartu SD"
+            sdRoot != null && path.startsWith("$sdRoot/") -> "Kartu SD" + path.removePrefix(sdRoot)
+            else -> path
+        }
+
+        var current = startDir
+        // Baris yang tampil: null = baris "Naik ke folder atas".
+        val entries = mutableListOf<File?>()
+        val labels = mutableListOf<String>()
+
+        val density = activity.resources.displayMetrics.density
+        val pathView = android.widget.TextView(activity).apply {
+            textSize = 14f
+            setPadding((16 * density).toInt(), (12 * density).toInt(), (16 * density).toInt(), (4 * density).toInt())
+        }
+        val listView = android.widget.ListView(activity)
+        val adapter = android.widget.ArrayAdapter(
+            activity, android.R.layout.simple_list_item_1, labels
+        )
+        listView.adapter = adapter
+        val container = android.widget.LinearLayout(activity).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            addView(pathView)
+            addView(listView, android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                (activity.resources.displayMetrics.heightPixels * 0.45).toInt()
+            ))
+        }
+
+        val dialog = AlertDialog.Builder(activity)
+            .setTitle("Pilih Folder Tujuan")
+            .setView(container)
+            .setPositiveButton("Pilih folder ini") { _, _ -> onPicked(current) }
+            .setNegativeButton("Batal", null)
+            .create()
+
+        fun reload() {
+            val dir = current
+            val label = simpleLabel(dir.absolutePath)
+            pathView.text = "Folder sekarang: $label"
+            pathView.contentDescription = "Folder sekarang: $label. Ketuk nama folder untuk masuk ke dalamnya, atau ketuk tombol Pilih folder ini untuk memakai folder ini."
+            activity.lifecycleScope.launch {
+                val folders = withContext(Dispatchers.IO) {
+                    try {
+                        dir.listFiles()
+                            ?.filter { it.isDirectory }
+                            ?.filter { f ->
+                                (prefs.showHiddenFiles || !MediaBrowser.isHiddenPath(f.absolutePath)) &&
+                                    !MediaBrowser.isPathHiddenByUser(f.absolutePath, prefs.hiddenPaths)
+                            }
+                            ?.sortedBy { it.name.lowercase() }
+                            ?: emptyList()
+                    } catch (_: Exception) { emptyList() }
+                }
+                if (current != dir) return@launch
+                entries.clear(); labels.clear()
+                if (dir.absolutePath != limit && dir.parentFile != null) {
+                    entries.add(null); labels.add("Naik ke folder atas")
+                }
+                for (f in folders) { entries.add(f); labels.add(f.name) }
+                adapter.notifyDataSetChanged()
+            }
+        }
+        listView.setOnItemClickListener { _, _, position, _ ->
+            val target = entries.getOrNull(position)
+            if (target == null) {
+                // Baris naik: pindah ke folder induk (di dalam batas volume).
+                current.parentFile?.let { current = it }
+            } else {
+                current = target
+            }
+            reload()
+        }
+        reload()
+        dialog.show()
     }
 
     fun rename(activity: AppCompatActivity, f: File, onDone: () -> Unit) {

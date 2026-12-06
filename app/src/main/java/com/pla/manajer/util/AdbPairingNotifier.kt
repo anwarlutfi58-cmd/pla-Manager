@@ -135,16 +135,10 @@ object AdbPairingNotifier {
         try { manager(ctx).notify(NOTIF_ID, buildProgress(ctx)) } catch (_: Throwable) {}
     }
 
-    /** Beritakan hasil akhir (sukses) lewat notifikasi yang sama. */
-    fun showResult(ctx: Context, message: String) {
-        ensureChannel(ctx)
-        val notif = baseBuilder(ctx, message)
-            .setOngoing(false)
-            .setAutoCancel(true)
-            .build()
-        try { manager(ctx).notify(NOTIF_ID, notif) } catch (_: Throwable) {}
-    }
-
+    /** Batalkan notifikasi pairing. Dipanggil begitu ADB tersambung:
+     * notifikasi ini hanya boleh hidup selama langkah pairing
+     * (perintah Lutfi 2026-12-06 — tidak menetap sesudahnya, seperti
+     * notifikasi pemutar musik yang hilang sesudah selesai). */
     fun cancel(ctx: Context) {
         try { manager(ctx).cancel(NOTIF_ID) } catch (_: Throwable) {}
     }

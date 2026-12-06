@@ -104,9 +104,10 @@ class AudioSplitActivity : AppCompatActivity() {
     // AudioOutputRouter.setPreferredDevice ke MediaPlayer pemutar
     // kita. Untuk aplikasi LAIN, Android mengunci pengaturannya ke
     // sistem/OEM (izin MODIFY_AUDIO_ROUTING berlevel
-    // signature|privileged) — yang bisa kami sediakan di HP Samsung
-    // hanyalah tombol pintasan ke Suara Aplikasi Terpisah bawaannya,
-    // selain Mode Lanjutan di bawah.
+    // signature|privileged) — jalan aplikasi ini adalah Mode
+    // Lanjutan di bawah. (Pintasan ke Suara Aplikasi Terpisah
+    // Samsung yang dulu ada di sini sudah dihilangkan atas
+    // perintah Lutfi 2026-12-06.)
     private fun bindAudioSeparator() {
         fun refreshBluetoothStatus() {
             val name = AudioOutputRouter.connectedBluetoothName(this)
@@ -150,28 +151,10 @@ class AudioSplitActivity : AppCompatActivity() {
         }
         refreshBluetoothStatus()
 
-        // Pintasan OEM: hanya tampil bila HP ini benar-benar punya
-        // Suara Aplikasi Terpisah (paket multisound Samsung terdeteksi
-        // dan ada jalan membukanya). Bila tidak ada, tombol disembunyikan
-        // dan diganti teks penjelasan yang jujur.
-        val samsungIntent = AudioOutputRouter.samsungSeparateAppSoundIntent(this)
-        if (samsungIntent != null) {
-            b.btnSeparateAppSound.visibility = android.view.View.VISIBLE
-            b.btnSeparateAppSound.setOnClickListener {
-                try {
-                    startActivity(samsungIntent)
-                } catch (t: Throwable) {
-                    Toast.makeText(this, "Halaman Suara Aplikasi Terpisah tidak bisa dibuka di HP ini.", Toast.LENGTH_SHORT).show()
-                }
-            }
-            b.tvSeparateAppSoundNote.text =
-                "Untuk mengatur keluaran suara APLIKASI LAIN (misalnya TalkBack tetap di speaker sementara aplikasi musik lain di Bluetooth), pakai tombol di atas: itu membuka Suara Aplikasi Terpisah, fitur bawaan Samsung. Pengaturannya dilakukan di sana, bukan di aplikasi ini. Atau pakai Mode Lanjutan di bawah, yang bekerja dari aplikasi ini."
-        } else {
-            b.btnSeparateAppSound.visibility = android.view.View.GONE
-            b.tvSeparateAppSoundNote.text =
-                "HP ini tidak menyediakan Suara Aplikasi Terpisah (fitur bawaan Samsung). Untuk aplikasi lain, pakai Mode Lanjutan di bawah ini."
-        }
-        b.tvSeparateAppSoundNote.contentDescription = b.tvSeparateAppSoundNote.text
+        // Tombol pintasan "Suara Aplikasi Terpisah" Samsung SUDAH
+        // DIHILANGKAN dari layar ini (perintah Lutfi 2026-12-06:
+        // tidak perlu). Untuk aplikasi lain dipakai Mode Lanjutan
+        // di bawah.
     }
 
     // ===== Pemisah Suara MODE LANJUTAN (aplikasi lain, lewat shell) =====
@@ -187,36 +170,37 @@ class AudioSplitActivity : AppCompatActivity() {
     private fun bindSplitAdvanced() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
             b.tvSplitAdvIntro.text =
-                "Mode Lanjutan membutuhkan Android 12 atau lebih baru, karena jalan sambungan ADB nirkabel dan aturan suara per aplikasi yang dipakainya baru tersedia sejak Android 12. HP ini menjalankan Android yang lebih lama, jadi mode ini belum bisa dipakai di HP ini. Pilihan keluaran pemutar musik aplikasi ini di atas tetap bisa dipakai."
+                "Mode Lanjutan membutuhkan Android 12 atau lebih baru. HP ini menjalankan Android yang lebih lama, jadi mode ini belum bisa dipakai di HP ini. Pilihan keluaran pemutar musik aplikasi ini di atas tetap bisa dipakai."
             b.tvSplitAdvIntro.contentDescription = b.tvSplitAdvIntro.text
             b.llSplitAdv.visibility = android.view.View.GONE
             return
         }
         b.llSplitAdv.visibility = android.view.View.VISIBLE
         b.tvSplitAdvIntro.text =
-            "Mode ini memisahkan suara aplikasi lain satu per satu: aplikasi yang Anda centang ke speaker HP tetap di speaker, yang dicentang ke Bluetooth tetap di Bluetooth, sisanya mengikuti sistem. Caranya meniru aplikasi SplitAudio yang terbukti bekerja: sebuah pembantu kecil berjalan dengan hak pengatur sistem (shell) dan memasang aturan keluaran per aplikasi. Hak itu didapat lewat sambungan ADB bawaan ke HP sendiri (Debugging Nirkabel, disambungkan satu kali dengan kode penyambungan — tidak perlu memasang Shizuku), atau lewat Shizuku bila Anda memasangnya. Sifatnya masih percobaan dan hasilnya bisa berbeda menurut merek HP. Bila pembantu berhenti, semua suara kembali seperti semula."
+            "Pembantu kecil berjalan dengan hak pengatur sistem lewat sambungan ADB bawaan ke HP sendiri (disambungkan satu kali dengan kode) atau Shizuku, lalu memasang aturan keluaran per aplikasi. Bila pembantu berhenti, semua suara kembali seperti semula."
         b.tvSplitAdvIntro.contentDescription = b.tvSplitAdvIntro.text
 
         // Petunjuk alur pairing BARU (notifikasi), langkah demi langkah.
         val steps = "Cara menyambungkan ADB (satu kali saja):\n" +
             "1. Ketuk tombol Sambungkan ADB di bawah. Aplikasi memasang notifikasi berisi kolom kode, lalu membuka Pengaturan Pengembang.\n" +
-            "2. Di sana buka Debugging Nirkabel dan nyalakan. Lalu ketuk \"Sambungkan perangkat dengan kode penyambungan\" sampai kode 6 angka tampil.\n" +
-            "3. JANGAN keluar dari layar kode itu. Tarik tirai notifikasi dari atas layar, ketik kode 6 angka itu di kolom pada notifikasi PLA Manajer, lalu ketuk Kirim Kode.\n" +
-            "4. Aplikasi memasangkan dan menyambung sendiri di latar. Hasilnya diberitahu lewat notifikasi; sesudah tersambung, kembali ke layar ini.\n" +
-            "Bila Debugging Nirkabel belum menyala, tombol itu tetap membuka Pengaturan Pengembang — nyalakan dulu di sana, tampilkan kodenya, lalu isi lewat notifikasi seperti di atas."
+            "2. Di sana buka Debugging Nirkabel, nyalakan, lalu ketuk \"Sambungkan perangkat dengan kode penyambungan\" sampai kode 6 angka tampil.\n" +
+            "3. JANGAN keluar dari layar kode itu. Tarik tirai notifikasi, ketik kode 6 angka itu di kolom pada notifikasi PLA Manajer, lalu ketuk Kirim Kode.\n" +
+            "4. Hasilnya diberitahu lewat notifikasi; sesudah tersambung, kembali ke layar ini."
         b.tvPairingSteps.text = steps
         b.tvPairingSteps.contentDescription = steps
 
-        // Saklar pengaktifan fitur (permintaan Lutfi 2026-12-06):
-        // menyala = kartu Pemisah Suara tampil di Beranda, seperti
-        // fitur sistem; dari kartu itu layanan dinyalakan/dimatikan.
+        // Saklar INDUK pengaktifan fitur (aturan Lutfi: fitur yang
+        // dihidupkan baru muncul di Beranda). Kunci Prefs yang sama
+        // dengan saklar induk di Pengaturan > Suara dan Equalizer
+        // (audioSplitCardEnabled): menyala = tombol grid DAN kartu
+        // Pemisah Suara tampil di Beranda; mati = keduanya hilang.
         b.swSplitCard.isChecked = prefs.audioSplitCardEnabled
-        b.swSplitCard.contentDescription = "Aktifkan Mode Lanjutan, kartu Pemisah Suara di Beranda"
+        b.swSplitCard.contentDescription = "Aktifkan Pemisah Suara, tampilkan tombol dan kartu Pemisah Suara di Beranda"
         b.swSplitCard.setOnCheckedChangeListener { _, on ->
             prefs.audioSplitCardEnabled = on
             Toast.makeText(this,
-                if (on) "Mode Lanjutan diaktifkan. Kartu Pemisah Suara sekarang muncul di Beranda."
-                else "Kartu Pemisah Suara disembunyikan dari Beranda.",
+                if (on) "Pemisah Suara diaktifkan. Tombol dan kartu Pemisah Suara sekarang muncul di Beranda."
+                else "Pemisah Suara dimatikan. Tombol dan kartunya disembunyikan dari Beranda.",
                 Toast.LENGTH_SHORT).show()
         }
 
@@ -224,8 +208,14 @@ class AudioSplitActivity : AppCompatActivity() {
         try { rikka.shizuku.Shizuku.addRequestPermissionResultListener(shizukuPermListener) } catch (_: Throwable) {}
 
         // Nama tampilan tiap paket peluncur: dipakai ringkasan dua
-        // kelompok dan baris-baris status per aplikasi.
+        // kelompok dan baris-baris status per aplikasi. Diisi dari
+        // benang LATAR sesudah layar tampil (lihat di bawah) —
+        // pencacahan aplikasi terpasang + loadLabel untuk semuanya
+        // adalah kerja berat yang dulu berjalan di utas utama saat
+        // layar dibuat, dan itulah yang membuat layar ini lama
+        // dibuka (dan berisiko dianggap tidak merespons).
         val labels = HashMap<String, String>()
+        var labelsReady = false
 
         fun splitSummary(): String {
             val s = prefs.audioSplitSpeakerPkgs.size
@@ -304,17 +294,9 @@ class AudioSplitActivity : AppCompatActivity() {
         // (SplitAppPickerActivity) berisi daftar centang khusus
         // kelompok itu. Pilihan tetap disimpan di himpunan Prefs yang
         // sama dan diterapkan dengan cara yang sama.
-        val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val apps = try {
-            packageManager.queryIntentActivities(launcherIntent, 0)
-                .map { it.activityInfo.packageName to it.loadLabel(packageManager).toString() }
-                .distinctBy { it.first }
-                .sortedBy { it.second.lowercase() }
-        } catch (_: Throwable) { emptyList() }
-        for ((pkg, label) in apps) labels[pkg] = label
-
         fun groupSummary(pkgs: Set<String>): String {
             if (pkgs.isEmpty()) return "Belum ada aplikasi dipilih"
+            if (!labelsReady) return "Memuat daftar aplikasi…"
             val names = pkgs.map { labels[it] ?: it }.sortedBy { it.lowercase() }
             val shown = names.take(3).joinToString(", ")
             return if (names.size > 3) "${names.size} aplikasi: $shown, dan lainnya"
@@ -339,6 +321,26 @@ class AudioSplitActivity : AppCompatActivity() {
         b.llSplitGroupBt.setOnClickListener {
             startActivity(Intent(this, SplitAppPickerActivity::class.java)
                 .putExtra(SplitAppPickerActivity.EXTRA_GROUP, SplitAppPickerActivity.GROUP_BT))
+        }
+
+        // Pencacahan aplikasi peluncur berjalan di LATAR: layar
+        // terbuka ringan lebih dulu dengan ringkasan "Memuat daftar
+        // aplikasi…", dan ringkasannya disegarkan begitu nama-nama
+        // aplikasi selesai dimuat.
+        thread {
+            val loaded = try {
+                val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                packageManager.queryIntentActivities(launcherIntent, 0)
+                    .map { it.activityInfo.packageName to it.loadLabel(packageManager).toString() }
+                    .distinctBy { it.first }
+                    .sortedBy { it.second.lowercase() }
+            } catch (_: Throwable) { emptyList() }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                for ((pkg, label) in loaded) labels[pkg] = label
+                labelsReady = true
+                refreshGroupSummaries()
+            }
         }
 
         refreshGroupSummaries()

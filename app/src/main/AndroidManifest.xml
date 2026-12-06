@@ -112,10 +112,11 @@
             </intent-filter>
         </activity>
 
-        <!-- Pemutar musik bawaan. Labelnya "Pemutar Musik PLA" supaya
-             jelas terbedakan dari editor "PLA Audio" di daftar
-             "Buka dengan"/"Bagikan" aplikasi lain. -->
-        <activity android:name=".AudioPlayerActivity" android:label="Pemutar Musik PLA" android:launchMode="singleTop" android:exported="true">
+        <!-- Pemutar musik bawaan. Labelnya "PLA Musik" (nama aslinya,
+             dikembalikan atas permintaan Lutfi 2026-12-06 sesudah sempat
+             diganti "Pemutar Musik PLA") — tetap jelas terbedakan dari
+             editor "PLA Audio" di daftar "Buka dengan"/"Bagikan". -->
+        <activity android:name=".AudioPlayerActivity" android:label="PLA Musik" android:launchMode="singleTop" android:exported="true">
             <!-- "Buka dengan" dari WhatsApp/Telegram/penjelajah lain:
                  ACTION_VIEW audio lewat skema lazim. -->
             <intent-filter>

@@ -20,6 +20,18 @@ class MusicPlaybackService : Service() {
     private var isShuffle = false
     private var repeatMode = 0
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    // Benang khusus pembaru berkala (notifikasi + posisi tiap detik).
+    // Dulu pembaru ini berjalan di penangan UTAS UTAMA: setiap detik
+    // ia membangun ulang notifikasi penuh, menulis simpanan, dan
+    // menyiarkan keadaan — di HP kelas bawah itu berebut utas utama
+    // dengan perpindahan layar, dan terasa sebagai jeda saat keluar
+    // dari pemutar / kembali ke halaman lain selagi musik diputar.
+    // Semua pekerjaan pembaru aman dari benang latar (notify,
+    // sendBroadcast, MediaSession, Prefs.apply), jadi sekarang ia
+    // berjalan di benangnya sendiri; penangan utama hanya dipakai
+    // untuk panggilan balik selesai-putar dan sembunyi-otomatis.
+    private var updaterThread: android.os.HandlerThread? = null
+    private var updaterHandler: android.os.Handler? = null
 
     companion object {
         const val EXTRA_PATHS = "extra_paths"
@@ -65,7 +77,7 @@ class MusicPlaybackService : Service() {
                 notif.showPlayer(title, true, mediaSession, dur, pos)
                 // Broadcast posisi ke Activity juga
                 notifyStateChanged(true)
-                handler.postDelayed(this, 1000)
+                updaterHandler?.postDelayed(this, 1000)
             }
         }
     }
@@ -74,6 +86,8 @@ class MusicPlaybackService : Service() {
         super.onCreate()
         notif = NotificationHelper(this)
         PlaMediaPlayer.init(this)
+        updaterThread = android.os.HandlerThread("PlaNotifUpdater").apply { start() }
+        updaterHandler = android.os.Handler(updaterThread!!.looper)
         setupMediaSession()
     }
 
@@ -179,15 +193,16 @@ class MusicPlaybackService : Service() {
         handler.postDelayed(autoHideRunnable, 8_000L)
     }
 
-    /** Mulai timer update notifikasi tiap detik */
+    /** Mulai timer update notifikasi tiap detik (di benang pembaru) */
     private fun startNotifUpdater() {
-        handler.removeCallbacks(notifUpdater)
-        handler.postDelayed(notifUpdater, 1000)
+        val h = updaterHandler ?: return
+        h.removeCallbacks(notifUpdater)
+        h.postDelayed(notifUpdater, 1000)
     }
 
     /** Hentikan timer (saat jeda/stop) */
     private fun stopNotifUpdater() {
-        handler.removeCallbacks(notifUpdater)
+        updaterHandler?.removeCallbacks(notifUpdater)
     }
 
     private fun showMediaNotification(isPlaying: Boolean) {
@@ -296,6 +311,9 @@ class MusicPlaybackService : Service() {
         super.onDestroy()
         stopNotifUpdater()
         handler.removeCallbacksAndMessages(null)
+        try { updaterThread?.quitSafely() } catch (_: Exception) {}
+        updaterThread = null
+        updaterHandler = null
         mediaSession?.release()
         mediaSession = null
     }

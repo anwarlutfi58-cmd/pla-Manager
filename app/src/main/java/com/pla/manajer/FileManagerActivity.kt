@@ -318,7 +318,17 @@ class FileManagerActivity : AppCompatActivity() {
     private fun showCopyMoveDialog(files: List<File>, isMove: Boolean) {
         val options = arrayOf("Memori Internal", "Kartu SD", "Folder Saat Ini")
         AlertDialog.Builder(this).setTitle(if (isMove) "Pindah ${files.size} item ke..." else "Salin ${files.size} item ke...")
-            .setItems(options) { _, which -> val destRoot = when (which) { 0 -> Environment.getExternalStorageDirectory(); 1 -> getSdCard(); else -> currentDir }; if (destRoot != null) performCopyMove(files, destRoot, isMove) else toast("Kartu SD tidak ditemukan") }.show()
+            .setItems(options) { _, which ->
+                val destRoot = when (which) { 0 -> Environment.getExternalStorageDirectory(); 1 -> getSdCard(); else -> currentDir }
+                if (destRoot == null) { toast("Kartu SD tidak ditemukan"); return@setItems }
+                // Sama seperti pemilih tujuan halaman kategori:
+                // sesudah penyimpanan dipilih, telusuri folder di
+                // dalamnya dan ketuk "Pilih folder ini" di tingkat
+                // mana pun (memilih akar langsung tetap bisa).
+                FileActionsHelper.showFolderPicker(this, destRoot) { chosen ->
+                    performCopyMove(files, chosen, isMove)
+                }
+            }.show()
     }
 
     private fun performCopyMove(files: List<File>, destDir: File, isMove: Boolean) {
