@@ -20,11 +20,10 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.pla.manajer.databinding.ActivityAudioPlayerBinding
-import com.pla.manajer.service.GlobalEqualizerService
 import com.pla.manajer.ui.GlobalEqualizerActivity
+import com.pla.manajer.util.GlobalFxEngine
 import com.pla.manajer.util.MusicPlaybackService
 import com.pla.manajer.util.NotificationHelper
-import com.pla.manajer.util.PlaAudioFx
 import com.pla.manajer.util.PlaMediaPlayer
 import com.pla.manajer.util.Prefs
 import java.io.File
@@ -214,6 +213,17 @@ class AudioPlayerActivity : AppCompatActivity() {
     }
 
     private fun ensurePlayerEq() {
+        // ATURAN OTOMATIS EQUALIZER GLOBAL (Lutfi, 2026-12-06): bila
+        // Equalizer Global MENYALA, sesi pemutar diproses mesin global
+        // (satu rantai lewat PlaAudioFx/GlobalFxEngine) — EQ milik
+        // pemutar TIDAK boleh ikut menempel di atasnya, karena itu
+        // proses dobel. Instansi yang sedang hidup dilepas di sini.
+        // Nilai saklar Equalizer Pemutar sendiri TIDAK diubah, jadi
+        // begitu Equalizer Global dimatikan, EQ pemutar berlaku lagi
+        // persis seperti sebelumnya. Pemeriksaan ini berjalan pada
+        // tiap siaran keadaan putar dan onResume, jadi perubahan
+        // saklar Global di Pengaturan langsung berlaku di pemutar.
+        if (fxPrefs.eqEnabled) { releasePlayerEq(); return }
         if (!fxPrefs.playerEqEnabled) { releasePlayerEq(); return }
         val sid = PlaMediaPlayer.audioSessionId; if (sid <= 0) return
         if (equalizer != null && equalizerSession == sid) {
@@ -248,6 +258,10 @@ class AudioPlayerActivity : AppCompatActivity() {
     }
 
     private fun ensurePlayerBass() {
+        // Aturan otomatis yang sama seperti ensurePlayerEq(): Equalizer
+        // Global MENYALA = Bass Pemutar dilepas, tidak menempel di atas
+        // rantai global (Bass Boost global sudah termasuk di sana).
+        if (fxPrefs.eqEnabled) { releasePlayerBass(); return }
         if (!fxPrefs.playerBassEnabled) { releasePlayerBass(); return }
         val sid = PlaMediaPlayer.audioSessionId; if (sid <= 0) return
         if (playerBass != null && playerBassSession == sid) {
@@ -297,15 +311,24 @@ class AudioPlayerActivity : AppCompatActivity() {
     }
 
     /**
-     * Menu EFEK SUARA PEMUTAR — satu pintu, tiga bagian bernama jelas:
-     * 1) Equalizer Pemutar (audiofx sesi pemutar, milik aplikasi ini),
-     * 2) Penguat Bass Pemutar (audiofx sesi pemutar),
-     * 3) Equalizer Global (mesin semua aplikasi — saklar + status +
-     *    tombol ke layarnya sendiri; 32 pita & Bass Boost global TIDAK
-     *    didobel di sini).
-     * Dulu tombol ini membuka panel equalizer perangkat tanpa nama
-     * pemilik dan tanpa saklar, sehingga terlihat seperti "equalizer
-     * sistem" dan tercampur dengan yang global.
+     * Menu EFEK SUARA PEMUTAR — isinya MENYESUAIKAN Equalizer Global
+     * secara otomatis (aturan Lutfi, 2026-12-06):
+     * - Equalizer Global MENYALA (Prefs.eqEnabled): menu menampilkan
+     *   cermin baca setelan Equalizer Global (32 pita + Bass Boost
+     *   global, persis seperti di layarnya) karena suara pemutar
+     *   memang diproses mesin global; tidak ada saklar cermin manual,
+     *   dan Equalizer/Bass milik pemutar TIDAK ikut bekerja (dicegah
+     *   di ensurePlayerEq/ensurePlayerBass) agar tidak dobel proses.
+     *   Mengubah pita dilakukan di layar Equalizer Global (tombol ada
+     *   di menu ini).
+     * - Equalizer Global MATI: menu berisi hanya 1) Equalizer Pemutar
+     *   (audiofx sesi pemutar, milik aplikasi ini) dan 2) Penguat Bass
+     *   Pemutar — equalizer bawaan Android milik pemutar itu sendiri.
+     *   Bagian cermin Equalizer Global TIDAK ada sama sekali.
+     * Dialog ini dibangun ulang setiap kali dibuka, jadi keadaan
+     * saklar Global terbaru selalu tercermin; penempelan efeknya
+     * sendiri dijaga ensurePlayerFx() pada tiap siaran keadaan dan
+     * onResume.
      * Semua penggeser di menu ini REAL-TIME: nilainya ditulis langsung
      * ke instansi efek yang sedang hidup (setBandLevel / setStrength)
      * selagi lagu diputar — bukan render, bukan buat ulang efek, bukan
@@ -333,6 +356,42 @@ class AudioPlayerActivity : AppCompatActivity() {
             setPadding(0, 0, 0, 8)
         }
 
+        layout.addView(note("Menu ini menyesuaikan Equalizer Global secara otomatis: bila Equalizer Global menyala, pemutar mengikuti setelan Equalizer Global; bila mati, pemutar memakai equalizer bawaan Android miliknya sendiri."))
+
+        if (fxPrefs.eqEnabled) {
+        // ===== GLOBAL MENYALA: CERMIN BACA EQUALIZER GLOBAL =====
+        // Tidak ada saklar cermin manual di sini — tampilannya
+        // mengikuti saklar Equalizer Global di Pengaturan dengan
+        // sendirinya. Nilai yang ditampilkan dibaca dari simpanan
+        // yang sama dengan layar Equalizer Global (Prefs.getEqLevel
+        // per frekuensi ISO + bassBoost), jadi selalu sama persis.
+        layout.addView(header("Mengikuti Equalizer Global"))
+        layout.addView(note("Equalizer Global sedang MENYALA. Suara pemutar ini diproses oleh Equalizer Global, jadi setelan yang tampil di bawah ini adalah setelan Equalizer Global itu sendiri. Equalizer Pemutar dan Penguat Bass Pemutar TIDAK ikut bekerja dalam keadaan ini, agar satu lagu tidak diproses dua kali. Untuk mengubah pita, buka layar Equalizer Global."))
+        layout.addView(android.widget.TextView(this).apply {
+            text = "Status: Equalizer Global MENYALA — pemutar mengikuti Equalizer Global"
+            contentDescription = "Status: Equalizer Global MENYALA — pemutar mengikuti Equalizer Global"
+            setTextColor(0xFF80CBC4.toInt())
+            setPadding(0, 4, 0, 4)
+        })
+        layout.addView(note("Bass Boost Global: ${fxPrefs.bassBoost / 10}%"))
+        for (freq in GlobalFxEngine.ISO_FREQS) {
+            val db = fxPrefs.getEqLevel(freq)
+            val freqText = if (freq >= 1000) "${freq / 1000} kHz" else "$freq Hz"
+            layout.addView(android.widget.TextView(this).apply {
+                text = "$freqText : $db dB"
+                contentDescription = "Pita Equalizer Global $freqText, $db desibel"
+                setTextColor(0xFFFFFFFF.toInt())
+                setPadding(0, 10, 0, 0)
+            })
+        }
+        layout.addView(android.widget.Button(this).apply {
+            text = "Buka Layar Equalizer Global"
+            contentDescription = "Buka Layar Equalizer Global"
+            setOnClickListener {
+                startActivity(Intent(this@AudioPlayerActivity, GlobalEqualizerActivity::class.java))
+            }
+        })
+        } else {
         // ===== BAGIAN 1: EQUALIZER PEMUTAR =====
         layout.addView(header("Equalizer Pemutar"))
         layout.addView(note("Hanya untuk musik yang diputar di aplikasi ini. Menggeser pita langsung mengubah bunyi saat itu juga, selagi lagu diputar."))
@@ -451,47 +510,7 @@ class AudioPlayerActivity : AppCompatActivity() {
             bassSeek.isEnabled = checked
         }
 
-        // ===== BAGIAN 3: EQUALIZER GLOBAL (SEMUA APLIKASI) =====
-        layout.addView(header("Equalizer Global"))
-        layout.addView(note("Untuk SEMUA aplikasi di HP ini (YouTube, Spotify, dan pemutar ini juga). Setelan lengkapnya — 32 pita dan Bass Boost global — ada di layar Equalizer Global, tidak didobel di sini. Bila Equalizer Global menyala, suara pemutar ini diproses oleh mesin global dalam satu rantai; Equalizer Pemutar dan Bass Pemutar di atas adalah lapisan tambahan milik pemutar ini saja, hanya bekerja bila saklarnya masing-masing menyala."))
-        val globalStatus = android.widget.TextView(this).apply {
-            setTextColor(0xFF80CBC4.toInt())
-            setPadding(0, 4, 0, 4)
         }
-        fun refreshGlobalStatus() {
-            val t = if (fxPrefs.eqEnabled) "Status: Equalizer Global MENYALA" else "Status: Equalizer Global MATI"
-            globalStatus.text = t
-            globalStatus.contentDescription = t
-        }
-        refreshGlobalStatus()
-        layout.addView(globalStatus)
-        val globalSwitch = android.widget.Switch(this).apply {
-            text = "Aktifkan Equalizer Global"
-            contentDescription = "Saklar Equalizer Global"
-            setTextColor(0xFFFFFFFF.toInt())
-            isChecked = fxPrefs.eqEnabled
-            setOnCheckedChangeListener { _, checked ->
-                fxPrefs.eqEnabled = checked
-                PlaAudioFx.applyAll()
-                if (checked) {
-                    val intent = Intent(this@AudioPlayerActivity, GlobalEqualizerService::class.java)
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
-                    Toast.makeText(this@AudioPlayerActivity, "Equalizer Global AKTIF untuk semua aplikasi.", Toast.LENGTH_SHORT).show()
-                } else {
-                    stopService(Intent(this@AudioPlayerActivity, GlobalEqualizerService::class.java))
-                    Toast.makeText(this@AudioPlayerActivity, "Equalizer Global MATI.", Toast.LENGTH_SHORT).show()
-                }
-                refreshGlobalStatus()
-            }
-        }
-        layout.addView(globalSwitch)
-        layout.addView(android.widget.Button(this).apply {
-            text = "Buka Layar Equalizer Global"
-            contentDescription = "Buka Layar Equalizer Global"
-            setOnClickListener {
-                startActivity(Intent(this@AudioPlayerActivity, GlobalEqualizerActivity::class.java))
-            }
-        })
 
         AlertDialog.Builder(this).setTitle("Efek Suara Pemutar").setView(scroll).setPositiveButton("Tutup", null).show()
     }
