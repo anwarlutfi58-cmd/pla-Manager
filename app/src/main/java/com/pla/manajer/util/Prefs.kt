@@ -256,6 +256,16 @@ class Prefs(context: Context) {
         get() = prefs.getBoolean("audio_split_enabled", false)
         set(value) = prefs.edit().putBoolean("audio_split_enabled", value).apply()
 
+    // Saklar pengaktifan fitur Mode Lanjutan di Pengaturan > Pemisah
+    // Suara (permintaan Lutfi 2026-12-06, meniru fitur sistem): bila
+    // MENYALA, kartu "Pemisah Suara" muncul di Beranda — dari kartu itu
+    // layanan (audioSplitEnabled di atas) dinyalakan/dimatikan langsung
+    // tanpa membuka Pengaturan. Bila MATI, kartu hilang dari Beranda;
+    // pilihan aplikasi dan saklar utama tidak ikut berubah.
+    var audioSplitCardEnabled: Boolean
+        get() = prefs.getBoolean("audio_split_card_enabled", false)
+        set(value) = prefs.edit().putBoolean("audio_split_card_enabled", value).apply()
+
     // Paket yang dicentang pengguna ke tiap kelompok keluaran. Satu
     // paket hanya boleh di satu kelompok; tidak dicentang = mengikuti
     // sistem. Disimpan sebagai himpunan nama paket.

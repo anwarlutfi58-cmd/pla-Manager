@@ -433,13 +433,25 @@ class SettingsSectionActivity : AppCompatActivity() {
             "Mode ini memisahkan suara aplikasi lain satu per satu: aplikasi yang Anda centang ke speaker HP tetap di speaker, yang dicentang ke Bluetooth tetap di Bluetooth, sisanya mengikuti sistem. Caranya meniru aplikasi SplitAudio yang terbukti bekerja: sebuah pembantu kecil berjalan dengan hak pengatur sistem (shell) dan memasang aturan keluaran per aplikasi. Hak itu didapat lewat sambungan ADB bawaan ke HP sendiri (Debugging Nirkabel, disambungkan satu kali dengan kode penyambungan — tidak perlu memasang Shizuku), atau lewat Shizuku bila Anda memasangnya. Sifatnya masih percobaan dan hasilnya bisa berbeda menurut merek HP. Bila pembantu berhenti, semua suara kembali seperti semula."
         v.tvSplitAdvIntro.contentDescription = v.tvSplitAdvIntro.text
 
+        // Saklar pengaktifan fitur (permintaan Lutfi 2026-12-06):
+        // menyala = kartu Pemisah Suara tampil di Beranda, seperti
+        // fitur sistem; dari kartu itu layanan dinyalakan/dimatikan.
+        v.swSplitCard.isChecked = prefs.audioSplitCardEnabled
+        v.swSplitCard.contentDescription = "Aktifkan Mode Lanjutan, kartu Pemisah Suara di Beranda"
+        v.swSplitCard.setOnCheckedChangeListener { _, on ->
+            prefs.audioSplitCardEnabled = on
+            Toast.makeText(this,
+                if (on) "Mode Lanjutan diaktifkan. Kartu Pemisah Suara sekarang muncul di Beranda."
+                else "Kartu Pemisah Suara disembunyikan dari Beranda.",
+                Toast.LENGTH_SHORT).show()
+        }
+
         RouteAdb.init(this)
         try { rikka.shizuku.Shizuku.addRequestPermissionResultListener(shizukuPermListener) } catch (_: Throwable) {}
 
-        val speakerChecks = HashMap<String, com.google.android.material.checkbox.MaterialCheckBox>()
-        val btChecks = HashMap<String, com.google.android.material.checkbox.MaterialCheckBox>()
+        // Nama tampilan tiap paket peluncur: dipakai ringkasan dua
+        // kelompok dan baris-baris status per aplikasi.
         val labels = HashMap<String, String>()
-        var suppress = false
 
         fun splitSummary(): String {
             val s = prefs.audioSplitSpeakerPkgs.size
@@ -510,9 +522,14 @@ class SettingsSectionActivity : AppCompatActivity() {
             }
         }
 
-        refreshSplitAction = { refreshConnStatus(); refreshStatusLine() }
-
-        // ---- daftar aplikasi peluncur, dicentang ke dua kelompok ----
+        // ---- dua kelompok keluaran, masing-masing menunya sendiri ----
+        // Meniru tangkapan layar rujukan (SplitAudio) yang dikirim Lutfi:
+        // halaman ini hanya menampilkan dua baris kelompok berisi
+        // ringkasan pilihan ("N aplikasi: nama, nama, dan lainnya");
+        // mengetuknya membuka halaman pilih sendiri
+        // (SplitAppPickerActivity) berisi daftar centang khusus
+        // kelompok itu. Pilihan tetap disimpan di himpunan Prefs yang
+        // sama dan diterapkan dengan cara yang sama.
         val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val apps = try {
             packageManager.queryIntentActivities(launcherIntent, 0)
@@ -520,61 +537,38 @@ class SettingsSectionActivity : AppCompatActivity() {
                 .distinctBy { it.first }
                 .sortedBy { it.second.lowercase() }
         } catch (_: Throwable) { emptyList() }
+        for ((pkg, label) in apps) labels[pkg] = label
 
-        fun onSelectionsChanged() {
-            refreshStatusLine()
-            if (prefs.audioSplitEnabled) applySplit(announce = false)
+        fun groupSummary(pkgs: Set<String>): String {
+            if (pkgs.isEmpty()) return "Belum ada aplikasi dipilih"
+            val names = pkgs.map { labels[it] ?: it }.sortedBy { it.lowercase() }
+            val shown = names.take(3).joinToString(", ")
+            return if (names.size > 3) "${names.size} aplikasi: $shown, dan lainnya"
+            else "${names.size} aplikasi: $shown"
         }
 
-        for ((pkg, label) in apps) {
-            labels[pkg] = label
-            val cbSpeaker = com.google.android.material.checkbox.MaterialCheckBox(this)
-            cbSpeaker.text = label
-            cbSpeaker.contentDescription = "$label, di speaker HP"
-            cbSpeaker.isChecked = pkg in prefs.audioSplitSpeakerPkgs
-            cbSpeaker.layoutParams = android.widget.LinearLayout.LayoutParams(
-                android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
-            cbSpeaker.minHeight = (48 * resources.displayMetrics.density).toInt()
-            v.llSplitSpeaker.addView(cbSpeaker)
-            speakerChecks[pkg] = cbSpeaker
-
-            val cbBt = com.google.android.material.checkbox.MaterialCheckBox(this)
-            cbBt.text = label
-            cbBt.contentDescription = "$label, di speaker Bluetooth"
-            cbBt.isChecked = pkg in prefs.audioSplitBtPkgs
-            cbBt.layoutParams = android.widget.LinearLayout.LayoutParams(
-                android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
-            cbBt.minHeight = (48 * resources.displayMetrics.density).toInt()
-            v.llSplitBt.addView(cbBt)
-            btChecks[pkg] = cbBt
-
-            cbSpeaker.setOnCheckedChangeListener { _, checked ->
-                if (suppress) return@setOnCheckedChangeListener
-                if (checked) {
-                    prefs.audioSplitSpeakerPkgs = prefs.audioSplitSpeakerPkgs + pkg
-                    if (pkg in prefs.audioSplitBtPkgs) {
-                        prefs.audioSplitBtPkgs = prefs.audioSplitBtPkgs - pkg
-                        suppress = true; btChecks[pkg]?.isChecked = false; suppress = false
-                    }
-                } else {
-                    prefs.audioSplitSpeakerPkgs = prefs.audioSplitSpeakerPkgs - pkg
-                }
-                onSelectionsChanged()
-            }
-            cbBt.setOnCheckedChangeListener { _, checked ->
-                if (suppress) return@setOnCheckedChangeListener
-                if (checked) {
-                    prefs.audioSplitBtPkgs = prefs.audioSplitBtPkgs + pkg
-                    if (pkg in prefs.audioSplitSpeakerPkgs) {
-                        prefs.audioSplitSpeakerPkgs = prefs.audioSplitSpeakerPkgs - pkg
-                        suppress = true; speakerChecks[pkg]?.isChecked = false; suppress = false
-                    }
-                } else {
-                    prefs.audioSplitBtPkgs = prefs.audioSplitBtPkgs - pkg
-                }
-                onSelectionsChanged()
-            }
+        fun refreshGroupSummaries() {
+            val s = groupSummary(prefs.audioSplitSpeakerPkgs)
+            v.tvSplitSpeakerSummary.text = s
+            v.llSplitGroupSpeaker.contentDescription =
+                "Aplikasi di speaker HP. $s. Ketuk untuk memilih aplikasi di speaker HP."
+            val bt = groupSummary(prefs.audioSplitBtPkgs)
+            v.tvSplitBtSummary.text = bt
+            v.llSplitGroupBt.contentDescription =
+                "Aplikasi di speaker Bluetooth. $bt. Ketuk untuk memilih aplikasi di speaker Bluetooth."
         }
+
+        v.llSplitGroupSpeaker.setOnClickListener {
+            startActivity(Intent(this, SplitAppPickerActivity::class.java)
+                .putExtra(SplitAppPickerActivity.EXTRA_GROUP, SplitAppPickerActivity.GROUP_SPEAKER))
+        }
+        v.llSplitGroupBt.setOnClickListener {
+            startActivity(Intent(this, SplitAppPickerActivity::class.java)
+                .putExtra(SplitAppPickerActivity.EXTRA_GROUP, SplitAppPickerActivity.GROUP_BT))
+        }
+
+        refreshGroupSummaries()
+        refreshSplitAction = { refreshConnStatus(); refreshStatusLine(); refreshGroupSummaries() }
 
         // ---- saklar utama ----
         v.swAudioSplit.isChecked = prefs.audioSplitEnabled

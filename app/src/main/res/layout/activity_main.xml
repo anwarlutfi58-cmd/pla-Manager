@@ -264,5 +264,65 @@
 
         </GridLayout>
 
+        <!-- KARTU PEMISAH SUARA (Mode Lanjutan): hanya tampil bila
+             saklar "Aktifkan Mode Lanjutan" di Pengaturan > Suara dan
+             Equalizer > Pemisah Suara dinyalakan (prefs
+             audio_split_card_enabled), seperti kartu fitur sistem.
+             Isinya status layanan + saklar layanan itu sendiri, supaya
+             layanan dinyalakan/dimatikan langsung dari Beranda. -->
+        <LinearLayout
+            android:id="@+id/cardAudioSplit"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:orientation="vertical"
+            android:padding="12dp"
+            android:background="?attr/selectableItemBackground"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Pemisah Suara"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                android:textColor="#333333"
+                android:contentDescription="Pemisah Suara, Mode Lanjutan" />
+
+            <TextView
+                android:id="@+id/tvSplitCardStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:textSize="13sp"
+                android:textColor="#333333" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/swSplitService"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="Layanan Pemisah Suara"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/tvSplitCardNote"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:textSize="13sp"
+                android:textColor="#333333"
+                android:text="Penyambungan pertama (ADB bawaan atau Shizuku) dilakukan di menu Pemisah Suara di Pengaturan. Sesudah tersambung, layanan bisa dinyalakan dari kartu ini."
+                android:visibility="gone" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnSplitOpen"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="Buka Menu Pemisah Suara"
+                android:contentDescription="Buka menu Pemisah Suara lengkap di Pengaturan" />
+        </LinearLayout>
+
     </LinearLayout>
 </ScrollView>

@@ -1,0 +1,113 @@
+package com.pla.manajer
+
+import android.content.Intent
+import android.os.Bundle
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import androidx.appcompat.app.AppCompatActivity
+import com.google.android.material.checkbox.MaterialCheckBox
+import com.pla.manajer.databinding.ActivitySplitAppPickerBinding
+import com.pla.manajer.util.Prefs
+import com.pla.manajer.util.RouteAdb
+import com.pla.manajer.util.RouteBackends
+import com.pla.manajer.util.RouteController
+import kotlin.concurrent.thread
+
+/**
+ * Halaman pilih aplikasi untuk SATU kelompok keluaran Pemisah Suara
+ * Mode Lanjutan (speaker HP atau speaker Bluetooth), dibuka dari
+ * baris kelompok di Pengaturan > Suara dan Equalizer > Pemisah Suara.
+ *
+ * Susunan ini meniru tangkapan layar rujukan (SplitAudio) yang dikirim
+ * Lutfi 2026-12-05: pilihan aplikasi tidak lagi satu daftar panjang
+ * dua centang di halaman Pengaturan, melainkan dua menu kelompok yang
+ * masing-masing membuka halaman pilihnya sendiri.
+ *
+ * Aturannya sama seperti sebelumnya: mencentang aplikasi di kelompok
+ * ini mengeluarkannya dari kelompok lain (satu aplikasi hanya di satu
+ * kelompok); tidak dicentang di mana pun = mengikuti sistem. Pilihan
+ * disimpan di himpunan Prefs yang sama dan, bila saklar utama menyala,
+ * langsung diterapkan ke pembantu lewat RouteController.apply —
+ * persis perilaku daftar centang lama.
+ */
+class SplitAppPickerActivity : AppCompatActivity() {
+
+    companion object {
+        const val EXTRA_GROUP = "group"
+        const val GROUP_SPEAKER = "speaker"
+        const val GROUP_BT = "bt"
+    }
+
+    override fun onCreate(s: Bundle?) {
+        super.onCreate(s)
+        val b = ActivitySplitAppPickerBinding.inflate(layoutInflater)
+        setContentView(b.root)
+        b.fabBack.setOnClickListener { finish() }
+
+        val prefs = Prefs(this)
+        RouteAdb.init(this)
+
+        val isSpeaker = intent.getStringExtra(EXTRA_GROUP) != GROUP_BT
+        val groupName = if (isSpeaker) "speaker HP" else "speaker Bluetooth"
+        b.tvPickerTitle.text = if (isSpeaker) "Aplikasi di speaker HP" else "Aplikasi di speaker Bluetooth"
+        b.tvPickerTitle.contentDescription = "Pilih aplikasi di $groupName"
+
+        fun selected(): Set<String> =
+            if (isSpeaker) prefs.audioSplitSpeakerPkgs else prefs.audioSplitBtPkgs
+
+        fun refreshInfo() {
+            val n = selected().size
+            val t = "Centang aplikasi yang suaranya ingin diputar di $groupName. " +
+                "Aplikasi yang sedang ada di kelompok lain akan pindah ke kelompok ini. " +
+                "Aplikasi yang tidak dicentang mengikuti pengaturan sistem. " +
+                "Saat ini $n aplikasi dipilih di kelompok ini."
+            b.tvPickerInfo.text = t
+            b.tvPickerInfo.contentDescription = t
+        }
+
+        val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val apps = try {
+            packageManager.queryIntentActivities(launcherIntent, 0)
+                .map { it.activityInfo.packageName to it.loadLabel(packageManager).toString() }
+                .distinctBy { it.first }
+                .sortedBy { it.second.lowercase() }
+        } catch (_: Throwable) { emptyList() }
+
+        for ((pkg, label) in apps) {
+            val cb = MaterialCheckBox(this)
+            cb.text = label
+            cb.contentDescription = "$label, di $groupName"
+            cb.isChecked = pkg in selected()
+            cb.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            cb.minHeight = (48 * resources.displayMetrics.density).toInt()
+            cb.setOnCheckedChangeListener { _, checked ->
+                if (checked) {
+                    if (isSpeaker) {
+                        prefs.audioSplitSpeakerPkgs = prefs.audioSplitSpeakerPkgs + pkg
+                        prefs.audioSplitBtPkgs = prefs.audioSplitBtPkgs - pkg
+                    } else {
+                        prefs.audioSplitBtPkgs = prefs.audioSplitBtPkgs + pkg
+                        prefs.audioSplitSpeakerPkgs = prefs.audioSplitSpeakerPkgs - pkg
+                    }
+                } else {
+                    if (isSpeaker) prefs.audioSplitSpeakerPkgs = prefs.audioSplitSpeakerPkgs - pkg
+                    else prefs.audioSplitBtPkgs = prefs.audioSplitBtPkgs - pkg
+                }
+                refreshInfo()
+                // Terapkan saat itu juga bila layanan menyala — perilaku
+                // yang sama dengan daftar centang lama di Pengaturan.
+                if (prefs.audioSplitEnabled) {
+                    thread {
+                        if (RouteBackends.current() != null) {
+                            RouteController.apply(applicationContext, prefs)
+                        }
+                    }
+                }
+            }
+            b.llPickerApps.addView(cb)
+        }
+
+        refreshInfo()
+    }
+}

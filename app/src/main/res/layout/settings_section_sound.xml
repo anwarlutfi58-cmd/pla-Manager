@@ -155,6 +155,21 @@
         android:orientation="vertical"
         android:visibility="gone">
 
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/swSplitCard"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Aktifkan Mode Lanjutan"
+            android:textSize="14sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Bila saklar ini menyala, kartu Pemisah Suara muncul di Beranda, seperti fitur sistem. Dari kartu itu layanan pemisah suara bisa dinyalakan dan dimatikan langsung dari Beranda, tanpa membuka Pengaturan. Mematikan saklar ini hanya menyembunyikan kartunya; pilihan aplikasi dan saklar utama di bawah tetap bekerja dari halaman ini."
+            android:textSize="13sp" />
+
         <TextView
             android:id="@+id/tvAdbStatus"
             android:layout_width="match_parent"
@@ -215,35 +230,57 @@
             android:text="Centang aplikasi yang suaranya ingin diputar di speaker HP, dan aplikasi yang ingin diputar di speaker Bluetooth. Aplikasi yang tidak dicentang mengikuti pengaturan sistem. Sesudah memilih, putar ulang suara aplikasi yang dipilih agar pengalihan berlaku."
             android:textSize="13sp" />
 
-        <TextView
+        <LinearLayout
+            android:id="@+id/llSplitGroupSpeaker"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:text="Aplikasi di speaker HP"
-            android:textSize="14sp"
-            android:textStyle="bold"
-            android:contentDescription="Kelompok aplikasi di speaker HP" />
+            android:orientation="vertical"
+            android:padding="12dp"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Aplikasi di speaker HP"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvSplitSpeakerSummary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:textSize="13sp" />
+        </LinearLayout>
 
         <LinearLayout
-            android:id="@+id/llSplitSpeaker"
+            android:id="@+id/llSplitGroupBt"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical" />
+            android:layout_marginTop="8dp"
+            android:orientation="vertical"
+            android:padding="12dp"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true">
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="Aplikasi di speaker Bluetooth"
-            android:textSize="14sp"
-            android:textStyle="bold"
-            android:contentDescription="Kelompok aplikasi di speaker Bluetooth" />
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Aplikasi di speaker Bluetooth"
+                android:textSize="14sp"
+                android:textStyle="bold" />
 
-        <LinearLayout
-            android:id="@+id/llSplitBt"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical" />
+            <TextView
+                android:id="@+id/tvSplitBtSummary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:textSize="13sp" />
+        </LinearLayout>
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnSplitStatus"
