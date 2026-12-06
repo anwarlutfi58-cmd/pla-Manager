@@ -171,9 +171,16 @@ object AudioProcessHelper {
         val outDir = File(Environment.getExternalStorageDirectory(), "PlaProjects/Edit_Audio")
         if (!outDir.exists()) outDir.mkdirs()
         val base = inputFile.nameWithoutExtension
-        val stamp = System.currentTimeMillis()
-        val leftFile = File(outDir, "${base}_L_$stamp.wav")
-        val rightFile = File(outDir, "${base}_R_$stamp.wav")
+        // Nama hasil TANPA cap waktu (dulu "${base}_L_<millis>.wav"):
+        // pasangan _L/_R memakai akhiran angka pendek yang sama bila
+        // nama sudah dipakai, agar kedua berkas tetap sepasang.
+        var pairSuffix = ""
+        var pairN = 1
+        while (File(outDir, "${base}_L$pairSuffix.wav").exists() || File(outDir, "${base}_R$pairSuffix.wav").exists()) {
+            pairSuffix = " ($pairN)"; pairN++
+        }
+        val leftFile = File(outDir, "${base}_L$pairSuffix.wav")
+        val rightFile = File(outDir, "${base}_R$pairSuffix.wav")
         val cmd = "-y -i \"${inputFile.absolutePath}\" " +
             "-filter_complex \"[0:a]channelsplit=channel_layout=stereo[left][right]\" " +
             "-map \"[left]\" \"${leftFile.absolutePath}\" " +

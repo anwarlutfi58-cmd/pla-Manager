@@ -134,6 +134,8 @@
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Kedalaman Bit:" android:textColor="#FFFFFF" android:textStyle="bold" android:layout_marginTop="8dp"/>
                 <Spinner android:id="@+id/spinnerBitDepth" android:layout_width="match_parent" android:layout_height="40dp"/>
                 <Spinner android:id="@+id/spinnerSaveAs" android:layout_width="match_parent" android:layout_height="40dp" android:layout_marginTop="8dp"/>
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Simpan Sebagai (nama berkas hasil):" android:textColor="#FFFFFF" android:textStyle="bold" android:layout_marginTop="8dp"/>
+                <EditText android:id="@+id/etSaveName" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:inputType="text" android:maxLines="1" android:textColor="#FFFFFF" android:textColorHint="#AAAAAA" android:hint="Nama berkas hasil" android:contentDescription="Kolom nama berkas hasil. Nama bawaan mengikuti judul dan format yang dipilih, tanpa angka panjang. Boleh diganti dengan mengetik nama sendiri sebelum menyimpan." android:importantForAutofill="no"/>
                 <CheckBox android:id="@+id/cbRemoveWatermark" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Hapus Watermark Suno (Lowpass)" android:textColor="#FFFFFF"/>
                 <CheckBox android:id="@+id/cbRemoveMetadata" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Hapus Metadata Privasi" android:textColor="#FFFFFF"/>
             </LinearLayout>

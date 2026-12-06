@@ -43,6 +43,11 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
     }
 
     private var sourceSampleRate = 44100
+    // Keadaan kolom Simpan Sebagai: nama bawaan mengikuti pola baru
+    // (judul + Mastering + rincian format) dan terus disegarkan selama
+    // pengguna BELUM mengetik nama sendiri di kolom itu.
+    private var saveNameEditedByUser = false
+    private var settingSaveName = false
     private var sourceDurationSec = 0.0
     private var startTime = "00:00:00"
     private var endTime = "00:00:00"
@@ -85,6 +90,23 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
         // Setup UI Cerdas (Spinner Format Otomatis)
         detectSampleRate()
         AudioUiSetupHelper.setupSmartSpinners(this, b) { previewMgr.invalidatePreview() }
+
+        // Kolom Simpan Sebagai: nama bawaan pola baru, disegarkan
+        // setiap pilihan format/kedalaman/bitrate/laju berubah, dan
+        // berhenti disegarkan begitu pengguna mengetik nama sendiri.
+        b.etSaveName.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) { if (!settingSaveName) saveNameEditedByUser = true }
+        })
+        val nameListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, pos: Int, id: Long) { refreshSaveNameDefault() }
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+        }
+        b.spinnerBitDepth.onItemSelectedListener = nameListener
+        b.spinnerBitrate.onItemSelectedListener = nameListener
+        b.spinnerSampleRate.onItemSelectedListener = nameListener
+        refreshSaveNameDefault()
         AudioUiSetupHelper.resetAllCheckboxes(b)
         AudioUiSetupHelper.bindSlidersToDirtyPreview(b) { previewMgr.invalidatePreview() }
 
@@ -187,6 +209,9 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
             // format sebelumnya — jaring pemulihan bila callback
             // spinner Format tidak terpicu di perangkat pengguna.
             AudioUiSetupHelper.refreshFormatRules(this, b)
+            // Nama bawaan di kolom Simpan Sebagai ikut disegarkan dari
+            // pilihan format yang berlaku saat ini.
+            refreshSaveNameDefault()
         }
         if (position == 2) {
             // Halaman Nada & Kecepatan dibuka: beri tahu pengguna mesin
@@ -266,6 +291,10 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
                 // me-resample, dan hasil simpan harus sama mutunya.
                 withContext(Dispatchers.Main) {
                     AudioUiSetupHelper.selectSourceSampleRate(b, sourceSampleRate)
+                    // Laju sumber kini pasti: segarkan nama bawaan agar
+                    // angka laju pada pola "Ikuti Sumber" adalah laju
+                    // sebenarnya dari berkas ini, bukan bawaan 44100.
+                    refreshSaveNameDefault()
                 }
             } catch (_: Exception) { sourceSampleRate = 44100 }
         }
@@ -425,7 +454,12 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
                     f
                 }
                 val outDir = File(android.os.Environment.getExternalStorageDirectory(), "PlaProjects/Gabung_Audio").apply { mkdirs() }
-                val outFile = File(outDir, "GABUNG_${System.currentTimeMillis()}.mp3")
+                // Nama hasil gabung mengikuti judul berkas pertama —
+                // BUKAN "GABUNG_<cap waktu>" seperti dulu (angka
+                // panjang belasan digit yang tidak diinginkan).
+                val firstTitle = uris.firstOrNull()?.let { displayTitleOf(it) }
+                val mergeName = if (firstTitle != null) "Gabungan ${AudioSystemHelper.sanitizeFileBase(firstTitle)}.mp3" else "Gabungan Audio.mp3"
+                val outFile = AudioSystemHelper.uniqueFile(outDir, mergeName)
                 val cmd = StringBuilder()
                 inputs.forEach { cmd.append("-i \"${it.absolutePath}\" ") }
                 val graph = StringBuilder()
@@ -504,16 +538,70 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
         }.show()
     }
 
+    // ===== Nama hasil simpan: pola baru Lutfi (2026-12-06) =====
+    // "<Judul> Mastering <rincian format>.<ext>" — tanpa tanda kurung,
+    // tanpa angka panjang. Rincian mengikuti pilihan format pengguna:
+    // WAV/FLAC/AIFF memakai kedalaman bit + laju; MP3/AAC/M4A/Opus
+    // memakai bitrate (+ laju bila dipilih eksplisit).
+
+    private fun currentFormatId(): String {
+        val idx = b.spinnerFormat.selectedItemPosition
+        return com.pla.manajer.data.audio.AudioFormatConfig.FORMAT_IDS[idx.coerceIn(0, com.pla.manajer.data.audio.AudioFormatConfig.FORMAT_IDS.size - 1)]
+    }
+
+    private fun currentExt(fmt: String): String =
+        when (fmt) { "wav24" -> "wav"; "mp3vbr" -> "mp3"; "flac12" -> "flac"; else -> fmt }
+
+    private fun currentNameDetail(fmt: String): String = AudioSystemHelper.masteringDetail(
+        fmt,
+        b.spinnerBitDepth.selectedItem?.toString(),
+        b.spinnerBitrate.selectedItem?.toString(),
+        b.spinnerSampleRate.selectedItem?.toString(),
+        sourceSampleRate
+    )
+
+    private fun generatedSaveFileName(): String {
+        val fmt = currentFormatId()
+        return AudioSystemHelper.masteringFileName(inputFile.nameWithoutExtension, currentExt(fmt), currentNameDetail(fmt))
+    }
+
+    /** Segarkan isi kolom Simpan Sebagai dengan nama bawaan pola baru —
+     *  kecuali pengguna sudah mengetik nama sendiri di kolom itu. */
+    private fun refreshSaveNameDefault() {
+        if (saveNameEditedByUser) return
+        val name = generatedSaveFileName()
+        if (b.etSaveName.text.toString() != name) {
+            settingSaveName = true
+            b.etSaveName.setText(name)
+            b.etSaveName.setSelection(name.length)
+            settingSaveName = false
+        }
+    }
+
+    /** Judul berkas pertama dari URI pemilih (untuk nama hasil Gabung). */
+    private fun displayTitleOf(uri: android.net.Uri): String? {
+        return try {
+            contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0)?.substringBeforeLast('.')?.takeIf { it.isNotBlank() } else null
+            }
+        } catch (e: Exception) { null }
+    }
+
     private fun makeRingtone() {
         previewMgr.release()
         val dir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_RINGTONES).apply { mkdirs() }
         // Nada dering adalah hasil olahan mastering yang sama dengan
-        // ekspor utama (semua efek aktif): namanya mengikuti pola yang
-        // sama — judul asli + " (Mastering)" + ekstensi formatnya (mp3).
-        val ringName = AudioSystemHelper.masteringFileName(inputFile.nameWithoutExtension, "mp3")
-        val outFile = if (File(dir, ringName).exists())
-            File(dir, ringName.replace(" (Mastering).", " (Mastering) ${System.currentTimeMillis()}."))
-        else File(dir, ringName)
+        // ekspor utama (semua efek aktif): namanya mengikuti pola baru
+        // yang sama — judul + "Mastering" + rincian format tetapnya
+        // (MP3 192 kbps) — dan nama uniknya memakai akhiran angka
+        // pendek, BUKAN cap waktu (dulu nama kedua dan seterusnya
+        // disisipi System.currentTimeMillis() belasan digit).
+        val ringDetail = AudioSystemHelper.masteringDetail(
+            "mp3", null, "192k",
+            com.pla.manajer.data.audio.AudioFormatConfig.SOURCE_RATE_LABEL, sourceSampleRate
+        )
+        val ringName = AudioSystemHelper.masteringFileName(inputFile.nameWithoutExtension, "mp3", ringDetail)
+        val outFile = AudioSystemHelper.uniqueFile(dir, ringName)
         Toast.makeText(this, "Membuat nada dering...", Toast.LENGTH_LONG).show()
         AudioProcessHelper.renderAudio(
             context = this, inputFile = inputFile, outputFile = outFile,
@@ -552,13 +640,21 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
         // belum sinkron, aturan format diterapkan sekarang; pilihan
         // pengguna di dalam format yang sama tidak ditimpa).
         AudioUiSetupHelper.refreshFormatRules(this, b)
-        val idx = b.spinnerFormat.selectedItemPosition
-        val fmt = com.pla.manajer.data.audio.AudioFormatConfig.FORMAT_IDS[idx.coerceIn(0, com.pla.manajer.data.audio.AudioFormatConfig.FORMAT_IDS.size - 1)]
-        val ext = when (fmt) { "wav24" -> "wav"; "mp3vbr" -> "mp3"; "flac12" -> "flac"; else -> fmt }
-        // Nama hasil: judul asli + " (Mastering)" + ekstensi yang SAMA
-        // dengan format pilihan pengguna (sebelumnya nama generik
-        // EDIT_<angka> yang tidak mengikuti judul maupun pilihan).
-        val outFile = AudioSystemHelper.getMasteringOutputFile(inputFile.nameWithoutExtension, ext)
+        val fmt = currentFormatId()
+        val ext = currentExt(fmt)
+        // Nama hasil mengikuti pola baru Lutfi (2026-12-06): judul +
+        // "Mastering" + rincian format terpilih, mis. "A Mastering 16
+        // bit 44100 khz.wav" — tanpa tanda kurung, tanpa angka panjang
+        // (sumber angka panjang lama: cap waktu yang disisipkan
+        // getMasteringOutputFile bila nama sudah dipakai; kini nama
+        // unik memakai akhiran angka pendek " (1)", " (2)").
+        // Bila pengguna mengetik nama sendiri di kolom Simpan Sebagai,
+        // nama ketikannya yang dipakai (ekstensi disesuaikan format).
+        val typedName = b.etSaveName.text?.toString()?.trim().orEmpty()
+        val outFile = if (saveNameEditedByUser && typedName.isNotEmpty())
+            AudioSystemHelper.getOutputFileForName(typedName, ext)
+        else
+            AudioSystemHelper.getMasteringOutputFile(inputFile.nameWithoutExtension, ext, currentNameDetail(fmt))
 
         b.btnProcess.isEnabled = false; b.tvProgress.text = "Sedang memproses... Mohon tunggu."
 
