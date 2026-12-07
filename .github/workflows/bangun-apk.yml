@@ -35,22 +35,22 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # BARU: Buat debug.keystore agar APK pasti tertandatangani
-      - name: Generate Debug Keystore
+      # Kunci rilis TETAP (sama dengan PLA Game): keystore disimpan sebagai
+      # secret repo PLA_KEYSTORE_BASE64, didekode ke berkas sementara runner.
+      # Tanpa ini APK tertandatangani kunci debug acak yang berganti tiap run
+      # sehingga update tidak pernah bisa ditimpa.
+      - name: Decode release keystore
+        env:
+          PLA_KEYSTORE_BASE64: ${{ secrets.PLA_KEYSTORE_BASE64 }}
         shell: bash
         run: |
-          keytool -genkeypair \
-            -v \
-            -keystore debug.keystore \
-            -storepass android \
-            -alias androiddebugkey \
-            -keypass android \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 10000 \
-            -dname "CN=PLA, OU=Dev, O=PLA, L=Jakarta, ST=DKI, C=ID"
-          echo "✅ debug.keystore dibuat di root repo"
-          ls -la debug.keystore
+          if [ -z "$PLA_KEYSTORE_BASE64" ]; then
+            echo "PLA_KEYSTORE_BASE64 secret belum terpasang" >&2
+            exit 1
+          fi
+          printf '%s' "$PLA_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/pla-manager-release.p12"
+          echo "✅ Keystore rilis didekode dari secret"
+          ls -la "$RUNNER_TEMP/pla-manager-release.p12"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v3
@@ -68,6 +68,11 @@ jobs:
 
       - name: Build Release APK
         run: gradle assembleRelease --stacktrace --no-daemon
+        env:
+          PLA_KEYSTORE_FILE: ${{ runner.temp }}/pla-manager-release.p12
+          PLA_KEYSTORE_PASSWORD: ${{ secrets.PLA_KEYSTORE_PASSWORD }}
+          PLA_KEY_ALIAS: ${{ secrets.PLA_KEY_ALIAS }}
+          PLA_KEY_PASSWORD: ${{ secrets.PLA_KEY_PASSWORD }}
 
       - name: Verifikasi Tanda Tangan APK
         shell: bash
@@ -78,7 +83,7 @@ jobs:
           APKSIGNER=$(find $ANDROID_HOME/build-tools -name apksigner 2>/dev/null | sort -r | head -n 1)
           if [ -n "$APKSIGNER" ]; then
             echo "🔐 Memverifikasi tanda tangan..."
-            "$APKSIGNER" verify --verbose "$APK" || echo "⚠️ Verifikasi gagal!"
+            "$APKSIGNER" verify --verbose --print-certs "$APK" || echo "⚠️ Verifikasi gagal!"
           else
             echo "ℹ️ apksigner tidak ditemukan, lewati."
           fi
