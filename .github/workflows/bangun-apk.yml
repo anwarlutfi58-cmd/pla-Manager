@@ -1,5 +1,8 @@
 name: Kompilasi APK
 
+permissions:
+  contents: write
+
 on:
   push:
     branches: [ main, master ]
@@ -42,12 +45,17 @@ jobs:
       - name: Decode release keystore
         env:
           PLA_KEYSTORE_BASE64: ${{ secrets.PLA_KEYSTORE_BASE64 }}
+          PLA_KEYSTORE_PASSWORD: ${{ secrets.PLA_KEYSTORE_PASSWORD }}
+          PLA_KEY_ALIAS: ${{ secrets.PLA_KEY_ALIAS }}
+          PLA_KEY_PASSWORD: ${{ secrets.PLA_KEY_PASSWORD }}
         shell: bash
         run: |
-          if [ -z "$PLA_KEYSTORE_BASE64" ]; then
-            echo "PLA_KEYSTORE_BASE64 secret belum terpasang" >&2
-            exit 1
-          fi
+          for nama in PLA_KEYSTORE_BASE64 PLA_KEYSTORE_PASSWORD PLA_KEY_ALIAS PLA_KEY_PASSWORD; do
+            if [ -z "${!nama}" ]; then
+              echo "Secret $nama belum terpasang" >&2
+              exit 1
+            fi
+          done
           printf '%s' "$PLA_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/pla-manager-release.p12"
           echo "✅ Keystore rilis didekode dari secret"
           ls -la "$RUNNER_TEMP/pla-manager-release.p12"
@@ -77,16 +85,20 @@ jobs:
       - name: Verifikasi Tanda Tangan APK
         shell: bash
         run: |
-          APK=$(ls app/build/outputs/apk/release/*.apk | head -n 1)
-          echo "📱 APK: $APK"
-          echo "📏 Ukuran: $(du -h "$APK" | cut -f1)"
-          APKSIGNER=$(find $ANDROID_HOME/build-tools -name apksigner 2>/dev/null | sort -r | head -n 1)
-          if [ -n "$APKSIGNER" ]; then
-            echo "🔐 Memverifikasi tanda tangan..."
-            "$APKSIGNER" verify --verbose --print-certs "$APK" || echo "⚠️ Verifikasi gagal!"
-          else
-            echo "ℹ️ apksigner tidak ditemukan, lewati."
+          APK="app/build/outputs/apk/release/PLA-Manajer-64bit.apk"
+          echo "APK: $APK"
+          echo "Ukuran byte: $(stat -c%s "$APK")"
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          SIDIK=$("$APKSIGNER" verify --print-certs "$APK" \
+            | grep -i "SHA-256 digest" | head -1 | awk '{print $NF}' | tr '[:lower:]' '[:upper:]')
+          WAJIB="3CF4FFF173AF5E17D9F318F3B871E056227BA1CABA543FEF25E7A351E113C28F"
+          echo "Sidik jari APK: $SIDIK"
+          if [ "$SIDIK" != "$WAJIB" ]; then
+            echo "Sidik jari tidak cocok dengan kunci PLA resmi" >&2
+            exit 1
           fi
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
 
       - name: Upload APK
         if: success()
@@ -95,3 +107,24 @@ jobs:
           name: PLA-Manajer-64bit
           path: app/build/outputs/apk/release/PLA-Manajer-64bit.apk
           if-no-files-found: error
+
+      # PLA Store membaca katalog.json dan mengunduh APK dari GitHub
+      # Release publik ini (tanpa token), jadi setiap build hijau di
+      # main wajib menerbitkan Release berisi satu APK berlabel bit.
+      - name: Publish GitHub Release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          VERSION_NAME="1.4.${{ github.run_number }}"
+          TAG="v$VERSION_NAME"
+          ASET="PLA-Manajer-64bit-v$VERSION_NAME.apk"
+          cp "app/build/outputs/apk/release/PLA-Manajer-64bit.apk" "$ASET"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ASET" --clobber
+          else
+            gh release create "$TAG" "$ASET" \
+              --title "pla-Manager 64-bit $TAG" \
+              --notes-file CATATAN-RILIS.md
+          fi
