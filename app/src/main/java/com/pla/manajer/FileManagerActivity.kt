@@ -487,6 +487,11 @@ class FileManagerActivity : AppCompatActivity() {
         private var cacheCounts: Map<String, Int> = emptyMap()
     }
 
+    // Nomor urut pemuatan; tahap hitungan yang selesai belakangan
+    // untuk folder yang sudah ditinggalkan pengguna tidak boleh
+    // menimpa tampilan folder yang sedang dibuka.
+    private var loadSeq = 0
+
     private fun load(dir: File) {
         if (!dir.exists()) dir.mkdirs(); currentDir = dir; prefs.lastPath = dir.absolutePath; b.tvPath.text = getSimplePath(dir.absolutePath)
         try { val stat = StatFs(dir.absolutePath); val used = (stat.blockSizeLong * stat.blockCountLong) - (stat.blockSizeLong * stat.availableBlocksLong); val total = stat.blockSizeLong * stat.blockCountLong; b.tvStorageInfo.text = "${(used.toDouble() / total * 100).toInt()}%" } catch (_: Exception) {}
@@ -497,14 +502,30 @@ class FileManagerActivity : AppCompatActivity() {
             adapter.fileCounts = cacheCounts
             refreshList()
         }
+        val seq = ++loadSeq
         lifecycleScope.launch {
-            // Daftar berkas + jumlah isi tiap folder dihitung di LATAR.
-            val (files, counts) = withContext(Dispatchers.IO) {
-                val list = FileUtils.listFiles(dir)
+            // TAHAP 1 — DAFTAR DULU: nama isi folder saja, ditampilkan
+            // begitu siap. Cara lama menggabungkan daftar + hitungan
+            // isi SEMUA subfolder dalam satu pekerjaan latar dan daftar
+            // baru tampil SESUDAH semuanya selesai; di akar Memori
+            // Telepon / Kartu SD (puluhan subfolder, kartu SD lambat)
+            // itulah jeda "memuat" beberapa detik yang dirasakan Lutfi
+            // saat memanjat folder dalam perjalanan keluar penjelajah
+            // (keluhan 2026-12-10). Hitungan isi folder kini tahap 2.
+            val files = withContext(Dispatchers.IO) { FileUtils.listFiles(dir) }
+            if (seq != loadSeq || currentDir != dir) return@launch
+            allFiles = files
+            lastChildNames = files.map { it.name }.toSet()
+            refreshList()
+            // TAHAP 2 — HITUNGAN ISI TIAP SUBFOLDER di latar; angka
+            // terakhir (dari cache/pemuatan sebelumnya) tetap tampil
+            // selama tahap ini berjalan, lalu diganti begitu siap.
+            // Hasil akhir yang tampil sama persis seperti cara lama.
+            val counts = withContext(Dispatchers.IO) {
                 val showHidden = prefs.showHiddenFiles
                 val userHidden = prefs.hiddenPaths
                 val map = HashMap<String, Int>()
-                for (f in list) if (f.isDirectory) {
+                for (f in files) if (f.isDirectory) {
                     // Isi yang disembunyikan lewat tombol tidak ikut
                     // terhitung dalam angka isi folder.
                     map[f.absolutePath] = f.listFiles()?.count {
@@ -512,10 +533,9 @@ class FileManagerActivity : AppCompatActivity() {
                             !MediaBrowser.isPathHiddenByUser(it.absolutePath, userHidden)
                     } ?: 0
                 }
-                Pair(list, map)
+                map
             }
-            allFiles = files
-            lastChildNames = files.map { it.name }.toSet()
+            if (seq != loadSeq || currentDir != dir) return@launch
             adapter.fileCounts = counts
             cachePath = dir.absolutePath; cacheItems = files; cacheCounts = counts
             refreshList()

@@ -767,5 +767,25 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
         }
     }
 
-    override fun onDestroy() { super.onDestroy(); previewMgr.release(); notif.hideEdit() }
+    override fun onDestroy() {
+        super.onDestroy()
+        // Pelepasan pratinjau (batalkan sesi FFmpeg + lepas MediaPlayer
+        // + hapus berkas pratinjau) kini dikerjakan benang latar
+        // SESUDAH halaman tertutup, bukan sinkron di utas utama saat
+        // halaman sedang ditutup — pekerjaan native itu ikut menahan
+        // transisi keluar editor (keluhan Lutfi 2026-12-10: keluar
+        // dari edit audio memuat beberapa detik). Perilaku akhirnya
+        // sama: pratinjau berhenti dan berkas sementaranya terhapus;
+        // nama berkas pratinjau unik per pembangunan (cap waktu), jadi
+        // penghapusan di latar tidak bisa menyentuh pratinjau sesi
+        // editor berikutnya. Penjaga isInitialized juga menutup celah
+        // lama: onCreate bisa selesai lebih awal (jaga FFmpeg / tanpa
+        // berkas) sebelum previewMgr sempat dibuat, dan onDestroy
+        // lama akan runtuh memanggilnya.
+        if (::previewMgr.isInitialized) {
+            val mgr = previewMgr
+            Thread { try { mgr.release() } catch (_: Throwable) {} }.start()
+        }
+        notif.hideEdit()
+    }
 }

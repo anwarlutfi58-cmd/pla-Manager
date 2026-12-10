@@ -225,6 +225,18 @@ object MediaScannerHelper {
      */
     private fun isInRootDownloadFolder(path: String): Boolean {
         if (path.isEmpty()) return false
+        // Saringan cepat (hasil AKHIR sama persis): fungsi ini dipanggil
+        // untuk SETIAP baris lintasan MediaStore.Files — belasan ribu
+        // baris pada pustaka Lutfi — dan cara lama selalu membayar
+        // replace+split+filter (satu daftar segmen baru per baris).
+        // Pemeriksaan segmen di bawah hanya bisa benar bila ada segmen
+        // yang sama dengan "Download"/"Downloads" (tanpa peduli huruf
+        // besar/kecil), dan segmen seperti itu selalu berarti jalurnya
+        // memuat "/download" — jadi baris tanpa potongan itu boleh
+        // langsung dijawab false tanpa memecah jalur sama sekali.
+        // Hanya sebagian kecil baris (yang memang di dalam/sekitar
+        // folder unduhan) yang kini membayar pemecahan penuh.
+        if (!path.contains("/download", ignoreCase = true)) return false
         val segments = path.replace('\\', '/').split('/').filter { it.isNotEmpty() }
         if (segments.firstOrNull() != "storage") return false
         val idx = segments.indexOfFirst {
