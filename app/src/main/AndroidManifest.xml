@@ -162,6 +162,10 @@
         <activity android:name=".TrashActivity" />
         <activity android:name=".SettingsActivity" />
         <activity android:name=".SettingsSectionActivity" />
+        <!-- Halaman Izin Aplikasi: semua izin dikumpulkan di awal
+             (tampil otomatis sekali pada pemasangan baru, dan dibuka
+             lagi dari Pengaturan > Izin Aplikasi). -->
+        <activity android:name=".PermissionsActivity" android:label="Izin Aplikasi" />
         <activity android:name=".SplitAppPickerActivity" />
         <!-- Pemisah Suara BERDIRI SENDIRI (2026-12-06): layar penuh
              fitur ini, dipindah keluar dari Pengaturan. -->

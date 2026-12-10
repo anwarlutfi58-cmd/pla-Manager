@@ -91,6 +91,14 @@ class Prefs(context: Context) {
         get() = prefs.getBoolean("storage_perm_requested", false)
         set(value) = prefs.edit().putBoolean("storage_perm_requested", value).apply()
 
+    // Penanda alur izin awal (halaman Izin Aplikasi) sudah ditangani:
+    // tampil otomatis SEKALI pada pemasangan baru; pada pemasangan lama
+    // yang naik versi, penanda ini langsung dianggap selesai dan halaman
+    // izin dibuka lewat Pengaturan > Izin Aplikasi.
+    var permOnboardingDone: Boolean
+        get() = prefs.getBoolean("perm_onboarding_done", false)
+        set(value) = prefs.edit().putBoolean("perm_onboarding_done", value).apply()
+
     // Pilihan ruangan mastering editor audio (indeks preset ruang).
     var masteringRoom: Int
         get() = prefs.getInt("mastering_room", 0)

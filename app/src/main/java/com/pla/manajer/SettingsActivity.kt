@@ -35,5 +35,11 @@ class SettingsActivity : AppCompatActivity() {
         b.btnMenuFileDetail.setOnClickListener { open(SettingsSectionActivity.SECTION_FILE_DETAIL) }
         b.btnMenuSound.setOnClickListener { open(SettingsSectionActivity.SECTION_SOUND) }
         b.btnMenuEditorAccess.setOnClickListener { open(SettingsSectionActivity.SECTION_EDITOR) }
+        // Izin Aplikasi bukan halaman seksi: ia membuka halaman izin
+        // bersama (alur izin awal yang sama), supaya bisa dibuka lagi
+        // kapan pun sesudah pemasangan pertama.
+        b.btnMenuPermissions.setOnClickListener {
+            startActivity(Intent(this, PermissionsActivity::class.java))
+        }
     }
 }

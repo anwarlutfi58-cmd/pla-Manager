@@ -158,7 +158,36 @@ class MainActivity : AppCompatActivity() {
 
         refreshStorageInfo()
         loadCategoryStats()
-        requestStorageAccessOnFirstLaunch()
+        // Alur izin awal (permintaan Lutfi 2026-12-10): pada PEMASANGAN
+        // BARU, halaman Izin Aplikasi tampil sekali dan mengumpulkan
+        // SEMUA izin di awal — dialog izin penyimpanan lama di bawah
+        // dilewati untuk peluncuran itu karena halaman izin sudah
+        // memuat izin penyimpanannya. Pemasangan lama yang naik versi
+        // tidak diganggu: penandanya dianggap selesai diam-diam dan
+        // halaman izin dibuka dari Pengaturan > Izin Aplikasi.
+        if (!maybeShowPermissionOnboarding()) requestStorageAccessOnFirstLaunch()
+    }
+
+    /**
+     * Mengembalikan true bila halaman Izin Aplikasi baru saja
+     * diluncurkan (pemasangan baru). Penanda [Prefs.permOnboardingDone]
+     * selalu ditulis pada pemeriksaan pertama, jadi halaman ini tidak
+     * pernah muncul otomatis dua kali. Pemasangan baru dikenali dari
+     * waktu pasang == waktu perbarui pada info paket.
+     */
+    private fun maybeShowPermissionOnboarding(): Boolean {
+        if (prefs.permOnboardingDone) return false
+        prefs.permOnboardingDone = true
+        val freshInstall = try {
+            val info = packageManager.getPackageInfo(packageName, 0)
+            info.firstInstallTime == info.lastUpdateTime
+        } catch (_: Exception) { false }
+        if (!freshInstall) return false
+        // Halaman izin memuat izin penyimpanan juga, jadi dialog izin
+        // penyimpanan lama ditandai sudah diminta untuk pemasangan ini.
+        prefs.storagePermRequested = true
+        startActivity(Intent(this, PermissionsActivity::class.java))
+        return true
     }
 
     override fun onDestroy() {

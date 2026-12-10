@@ -92,6 +92,16 @@
                 android:text="Editor Teks dan Aksesibilitas"
                 android:textSize="16sp" />
 
+            <Button
+                android:id="@+id/btnMenuPermissions"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:contentDescription="Buka halaman Izin Aplikasi. Semua izin yang dibutuhkan aplikasi dikumpulkan di satu tempat: berkas media, notifikasi, Bluetooth, akses semua berkas, memasang APK, dan memasang nada dering."
+                android:minHeight="56dp"
+                android:text="Izin Aplikasi"
+                android:textSize="16sp" />
+
         </LinearLayout>
     </ScrollView>
 
