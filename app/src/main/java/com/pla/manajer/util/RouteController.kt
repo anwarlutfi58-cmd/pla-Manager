@@ -26,6 +26,7 @@ object RouteController {
     const val DEX_PATH = "$DIR/plaroute.dex"
     const val SH_PATH = "$DIR/plaroute.sh"
     const val PKGMAP_PATH = "$DIR/plaroute.pkgmap"
+    const val MAP_PATH = "$DIR/plaroute.map"
 
     private fun assetBytes(ctx: Context, name: String): ByteArray =
         ctx.assets.open(name).use { it.readBytes() }
@@ -68,9 +69,12 @@ object RouteController {
      * tersambung. Kelompok kedua Pemisah Suara adalah kelompok
      * GABUNGAN Bluetooth / headset kabel (permintaan Lutfi
      * 2026-12-07): himpunan aplikasinya tetap satu (Prefs
-     * audioSplitBtPkgs), tetapi uid-nya ditulis ke rute "wired" bila
-     * keluaran kabel tersambung, selain itu ke rute "bt" — mengikuti
-     * perangkat yang sedang aktif, tanpa kelompok ketiga.
+     * audioSplitBtPkgs), tanpa kelompok ketiga. Sejak perbaikan
+     * 2026-12-10 fungsi ini TIDAK lagi menentukan kunci peta —
+     * apply() menulis kelompok itu di bawah "bt" DAN "wired"
+     * sekaligus dan pembantu yang memilih mengikuti perangkat yang
+     * tersambung. Fungsi ini tinggal dipakai Periksa Status Aplikasi
+     * untuk menyebut target yang sedang berlaku.
      */
     fun wiredOutputConnected(ctx: Context): Boolean {
         val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
@@ -83,11 +87,14 @@ object RouteController {
 
     /**
      * Pantau colok/cabut perangkat keluaran selama proses aplikasi
-     * hidup (dipanggil sekali dari PlaApp): bila headset kabel
-     * tersambung atau tercabut (atau perangkat lain berubah) selagi
-     * layanan menyala, peta diterapkan ulang dari latar — isi peta
-     * berubah mengikuti perangkat yang aktif, dan penjaga peta tak
-     * berubah di apply() menahan penulisan ulang yang tidak perlu.
+     * hidup (dipanggil sekali dari PlaApp). Sejak perbaikan
+     * 2026-12-10 isi peta TIDAK lagi berubah karena colok/cabut —
+     * kelompok gabungan ditulis di baris "bt" dan "wired" sekaligus
+     * dan pembantu memilih sendiri mengikuti perangkat yang
+     * tersambung — jadi penerapan ulang di sini kini hanya pengaman
+     * tak berbahaya: penjaga peta tak berubah di apply() membuatnya
+     * tidak menulis apa pun. Dipertahankan untuk keadaan tepi
+     * (mis. peta di HP terhapus pihak lain selagi layanan menyala).
      * Pembantu sendiri juga aman tanpa ini: tujuan yang perangkatnya
      * hilang tidak diberi aturan, jadi suaranya mengikuti sistem.
      */
@@ -131,10 +138,16 @@ object RouteController {
      * Tulis peta pilihan (paket per tujuan) dan nyalakan pembantu.
      * Kelompok kosong tidak ditulis; bila kedua kelompok kosong,
      * pembantu dimatikan. Kelompok kedua (gabungan Bluetooth /
-     * headset kabel) ditulis di bawah kunci "wired" bila keluaran
-     * kabel sedang tersambung, selain itu di bawah kunci "bt" —
-     * satu-satunya baris kelompok itu yang ditulis mengikuti
-     * perangkat yang aktif.
+     * headset kabel) ditulis di bawah DUA kunci sekaligus — "bt"
+     * dan "wired" dengan uid yang sama persis (cara SplitAudio
+     * asli: semua baris ditulis bersamaan, pembantu memilih sendiri
+     * mengikuti perangkat yang sedang tersambung). Perbaikan
+     * 2026-12-10: cara lama menulis SATU kunci yang dipilih saat
+     * apply() berjalan membuat peta tertahan di "bt" selamanya bila
+     * tidak ada apply() yang berjalan sesudah headset kabel dicolok
+     * (proses aplikasi bisa sudah dibunuh Samsung), sehingga rute
+     * kabel tidak pernah kebagian. Dengan dua baris, isi peta juga
+     * tidak lagi berubah karena colok/cabut.
      */
     fun apply(ctx: Context, prefs: Prefs): Pair<Int, String> {
         var r = deploy(ctx, prefs)
@@ -143,12 +156,15 @@ object RouteController {
         val bt = prefs.audioSplitBtPkgs.sorted()
         if (speaker.isEmpty() && bt.isEmpty()) {
             prefs.routeLastMap = ""
-            return stop()
+            return stopVerified(prefs)
         }
-        val btKey = if (wiredOutputConnected(ctx)) "wired" else "bt"
         val sb = StringBuilder()
         if (speaker.isNotEmpty()) sb.append("speaker:").append(speaker.joinToString(",")).append('\n')
-        if (bt.isNotEmpty()) sb.append(btKey).append(':').append(bt.joinToString(",")).append('\n')
+        if (bt.isNotEmpty()) {
+            val line = bt.joinToString(",")
+            sb.append("bt:").append(line).append('\n')
+            sb.append("wired:").append(line).append('\n')
+        }
         val mapContent = sb.toString()
         // PENJAGA PETA TAK BERUBAH: apply() dipanggil dari banyak
         // jalan (saklar kartu Beranda, sambung ulang ADB, bootstrap
@@ -172,6 +188,79 @@ object RouteController {
 
     /** Matikan pembantu; kebijakannya tercabut bersama prosesnya. */
     fun stop(): Pair<Int, String> = RouteBackends.run("sh $SH_PATH stop", 20)
+
+    /**
+     * Sabuk pengaman jalur mati: kosongkan berkas peta paket dan
+     * hapus berkas peta uid di HP. Pembantu mengawasi waktu ubah
+     * plaroute.map dan membaca ulang petanya sendiri — peta yang
+     * kosong/hilang membuatnya mencabut semua aturannya sendiri.
+     * Jadi pembantu yang LOLOS dari perintah bunuh pun berhenti
+     * memisahkan suara. Pilihan pengguna di Prefs tidak disentuh;
+     * apply() berikutnya menulis ulang kedua berkas dari Prefs.
+     * Kegagalan di sini ditelan: fungsi ini hanya pengaman.
+     */
+    private fun clearMapFiles() {
+        try { RouteBackends.writeFile(PKGMAP_PATH, ByteArray(0), "644", 20) } catch (_: Throwable) {}
+        try { RouteBackends.run("rm -f $MAP_PATH", 20) } catch (_: Throwable) {}
+    }
+
+    private fun adbPairedSafe(): Boolean = try { RouteAdb.paired() } catch (_: Throwable) { false }
+
+    /** Pid pembantu sesudah perintah berhenti, ditunggu sebentar:
+     * proses yang dibunuh bisa perlu waktu sesaat untuk benar-benar
+     * hilang dari daftar proses. Null = sudah tidak ada. */
+    private fun pidAfterStopWait(): Int? {
+        var pid = routerPid()
+        var tries = 0
+        while (pid != null && tries < 6) {
+            try { Thread.sleep(350) } catch (_: InterruptedException) { break }
+            pid = routerPid()
+            tries++
+        }
+        return pid
+    }
+
+    /**
+     * Matikan pembantu DENGAN verifikasi (perbaikan 2026-12-10,
+     * Temuan 2 penyelidikan Pemisah Suara). Cara lama: hasil stop()
+     * tidak pernah diperiksa — bila backend sedang putus, perintah
+     * berhenti terbuang diam-diam (kode -2 "no_backend") sementara
+     * pengguna diberi tahu pemisahan sudah mati, padahal pembantu
+     * terus berjalan. Kini:
+     * 1. Peta di HP dikosongkan lebih dulu (sabuk pengaman di atas).
+     * 2. Perintah berhenti dijalankan; hasilnya DIPERIKSA.
+     * 3. Bila gagal dan ADB sudah berpasangan, sambungan dipulihkan
+     *    diam-diam (RouteAdb.ensure) lalu berhenti diulangi sekali.
+     * 4. Keberhasilan hanya diklaim bila pid pembantu terbukti
+     *    sudah tidak ada; selain itu kode gagal dikembalikan apa
+     *    adanya supaya pemanggil bisa berkata jujur.
+     * routeLastMap selalu dikosongkan di akhir: sesudah jalur mati,
+     * apply() berikutnya tidak boleh menganggap peta di HP masih
+     * sama dengan pilihan pengguna. Semua fungsi memblokir —
+     * panggil dari benang latar.
+     */
+    fun stopVerified(prefs: Prefs): Pair<Int, String> {
+        clearMapFiles()
+        var r = stop()
+        if (r.first != 0 && adbPairedSafe()) {
+            val reconnected = try { RouteAdb.ensure(15_000) } catch (_: Throwable) { false }
+            if (reconnected) {
+                clearMapFiles()
+                r = stop()
+            }
+        }
+        if (r.first == 0 && pidAfterStopWait() != null) {
+            // Perintahnya mengaku berhasil tetapi prosesnya masih
+            // terbaca: coba sekali lagi, lalu nilai dengan jujur.
+            clearMapFiles()
+            r = stop()
+            if (r.first == 0 && pidAfterStopWait() != null) {
+                r = Pair(-6, "router_still_alive")
+            }
+        }
+        prefs.routeLastMap = ""
+        return r
+    }
 
     /** Pid pembantu yang sedang berjalan, atau null. */
     fun routerPid(): Int? {

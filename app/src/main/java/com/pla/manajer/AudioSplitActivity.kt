@@ -236,6 +236,25 @@ class AudioSplitActivity : AppCompatActivity() {
             val t = splitSummary()
             b.tvSplitStatusLine.text = t
             b.tvSplitStatusLine.contentDescription = t
+            // Kejujuran status (perbaikan 2026-12-10): saklar mati
+            // TIDAK otomatis berarti pembantu berhenti — perintah
+            // berhenti bisa gagal sampai ke pembantu bila sambungan
+            // pengatur sistem sedang putus. Bila ada backend, periksa
+            // pid pembantu yang sebenarnya di latar; bila masih ada,
+            // baris status wajib mengakuinya, bukan menulis NONAKTIF.
+            if (prefs.audioSplitEnabled) return
+            if (RouteBackends.current() == null) return
+            thread {
+                val pid = try { RouteController.routerPid() } catch (_: Throwable) { null }
+                if (pid == null) return@thread
+                val warn = "Status: saklar mati, tetapi pembantu Pemisah Suara masih berjalan — pemisahan suara sebenarnya masih berlaku. Sambungkan ADB atau Shizuku, lalu matikan lagi saklarnya untuk menghentikannya."
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (prefs.audioSplitEnabled) return@runOnUiThread
+                    b.tvSplitStatusLine.text = warn
+                    b.tvSplitStatusLine.contentDescription = warn
+                }
+            }
         }
 
         fun refreshConnStatus() {
@@ -267,7 +286,7 @@ class AudioSplitActivity : AppCompatActivity() {
         fun applySplit(announce: Boolean) {
             thread {
                 if (!prefs.audioSplitEnabled) {
-                    RouteController.stop()
+                    RouteController.stopVerified(prefs)
                     runOnUiThread { if (!isFinishing && !isDestroyed) refreshStatusLine() }
                     return@thread
                 }
@@ -362,8 +381,21 @@ class AudioSplitActivity : AppCompatActivity() {
             prefs.audioSplitEnabled = on
             refreshStatusLine()
             if (!on) {
-                thread { RouteController.stop() }
-                Toast.makeText(this, "Pemisahan suara dimatikan. Semua aplikasi kembali mengikuti sistem.", Toast.LENGTH_SHORT).show()
+                // Jalur mati TERVERIFIKASI (perbaikan 2026-12-10):
+                // "dimatikan" hanya diumumkan bila pembantu terbukti
+                // berhenti. Bila perintah berhenti tidak sampai
+                // (sambungan pengatur sistem putus), katakan jujur.
+                thread {
+                    val r = RouteController.stopVerified(prefs)
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        refreshStatusLine()
+                        Toast.makeText(this,
+                            if (r.first == 0) "Pemisahan suara dimatikan. Semua aplikasi kembali mengikuti sistem."
+                            else "Saklar sudah mati, tetapi pembantu belum bisa dihentikan karena sambungan pengatur sistem sedang putus. Sambungkan ADB atau Shizuku, lalu matikan lagi saklarnya.",
+                            Toast.LENGTH_LONG).show()
+                    }
+                }
             } else if (prefs.audioSplitMfConsent == 0) {
                 // Persetujuan fokus audio ganda ditanyakan sekali, sebelum
                 // pembantu pertama kali menyalakannya sendiri.
@@ -444,6 +476,10 @@ class AudioSplitActivity : AppCompatActivity() {
                 val play = RouteController.playState()
                 val lines = ArrayList<String>()
                 lines += when {
+                    // Saklar mati tetapi pid masih ada = pembantu
+                    // belum berhenti (perintah berhenti pernah gagal
+                    // sampai). Laporkan apa adanya, jangan NONAKTIF.
+                    !prefs.audioSplitEnabled && pid != null -> "Status: saklar mati, tetapi pembantu Pemisah Suara masih berjalan — pemisahan suara sebenarnya masih berlaku. Sambungkan ADB atau Shizuku, lalu matikan lagi saklarnya untuk menghentikannya."
                     !prefs.audioSplitEnabled -> "Status: Pemisahan suara NONAKTIF: saklar mati."
                     pid != null -> "Status: Pemisahan suara AKTIF (kebijakan terpasang, pembantu berjalan)."
                     else -> "Status: saklar menyala tetapi pembantu belum berjalan. Buka lagi layar ini atau ganti satu centang untuk menyalakannya."
@@ -453,10 +489,12 @@ class AudioSplitActivity : AppCompatActivity() {
                 if (checkedPkgs.isEmpty()) {
                     lines += "Belum ada aplikasi yang dicentang."
                 }
-                // Kelompok kedua GABUNGAN: target yang berlaku mengikuti
-                // perangkat yang sedang aktif — headset kabel bila
-                // tersambung, selain itu Bluetooth (sama dengan kunci
-                // peta yang ditulis RouteController.apply).
+                // Kelompok kedua GABUNGAN: petanya ditulis
+                // RouteController.apply di baris "bt" dan "wired"
+                // sekaligus dan pembantu memilih mengikuti perangkat
+                // yang tersambung. Untuk PENILAIAN di sini, target
+                // yang berlaku adalah perangkat yang sedang aktif —
+                // headset kabel bila tersambung, selain itu Bluetooth.
                 val btWiredActive = RouteController.wiredOutputConnected(applicationContext)
                 val btTargetName = if (btWiredActive) "headset kabel" else "Bluetooth"
                 val btMatchTypes = if (btWiredActive) intArrayOf(3, 4, 11, 22) else intArrayOf(8, 26, 27)
