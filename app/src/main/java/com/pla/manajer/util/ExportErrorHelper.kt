@@ -61,7 +61,7 @@ object ExportErrorHelper {
                     "Periksa sisa ruang dan izin penyimpanan, lalu coba lagi."
             t is UnsatisfiedLinkError ->
                 "$action gagal: mesin pengolah media tidak dapat dimuat di HP ini. " +
-                    "Pastikan APK yang dipasang sesuai jenis HP Anda (arm64 untuk HP utama, armeabi-v7a untuk HP 32-bit)."
+                    "Pastikan APK yang dipasang sesuai jenis HP Anda (unduhan 64-bit untuk HP ini; HP 32-bit memakai unduhan 32-bit dari pla-Manager-C30)."
             else ->
                 "$action gagal karena kesalahan tak terduga. Coba lagi; bila tetap gagal, " +
                     "salin detail teknisnya dan kirim ke pengembang."

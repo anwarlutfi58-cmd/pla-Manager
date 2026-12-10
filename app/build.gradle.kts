@@ -12,40 +12,23 @@ android {
         applicationId = "com.pla.manajer"
         minSdk = 24
         targetSdk = 34
-        versionCode = 14
-        versionName = "1.3.2"
+        // versionCode naik otomatis mengikuti nomor run GitHub Actions
+        // (1000 + nomor run, sama seperti repo pla-Manager-C30) supaya
+        // update tidak pernah ditolak sebagai penurunan versi dan PLA
+        // Store bisa membandingkan versi dengan pasti. Build lokal tanpa
+        // nomor run memakai 1000 / 1.4.0.
+        val runNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
+        versionCode = 1000 + (runNumber ?: 0)
+        versionName = if (runNumber != null) "1.4.$runNumber" else "1.4.0"
+        ndk { abiFilters += "arm64-v8a" }
 
     }
 
-    // Dua varian mesin (flavor) — latar belakang:
-    // Pustaka FFmpeg utama (ffmpeg-kit-full-gpl, ffmpegkit-maintained)
-    // HANYA menyediakan pustaka native 64-bit (arm64-v8a + x86_64) di
-    // semua lini rilisnya — tidak ada armeabi-v7a, sehingga HP yang
-    // Android-nya 32-bit (mis. Realme C30, Android 11 Go) menolak
-    // pemasangan. Ronde sebelumnya varian 32-bit dikemas TANPA pustaka
-    // native (bisa dipasang, tetapi editor audio/video tidak jalan).
-    // Sekarang varian 32-bit diberi mesin FFmpeg 32-bit SUNGGUHAN:
-    // - flavor g64: ffmpeg-kit 8.1.9 seperti sebelumnya (perilaku tidak
-    //   berubah sama sekali), APK hanya berisi lib/arm64-v8a.
-    // - flavor g32: MobileFFmpeg 4.4.LTS full-gpl (FFmpeg 4.4, menyediakan
-    //   armeabi-v7a siap pakai) di balik kelas jembatan dengan paket &
-    //   antarmuka yang sama seperti FFmpegKit (source-set g32), sehingga
-    //   kode editor tidak ditulis dua kali. APK hanya berisi
-    //   lib/armeabi-v7a.
-    // Nama berkas keluaran disamakan dengan pola lama lewat
-    // androidComponents di bawah: app-arm64-v8a-release.apk dan
-    // app-armeabi-v7a-release.apk.
-    flavorDimensions += "engine"
-    productFlavors {
-        create("g64") {
-            dimension = "engine"
-            ndk { abiFilters += "arm64-v8a" }
-        }
-        create("g32") {
-            dimension = "engine"
-            ndk { abiFilters += "armeabi-v7a" }
-        }
-    }
+    // Repo utama KHUSUS 64-bit (keputusan Lutfi 2026-12-11): hanya
+    // arm64-v8a dengan ffmpeg-kit-full-gpl 8.1.9 untuk HP utama
+    // (Samsung). Jalur 32-bit untuk Realme C30/HP Cina dikembangkan
+    // terpisah di repo pla-Manager-C30; unduhan repo ini berlabel
+    // 64-bit supaya PLA Store dan pengguna tidak bingung.
 
     signingConfigs {
         getByName("debug") {
@@ -114,14 +97,13 @@ android {
     }
 }
 
-// Samakan nama berkas APK dengan pola ronde sebelumnya:
-// app-arm64-v8a-release.apk (g64) & app-armeabi-v7a-release.apk (g32).
+// Nama berkas APK berlabel jelas 64-bit (pasangan label 32-bit di
+// repo pla-Manager-C30) supaya PLA Store/pengguna tidak salah unduh.
 androidComponents {
     onVariants { variant ->
-        val abiName = if (variant.flavorName == "g32") "armeabi-v7a" else "arm64-v8a"
         variant.outputs.forEach { output ->
             (output as com.android.build.api.variant.impl.VariantOutputImpl).outputFileName =
-                "app-$abiName-${variant.buildType}.apk"
+                "PLA-Manajer-64bit.apk"
         }
     }
 }
@@ -145,12 +127,10 @@ dependencies {
     // sehingga pengguna mendarat di halaman pencarian/berita, bukan
     // pemilih akun. Custom Tab memakai sesi peramban sungguhan.
     implementation("androidx.browser:browser:1.8.0")
-    // Mesin FFmpeg per varian (lihat blok productFlavors di atas).
-    "g64Implementation"("dev.ffmpegkit-maintained:ffmpeg-kit-full-gpl:8.1.9")
-    "g32Implementation"("com.arthenica:mobile-ffmpeg-full-gpl:4.4.LTS")
+    // Mesin FFmpeg 64-bit (arm64-v8a).
+    implementation("dev.ffmpegkit-maintained:ffmpeg-kit-full-gpl:8.1.9")
     // PLA TXT ke PDF: PdfBox-Android — pustaka PDF MURNI JAVA (tanpa
-    // pustaka native), jadi berjalan sama di varian g64 (arm64) maupun
-    // g32 (armeabi-v7a/Realme C30) dan TIDAK melewati penjaga
+    // pustaka native) dan TIDAK melewati penjaga
     // FfmpegSupport. Dipakai untuk MEMBUAT PDF teks sungguhan (bisa
     // dipilih/dicari teksnya) sekaligus MEMBACA KEMBALI isinya
     // (verifikasi header + jumlah halaman, dan ekstraksi teks untuk
@@ -165,9 +145,9 @@ dependencies {
     //   dipakai di bawah Apache-2.0): klien ADB bawaan ke HP sendiri
     //   lewat debugging nirkabel — jalan utama, tanpa memasang apa pun.
     // - Conscrypt: penyedia TLS yang dibutuhkan libadb-android.
-    // Ketiganya murni Java (tanpa pustaka native per-ABI), jadi aman di
-    // kedua flavor g64 dan g32; gerbang Android 12+ untuk fitur ini
-    // diperiksa saat berjalan, bukan saat build.
+    // Ketiganya murni Java (tanpa pustaka native per-ABI); gerbang
+    // Android 12+ untuk fitur ini diperiksa saat berjalan, bukan
+    // saat build.
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
     implementation("com.github.MuntashirAkon:libadb-android:3.1.1")

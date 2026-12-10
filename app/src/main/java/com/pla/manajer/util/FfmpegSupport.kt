@@ -6,10 +6,9 @@ import android.widget.Toast
 /**
  * Penjaga ketersediaan FFmpeg (pustaka native).
  *
- * Kedua varian aplikasi kini punya mesin FFmpeg sungguhan:
- * - 64-bit: libffmpegkit dari ffmpeg-kit 8.1.9 (ffmpegkit-maintained).
- * - 32-bit: libmobileffmpeg dari MobileFFmpeg 4.4.LTS full-gpl, dipanggil
- *   lewat kelas jembatan FFmpegKit di source-set g32.
+ * Repo utama khusus 64-bit: mesinnya libffmpegkit dari
+ * ffmpeg-kit 8.1.9 (ffmpegkit-maintained), arm64-v8a. Jalur 32-bit
+ * ada di repo pla-Manager-C30.
  * Penjaga ini hanya menutup halaman bila pustaka native BENAR-BENAR
  * gagal dimuat di perangkat (ABI tidak cocok / berkas rusak), dengan
  * pesan yang jelas — bukan lagi penolakan umum untuk semua HP 32-bit.

@@ -77,7 +77,7 @@ jobs:
       - name: Verifikasi Tanda Tangan APK
         shell: bash
         run: |
-          APK=$(ls app/build/outputs/apk/*/release/*.apk | head -n 1)
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -n 1)
           echo "📱 APK: $APK"
           echo "📏 Ukuran: $(du -h "$APK" | cut -f1)"
           APKSIGNER=$(find $ANDROID_HOME/build-tools -name apksigner 2>/dev/null | sort -r | head -n 1)
@@ -92,8 +92,6 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: PLA-Manajer-Final
-          path: |
-            app/build/outputs/apk/g64/release/*.apk
-            app/build/outputs/apk/g32/release/*.apk
+          name: PLA-Manajer-64bit
+          path: app/build/outputs/apk/release/PLA-Manajer-64bit.apk
           if-no-files-found: error
