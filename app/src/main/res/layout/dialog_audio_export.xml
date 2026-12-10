@@ -18,11 +18,20 @@
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Format:" android:textStyle="bold"/>
         <Spinner android:id="@+id/spinnerExportFormat" android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="4dp" android:contentDescription="Format"/>
 
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Kedalaman Bit:" android:textStyle="bold" android:layout_marginTop="12dp"/>
-        <Spinner android:id="@+id/spinnerExportBitDepth" android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="4dp"/>
+        <!-- Baris Kedalaman Bit: satu wadah supaya bisa HILANG
+             SEPENUHNYA (GONE, termasuk dari lintasan TalkBack) untuk
+             format terkompresi — permintaan Lutfi 2026-12-10. -->
+        <LinearLayout android:id="@+id/rowExportBitDepth" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="12dp">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Kedalaman Bit:" android:textStyle="bold"/>
+            <Spinner android:id="@+id/spinnerExportBitDepth" android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="4dp"/>
+        </LinearLayout>
 
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Bitrate:" android:textStyle="bold" android:layout_marginTop="12dp"/>
-        <Spinner android:id="@+id/spinnerExportBitrate" android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="4dp"/>
+        <!-- Baris Bitrate: wadah yang sama polanya — GONE untuk
+             format lepas (WAV/AIFF/FLAC) dan MP3 VBR. -->
+        <LinearLayout android:id="@+id/rowExportBitrate" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="12dp">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Bitrate:" android:textStyle="bold"/>
+            <Spinner android:id="@+id/spinnerExportBitrate" android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="4dp"/>
+        </LinearLayout>
 
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Laju Sampel:" android:textStyle="bold" android:layout_marginTop="12dp"/>
         <Spinner android:id="@+id/spinnerExportSampleRate" android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="4dp"/>

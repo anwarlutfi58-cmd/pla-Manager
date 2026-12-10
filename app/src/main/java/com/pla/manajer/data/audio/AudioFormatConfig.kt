@@ -15,9 +15,14 @@ object AudioFormatConfig {
     // mengikuti laju berkas sumber (tanpa resample). AudioEditorActivity
     // menerjemahkannya menjadi angka laju sumber sebelum renderAudio.
     const val SOURCE_RATE_LABEL = "Ikuti Sumber"
-    // Satu-satunya entri spinner Kedalaman Bit untuk format terkompresi:
-    // pilihannya memang tidak berlaku di sana, dan teks ini adalah
-    // penjelasannya (terbaca TalkBack), bukan penghilangan diam-diam.
+    // Nilai pembawa spinner Kedalaman Bit untuk format terkompresi.
+    // Sejak 2026-12-10 (permintaan Lutfi) baris Kedalaman Bit HILANG
+    // SEPENUHNYA (GONE, termasuk dari lintasan TalkBack) untuk format
+    // terkompresi — teks ini TIDAK lagi ditampilkan di mana pun. Ia
+    // hanya tinggal sebagai isi adapter spinner yang tersembunyi,
+    // supaya nilai yang dibaca jalur simpan (nama otomatis, Prefs,
+    // renderAudio — semuanya memang mengabaikan kedalaman untuk
+    // format terkompresi) tetap persis sama seperti sebelumnya.
     const val DEPTH_NA_LABEL = "Tidak berlaku (format terkompresi)"
     const val BITRATE_NA_LOSSLESS_LABEL = "Tidak berlaku (tanpa kompresi)"
     const val BITRATE_NA_VBR_LABEL = "Diatur penggeser Mutu (VBR)"
@@ -82,6 +87,30 @@ object AudioFormatConfig {
         "flac" to RATES_LOSSLESS,
         "aiff" to RATES_LOSSLESS
     )
+
+    // --- Keputusan tampilan menu Ekspor per format (2026-12-10) ---
+    // Menu Ekspor menyesuaikan isiannya dengan format terpilih:
+    // isian yang tidak berlaku untuk format itu TIDAK ditampilkan
+    // sama sekali (barisnya GONE), bukan diisi teks penjelasan —
+    // permintaan Lutfi sesudah melihat baris "Tidak berlaku (format
+    // terkompresi)" tetap nongol saat MP3 dipilih. Keputusan ini
+    // tinggal di sini (obyek murni tanpa Android) supaya menu dan
+    // pengujian memakai sumber yang sama persis.
+    /** Punya pilihan Kedalaman Bit? Hanya format lepas/lossless. */
+    fun hasBitDepth(fmtId: String): Boolean = BIT_DEPTHS.containsKey(fmtId)
+
+    /** Punya pilihan Bitrate? Hanya format terkompresi ber-bitrate
+     *  tetap. MP3 VBR tidak: mutunya diatur penggeser Mutu. */
+    fun hasBitrate(fmtId: String): Boolean = BITRATES.containsKey(fmtId)
+
+    /** Daftar pilihan spinner Laju Sampel persis seperti yang tampil
+     *  di menu Ekspor: "Ikuti Sumber" pertama (bawaan, tanpa resample
+     *  diam-diam) lalu tangga formatnya — KECUALI Opus: keluarannya
+     *  selalu 48000, jadi "Ikuti Sumber" di sana akan menipu dan
+     *  hanya "48000" yang jujur ditawarkan. */
+    fun sampleRateOptions(fmtId: String): Array<String> =
+        if (fmtId == "opus") arrayOf("48000")
+        else arrayOf(SOURCE_RATE_LABEL) + (SAMPLE_RATES[fmtId] ?: arrayOf("44100", "48000"))
 
     // Laju sampel yang ditawarkan tab Resample. Adapter spinner-nya
     // dipasang di AudioUiSetupHelper (sebelumnya tidak dipasang di mana

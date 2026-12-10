@@ -518,7 +518,10 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
     // berisi dalam satu tempat: Format + Kedalaman Bit + Bitrate +
     // Laju Sampel (aturan dan tangga persis AudioFormatConfig lewat
     // AudioUiSetupHelper.applyFormatRules — isinya tidak diubah,
-    // hanya tempatnya), penggeser Mutu, kotak Hapus Metadata, kolom
+    // hanya tempatnya; sejak 2026-12-10 baris isian yang tidak
+    // berlaku untuk format terpilih hilang sepenuhnya dari menu,
+    // mis. Kedalaman Bit untuk MP3), penggeser Mutu, kotak Hapus
+    // Metadata, kolom
     // nama hasil pola "<Judul> Mastering <rincian format>.<ext>"
     // (berubah langsung mengikuti pilihan format; berhenti berubah
     // begitu pengguna mengetik nama sendiri), dan tombol SIMPAN.
@@ -543,7 +546,14 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
         val tvQuality = view.findViewById<android.widget.TextView>(R.id.tvExportQualityLabel)
         val cbMeta = view.findViewById<android.widget.CheckBox>(R.id.cbExportRemoveMeta)
         val etName = view.findViewById<android.widget.EditText>(R.id.etExportName)
-        val spinnerSet = AudioUiSetupHelper.FormatSpinnerSet(spDepth, spBitrate, spRate)
+        // Wadah baris Kedalaman Bit & Bitrate ikut diserahkan:
+        // applyFormatRules meng-GONE-kan baris yang tidak berlaku
+        // untuk format terpilih (2026-12-10, permintaan Lutfi —
+        // untuk MP3 baris Kedalaman Bit hilang sepenuhnya, bukan
+        // tampil berisi "Tidak berlaku").
+        val rowDepth = view.findViewById<android.view.View>(R.id.rowExportBitDepth)
+        val rowBitrate = view.findViewById<android.view.View>(R.id.rowExportBitrate)
+        val spinnerSet = AudioUiSetupHelper.FormatSpinnerSet(spDepth, spBitrate, spRate, rowDepth, rowBitrate)
 
         // Keadaan kolom nama: nama bawaan mengikuti pola dan terus
         // disegarkan selama pengguna BELUM mengetik nama sendiri.
