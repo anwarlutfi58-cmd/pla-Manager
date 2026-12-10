@@ -428,6 +428,56 @@ class Prefs(context: Context) {
         get() = prefs.getInt("last_played_position", 0)
         set(value) = prefs.edit().putInt("last_played_position", value.coerceAtLeast(0)).apply()
 
+    // ===== Konteks antrean lagu terakhir (keluhan Lutfi 2026-12-11) =====
+    // Dulu simpanan terakhir hanya SATU lagu (jalur + judul + posisi),
+    // jadi melanjutkan dari bilah mini Beranda antreannya tinggal satu
+    // lagu — tidak ada lagu berikutnya dan jumlahnya tidak seperti
+    // folder aslinya (64 lagu terbaca 1). Sekarang konteks antreannya
+    // ikut disimpan oleh LastQueueStore: sumbernya ("folder" = dibangun
+    // ulang dari folder asal dengan urutan kanonis yang sama, "list" =
+    // daftar eksplisit di berkas pribadi untuk sumber yang tidak bisa
+    // dibangun ulang, mis. kategori Audio keseluruhan), lagu pertama
+    // antrean (jangkar rotasi), kedudukan lagu sekarang, dan jumlahnya.
+    var lastQueueSourceType: String
+        get() = prefs.getString("last_queue_source_type", "") ?: ""
+        set(value) = prefs.edit().putString("last_queue_source_type", value).apply()
+
+    var lastQueueFolder: String
+        get() = prefs.getString("last_queue_folder", "") ?: ""
+        set(value) = prefs.edit().putString("last_queue_folder", value).apply()
+
+    var lastQueueSortMode: Int
+        get() = prefs.getInt("last_queue_sort_mode", 0)
+        set(value) = prefs.edit().putInt("last_queue_sort_mode", value).apply()
+
+    var lastQueueFirstPath: String
+        get() = prefs.getString("last_queue_first_path", "") ?: ""
+        set(value) = prefs.edit().putString("last_queue_first_path", value).apply()
+
+    var lastQueueIndex: Int
+        get() = prefs.getInt("last_queue_index", 0)
+        set(value) = prefs.edit().putInt("last_queue_index", value.coerceAtLeast(0)).apply()
+
+    var lastQueueTotal: Int
+        get() = prefs.getInt("last_queue_total", 0)
+        set(value) = prefs.edit().putInt("last_queue_total", value.coerceAtLeast(0)).apply()
+
+    // ===== Mode putar pemutar (ulangi + acak) =====
+    // Sumber kebenaran TUNGGAL yang dibaca layar pemutar DAN layanan.
+    // Dulu mode hanya hidup sebagai variabel lokal di layar pemutar dan
+    // hanya dikirim ke layanan saat daftar putar dimulai — mengaktifkan
+    // "Ulangi Lagu Ini" selagi lagu berjalan tidak pernah sampai ke
+    // layanan, jadi lagu selesai tetap lanjut ke berikutnya (keluhan
+    // Lutfi 2026-12-11). 0 = ulangi mati, 1 = ulangi semua,
+    // 2 = ulangi lagu ini.
+    var playerRepeatMode: Int
+        get() = prefs.getInt("player_repeat_mode", 0)
+        set(value) = prefs.edit().putInt("player_repeat_mode", value.coerceIn(0, 2)).apply()
+
+    var playerShuffle: Boolean
+        get() = prefs.getBoolean("player_shuffle", false)
+        set(value) = prefs.edit().putBoolean("player_shuffle", value).apply()
+
     var bassBoost: Int
         get() = prefs.getInt("eq_bass_boost", 0)
         set(value) = prefs.edit().putInt("eq_bass_boost", value.coerceIn(0, 1000)).apply()

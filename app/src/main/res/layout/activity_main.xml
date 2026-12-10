@@ -300,6 +300,7 @@
         android:background="#1E2A38"
         android:elevation="6dp"
         android:gravity="center_vertical"
+        android:importantForAccessibility="no"
         android:orientation="horizontal"
         android:padding="8dp"
         android:visibility="gone">
@@ -310,16 +311,42 @@
             android:importantForAccessibility="no"
             android:src="@drawable/ic_music_note" />
 
-        <TextView
-            android:id="@+id/tvMiniHomeTitle"
+        <!-- Dua baris teks: judul lagu (SATU kali) dan kedudukan
+             antrean ("Lagu 12 dari 64"). Keduanya disembunyikan dari
+             lintasan TalkBack sebagai butir terpisah — pengumumannya
+             satu kesatuan pada wadah ini (contentDescription diisi
+             MainActivity), supaya judul tidak terbaca berulang-ulang
+             seperti dulu (keluhan Lutfi 2026-12-11). -->
+        <LinearLayout
+            android:id="@+id/miniHomeText"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="10dp"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:maxWidth="170dp"
-            android:textColor="#FFFFFF"
-            android:textSize="14sp" />
+            android:importantForAccessibility="yes"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/tvMiniHomeTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:importantForAccessibility="no"
+                android:maxLines="1"
+                android:maxWidth="170dp"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/tvMiniHomeQueue"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:importantForAccessibility="no"
+                android:maxLines="1"
+                android:maxWidth="170dp"
+                android:textColor="#B0BEC5"
+                android:textSize="12sp" />
+        </LinearLayout>
 
         <ImageButton
             android:id="@+id/btnMiniHomePlay"
@@ -328,6 +355,14 @@
             android:layout_marginStart="6dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:src="@drawable/ic_play" />
+
+        <ImageButton
+            android:id="@+id/btnMiniHomeClose"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Tutup pemutar terakhir"
+            android:src="@android:drawable/ic_menu_close_clear_cancel" />
     </LinearLayout>
 
 </FrameLayout>

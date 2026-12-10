@@ -104,9 +104,23 @@ class MusicPlaybackService : Service() {
             CMD_PLAY_LIST -> {
                 playlist = intent.getStringArrayListExtra(EXTRA_PATHS) ?: emptyList()
                 currentIndex = intent.getIntExtra(EXTRA_START_INDEX, 0)
-                isShuffle = intent.getBooleanExtra(EXTRA_SHUFFLE, false)
-                repeatMode = intent.getIntExtra(EXTRA_REPEAT, 0)
+                // Mode ulangi/acak: Prefs adalah sumber kebenaran
+                // tunggal (dibaca layar pemutar dan layanan). Extra
+                // hanya dipakai bila pengirim benar-benar menyertakannya
+                // (layar pemutar, yang kini mengawali nilainya dari
+                // Prefs juga); pemulihan dari bilah mini Beranda tidak
+                // menyertakannya, jadi mode pilihan pengguna tetap
+                // berlaku — dulu di titik ini mode selalu jatuh ke 0.
+                val p = Prefs(this)
+                isShuffle = if (intent.hasExtra(EXTRA_SHUFFLE)) intent.getBooleanExtra(EXTRA_SHUFFLE, false) else p.playerShuffle
+                repeatMode = if (intent.hasExtra(EXTRA_REPEAT)) intent.getIntExtra(EXTRA_REPEAT, 0) else p.playerRepeatMode
+                p.playerShuffle = isShuffle
+                p.playerRepeatMode = repeatMode
                 pendingStartPosition = intent.getIntExtra(EXTRA_START_POSITION, 0)
+                // Konteks antrean ikut disimpan supaya bilah mini
+                // Beranda bisa memulihkan antrean UTUH (bukan satu
+                // lagu) sesudah aplikasi ditutup.
+                LastQueueStore.saveQueue(this, playlist, currentIndex)
                 playCurrent()
             }
             CMD_RESUME -> resumeFromPause()
@@ -146,6 +160,14 @@ class MusicPlaybackService : Service() {
             handler.post {
                 updateSessionState(false)
                 notifyStateChanged(false)
+                // Mode dibaca SEGAR dari Prefs pada saat lagu selesai:
+                // mengaktifkan "Ulangi Lagu Ini" di layar pemutar
+                // selagi lagu berjalan kini benar-benar berlaku pada
+                // akhir lagu ini. Dulu layanan hanya tahu mode dari
+                // extra saat daftar dimulai, jadi pilihan di tengah
+                // lagu tidak pernah sampai dan lagu tetap lanjut ke
+                // berikutnya (keluhan Lutfi 2026-12-11).
+                repeatMode = try { Prefs(this).playerRepeatMode } catch (_: Exception) { repeatMode }
                 when (repeatMode) {
                     2 -> playCurrent()
                     1 -> next()
@@ -163,6 +185,10 @@ class MusicPlaybackService : Service() {
             p.lastPlayedTitle = file.name
             p.lastPlayedPosition = 0
         } catch (_: Exception) {}
+        // Kedudukan antrean ikut dicatat tiap lagu berganti, supaya
+        // bilah mini Beranda menampilkan "Lagu X dari N" yang sebenarnya
+        // dan pemulihannya mendarat di lagu yang sama.
+        LastQueueStore.saveIndex(this, currentIndex, playlist.size)
         if (pendingStartPosition > 0) {
             PlaMediaPlayer.seekTo(pendingStartPosition)
             lastSavedPosition = pendingStartPosition
@@ -286,12 +312,16 @@ class MusicPlaybackService : Service() {
 
     private fun next() {
         if (playlist.isEmpty()) return
+        // Acak juga dibaca segar dari Prefs (sumber kebenaran tunggal),
+        // sama seperti mode ulangi pada selesai-lagu.
+        isShuffle = try { Prefs(this).playerShuffle } catch (_: Exception) { isShuffle }
         currentIndex = if (isShuffle) playlist.indices.random() else if (currentIndex < playlist.size - 1) currentIndex + 1 else 0
         playCurrent()
     }
 
     private fun prev() {
         if (playlist.isEmpty()) return
+        isShuffle = try { Prefs(this).playerShuffle } catch (_: Exception) { isShuffle }
         currentIndex = if (isShuffle) playlist.indices.random() else if (currentIndex > 0) currentIndex - 1 else playlist.size - 1
         playCurrent()
     }

@@ -131,8 +131,24 @@ class AudioPlayerActivity : AppCompatActivity() {
         }
 
         filePaths = pathsList ?: emptyList()
-        if (startPath != null && filePaths.isNotEmpty()) { val i = filePaths.indexOf(startPath); if (i > 0) filePaths = filePaths.drop(i) + filePaths.take(i) }
-        currentIndex = 0
+        // "start_index" (pemulihan antrean dari bilah mini Beranda):
+        // kedudukan lagu dipertahankan persis, TANPA rotasi — antrean
+        // dan nomor "X dari N" sama seperti sebelum aplikasi ditutup.
+        // Tanpa extra itu perilaku lama berlaku: daftar dirotasi
+        // sehingga lagu pilihan menjadi nomor 1.
+        val startIndex = intent.getIntExtra("start_index", -1)
+        if (startIndex in filePaths.indices) {
+            currentIndex = startIndex
+        } else {
+            if (startPath != null && filePaths.isNotEmpty()) { val i = filePaths.indexOf(startPath); if (i > 0) filePaths = filePaths.drop(i) + filePaths.take(i) }
+            currentIndex = 0
+        }
+        // Mode ulangi/acak diawali dari Prefs (sumber kebenaran tunggal
+        // bersama layanan) — dulu selalu mulai dari 0/mati setiap layar
+        // dibuka, dan pilihan di tengah lagu tidak pernah sampai ke
+        // layanan (keluhan Lutfi 2026-12-11).
+        repeatMode = fxPrefs.playerRepeatMode
+        isShuffle = fxPrefs.playerShuffle
 
         requestPermissionsOnce()
         registerStateReceiver()
@@ -141,8 +157,13 @@ class AudioPlayerActivity : AppCompatActivity() {
         b.btnPlayPause.setOnClickListener { togglePlayPause() }
         b.btnNext.setOnClickListener { sendCommand(NotificationHelper.ACTION_NEXT) }
         b.btnPrev.setOnClickListener { sendCommand(NotificationHelper.ACTION_PREV) }
-        b.btnShuffle.setOnClickListener { isShuffle = !isShuffle; b.btnShuffle.setColorFilter(if (isShuffle) 0xFF00BFA5.toInt() else 0xFF555555.toInt()); Toast.makeText(this, if (isShuffle) "Acak Aktif" else "Acak Mati", Toast.LENGTH_SHORT).show() }
-        b.btnRepeat.setOnClickListener { repeatMode = (repeatMode + 1) % 3; updateRepeatIcon(); Toast.makeText(this, when (repeatMode) { 0 -> "Ulangi: Mati"; 1 -> "Ulangi: Semua"; else -> "Ulangi: Lagu Ini" }, Toast.LENGTH_SHORT).show() }
+        // Tombol mode menulis ke Prefs — layanan membacanya segar pada
+        // selesai-lagu dan Berikutnya/Sebelumnya, jadi pilihan di
+        // tengah lagu langsung berlaku.
+        b.btnShuffle.setOnClickListener { isShuffle = !isShuffle; fxPrefs.playerShuffle = isShuffle; b.btnShuffle.setColorFilter(if (isShuffle) 0xFF00BFA5.toInt() else 0xFF555555.toInt()); Toast.makeText(this, if (isShuffle) "Acak Aktif" else "Acak Mati", Toast.LENGTH_SHORT).show() }
+        b.btnRepeat.setOnClickListener { repeatMode = (repeatMode + 1) % 3; fxPrefs.playerRepeatMode = repeatMode; updateRepeatIcon(); Toast.makeText(this, when (repeatMode) { 0 -> "Ulangi: Mati"; 1 -> "Ulangi: Semua"; else -> "Ulangi: Lagu Ini" }, Toast.LENGTH_SHORT).show() }
+        b.btnShuffle.setColorFilter(if (isShuffle) 0xFF00BFA5.toInt() else 0xFF555555.toInt())
+        updateRepeatIcon()
         b.btnShare.setOnClickListener { shareCurrentSong() }
         b.btnEqualizer.setOnClickListener { showPlayerEffectsDialog() }
 
@@ -218,11 +239,17 @@ class AudioPlayerActivity : AppCompatActivity() {
         val sp = newIntent.getStringExtra("start_path")
         val pl = newIntent.getStringArrayListExtra("file_paths")
         if (sp != null && !pl.isNullOrEmpty() && sp != PlaMediaPlayer.currentFile?.absolutePath) {
-            var list: List<String> = pl
-            val idx = list.indexOf(sp)
-            if (idx > 0) list = list.drop(idx) + list.take(idx)
-            filePaths = list
-            currentIndex = 0
+            val startIndex = newIntent.getIntExtra("start_index", -1)
+            if (startIndex in pl.indices) {
+                filePaths = pl
+                currentIndex = startIndex
+            } else {
+                var list: List<String> = pl
+                val idx = list.indexOf(sp)
+                if (idx > 0) list = list.drop(idx) + list.take(idx)
+                filePaths = list
+                currentIndex = 0
+            }
             startPlaybackService()
         }
     }
