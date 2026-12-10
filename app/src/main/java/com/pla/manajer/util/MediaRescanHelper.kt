@@ -44,6 +44,31 @@ import kotlin.coroutines.resume
  * Sesudah rescan() kembali, kueri biasa (daftar kategori, angka
  * Beranda, pemeriksaan segar onResume) membaca keadaan yang sudah
  * didamaikan ini.
+ *
+ * PUTARAN 2026-12-10 — Segarkan dilaporkan MASIH tidak memperbarui
+ * daftar (uji Lutfi: edit satu lagu di editor, jumlah lagu tetap 7).
+ * Penyelidikan + simulasi logika ini di komputer membuktikan dua
+ * putus lagi pada cara di atas:
+ * 1. Perjalanan disk TIDAK sejajar alam berkas pemindai sistem:
+ *    folder titik dan folder .nomedia tetap dimasuki, jadi ribuan
+ *    berkas yang TIDAK AKAN PERNAH terindeks (mis. isi
+ *    DCIM/.thumbnails) memenuhi batas 20.000 berkas dan menyumbat
+ *    daftar serahan pada SETIAP Segarkan; folder hasil editor
+ *    (PlaProjects — folder root penyimpanan, BUKAN Android/data)
+ *    bisa tidak tercapai sama sekali sebelum batas habis, karena
+ *    urutan listFiles memang arbitrer antar HP. Pada simulasi
+ *    (24.392 berkas tiruan), berkas hasil editor hanya sampai ke
+ *    pemindai pada 6 dari 8 jalan, dan selalu bercampur 3.500–3.800
+ *    serahan sampah folder titik. Perjalanan sekarang melewati
+ *    folder yang sama seperti pemindai (titik + .nomedia),
+ *    mendahulukan PlaProjects, dan batas berkasnya dinaikkan jauh.
+ * 2. Satu batas waktu global 120 detik membungkus SEMUA kelompok
+ *    serahan: kelompok yang memuat berkas hasil editor bisa tidak
+ *    pernah mendapat giliran, lalu rescan() pulang seolah selesai.
+ *    Sekarang tiap kelompok punya batas waktunya sendiri.
+ * Ditambah sabuk pengaman di sisi editor: berkas hasil simpan kini
+ * dipindai sendiri oleh editor segera sesudah disimpan
+ * (AudioSystemHelper.registerToMediaStore memakai scanFile).
  */
 object MediaRescanHelper {
 
@@ -52,13 +77,14 @@ object MediaRescanHelper {
             MediaBrowser.videoExts + MediaBrowser.docExts
 
     // Batas aman agar penelusuran tidak berjalan tanpa akhir di
-    // penyimpanan yang sangat besar.
-    private const val MAX_FILES = 20000
+    // penyimpanan yang sangat besar. Dulu 20.000 — terlalu rendah:
+    // pustaka Lutfi saja berisi belasan ribu berkas media, jadi
+    // perjalanan bisa berhenti sebelum folder penting tercapai.
+    private const val MAX_FILES = 200000
     private const val BATCH_SIZE = 400
-    // Batas waktu seluruh penyerahan ke pemindai. Daftar yang
-    // diserahkan sekarang hanya berkas baru + jalur basi (biasanya
-    // sedikit), jadi batas ini hanya pengaman terakhir.
-    private const val SCAN_TIMEOUT_MS = 120000L
+    // Batas waktu PER KELOMPOK penyerahan ke pemindai (bukan lagi
+    // satu batas global — lihat catatan 2026-12-10 di kepala berkas).
+    private const val BATCH_TIMEOUT_MS = 30000L
 
     /**
      * Jalankan pendamaian. Mengembalikan jumlah jalur yang diserahkan
@@ -70,8 +96,13 @@ object MediaRescanHelper {
         val appContext = context.applicationContext
         val toScan = withContext(Dispatchers.IO) { reconcile(appContext) }
         if (toScan.isEmpty()) return 0
-        withTimeoutOrNull(SCAN_TIMEOUT_MS) {
-            for (batch in toScan.chunked(BATCH_SIZE)) {
+        // Tiap kelompok punya batas waktunya sendiri; satu kelompok
+        // yang buntu tidak menghentikan kelompok berikutnya (dulu
+        // satu batas global 120 detik membungkus semuanya, jadi
+        // kelompok di belakang bisa tidak pernah diserahkan dan
+        // rescan() pulang seolah selesai).
+        for (batch in toScan.chunked(BATCH_SIZE)) {
+            withTimeoutOrNull(BATCH_TIMEOUT_MS) {
                 scanBatch(appContext, batch.toTypedArray())
             }
         }
@@ -186,31 +217,71 @@ object MediaRescanHelper {
     }
 
     /**
-     * Telusuri rekursif dari tiap akar volume. Melewati subtree
-     * Android/data dan Android/obb (isinya tidak pernah ditampilkan
-     * aplikasi — lihat MediaBrowser/MediaScannerHelper). Folder titik
-     * TIDAK dilewati: pemindai sistem yang memutuskan pengindeksannya,
-     * saringan titik aplikasi bekerja sesudah itu di tingkat kueri.
+     * Kumpulkan jalur berkas media di disk.
+     *
+     * Urutan disengaja: (1) folder hasil aplikasi sendiri —
+     * PlaProjects di akar tiap volume, tempat editor audio/video/
+     * foto dan TXT ke PDF menyimpan hasil — didahulukan, karena
+     * berkas-berkas itulah yang paling sering dicari tombol
+     * Segarkan dan tidak boleh kalah antre dari folder lain;
+     * (2) baru seluruh volume ditelusuri. Jalur dikumpulkan tanpa
+     * duplikat (himpunan [seen] di walkInto).
      */
     private fun collectPaths(context: Context): List<String> {
         val out = mutableListOf<String>()
+        val seen = HashSet<String>()
+        val roots = volumeRoots(context)
+        for (root in roots) {
+            val own = File(root, "PlaProjects")
+            if (own.isDirectory) walkInto(own, out, seen)
+        }
+        for (root in roots) {
+            walkInto(root, out, seen)
+        }
+        return out
+    }
+
+    /** Satu perjalanan DFS bertumpuk dari [start], mengisi [out]. */
+    private fun walkInto(start: File, out: MutableList<String>, seen: HashSet<String>) {
         val stack = ArrayDeque<File>()
-        volumeRoots(context).forEach { stack.addLast(it) }
+        stack.addLast(start)
         while (stack.isNotEmpty() && out.size < MAX_FILES) {
             val dir = stack.removeLast()
             val children = try { dir.listFiles() } catch (_: Exception) { null } ?: continue
             for (child in children) {
                 if (out.size >= MAX_FILES) break
                 if (child.isDirectory) {
-                    val p = child.absolutePath
-                    if (p.endsWith("/Android/data") || p.endsWith("/Android/obb")) continue
+                    if (isSkippedDir(child)) continue
                     stack.addLast(child)
                 } else if (child.isFile) {
                     val ext = child.extension.lowercase()
-                    if (ext in SCAN_EXTS) out.add(child.absolutePath)
+                    if (ext in SCAN_EXTS && seen.add(child.absolutePath)) out.add(child.absolutePath)
                 }
             }
         }
-        return out
+    }
+
+    /**
+     * Folder yang dilewati perjalanan — diselaraskan dengan alam
+     * berkas pemindai sistem (perbaikan 2026-12-10):
+     * - Android/data dan Android/obb (seperti sebelumnya: isinya
+     *   tidak pernah ditampilkan aplikasi — lihat MediaBrowser/
+     *   MediaScannerHelper);
+     * - folder berawalan titik: pemindai sistem tidak mengindeks
+     *   isinya (mis. DCIM/.thumbnails berisi ribuan gambar kecil),
+     *   jadi memasukkannya hanya menghabiskan batas berkas dan
+     *   menyumbat daftar serahan dengan berkas yang tidak akan
+     *   pernah terindeks — diserahkan ulang pada SETIAP Segarkan;
+     * - folder berisi .nomedia: alasan yang sama.
+     * Baris MediaStore untuk berkas di folder-folder itu tetap
+     * aman: arah basi di reconcile() hanya menghapus baris yang
+     * berkasnya benar-benar sudah tidak ada di disk.
+     */
+    private fun isSkippedDir(dir: File): Boolean {
+        val p = dir.absolutePath
+        if (p.endsWith("/Android/data") || p.endsWith("/Android/obb")) return true
+        val name = dir.name
+        if (name.length > 1 && name.startsWith(".")) return true
+        return try { File(dir, ".nomedia").exists() } catch (_: Exception) { false }
     }
 }

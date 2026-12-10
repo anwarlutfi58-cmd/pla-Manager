@@ -1,12 +1,10 @@
 package com.pla.manajer.util
 
-import android.content.ContentValues
 import android.content.Context
 import android.media.MediaPlayer
+import android.media.MediaScannerConnection
 import android.net.Uri
-import android.os.Build
 import android.os.Environment
-import android.provider.MediaStore
 import android.widget.Toast
 import java.io.File
 import java.io.FileOutputStream
@@ -25,15 +23,26 @@ object AudioSystemHelper {
         }
     }
 
+    /**
+     * Daftarkan berkas hasil olahan ke pustaka media sistem.
+     *
+     * DULU fungsi ini memakai INSERT baris MediaStore dengan
+     * RELATIVE_PATH. Di Android 10+ cara itu TIDAK menunjuk berkas
+     * hasil yang sudah ditulis FFmpeg: penyedia media membuat berkas
+     * KOSONG baru bernama unik (mis. "X (1).mp3", ukuran 0) beserta
+     * baris untuk berkas kosong itu, sedangkan berkas hasil ASLI
+     * tidak pernah mendapat baris — angka Beranda tidak bergerak
+     * walau berkasnya sudah ada (terbukti pada uji Lutfi 2026-12-10:
+     * edit satu lagu, jumlah lagu tetap 7). SEKARANG berkas hasil
+     * asli diserahkan ke pemindai sistem (scanFile) — cara yang sama
+     * seperti jalur Nada Dering — supaya barisnya menunjuk berkas
+     * yang benar dengan ukuran sebenarnya. Parameter [ext] tidak
+     * lagi dipakai (pemindai membaca jenis dari berkasnya), dipertahan-
+     * kan hanya agar titik panggil lama tidak berubah.
+     */
     fun registerToMediaStore(context: Context, file: File, ext: String) {
         try {
-            val values = ContentValues().apply {
-                put(MediaStore.Audio.Media.DISPLAY_NAME, file.name)
-                put(MediaStore.Audio.Media.MIME_TYPE, if (ext == "aiff") "audio/aiff" else "audio/$ext")
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) put(MediaStore.Audio.Media.RELATIVE_PATH, "PlaProjects/Edit_Audio")
-                else put(MediaStore.Audio.Media.DATA, file.absolutePath)
-            }
-            context.contentResolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
+            MediaScannerConnection.scanFile(context, arrayOf(file.absolutePath), null) { _, _ -> }
         } catch (_: Exception) {}
     }
 

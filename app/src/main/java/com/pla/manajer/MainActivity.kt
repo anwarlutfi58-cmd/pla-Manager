@@ -304,35 +304,12 @@ class MainActivity : AppCompatActivity() {
         loadCategoryStats()
     }
 
-    private var storageJob: kotlinx.coroutines.Job? = null
-
     private fun refreshStorageInfo() {
-        // Angka penyimpanan diambil di LATAR, bukan lagi sinkron di
-        // utas utama. Cara lama memanggil StorageStatsManager
-        // (getTotalBytes/getFreeBytes untuk volume internal DAN kartu
-        // SD — empat panggilan IPC ke layanan sistem, plus pencacahan
-        // volume) tepat di onResume, jadi SETIAP kembali ke Beranda —
-        // dari Equalizer, dari editor audio, dari Memori Telepon /
-        // Kartu SD — utas utama tertahan menunggu layanan sistem
-        // menjawab sebelum Beranda bisa digambar/dibacakan TalkBack.
-        // Itulah jeda "memuat" beberapa detik saat keluar dari layar-
-        // layar itu (keluhan Lutfi 2026-12-10). Kini angka terakhir
-        // yang tampil tetap di layar dulu, lalu diganti begitu hasil
-        // latar tiba — angka akhirnya sama persis.
-        storageJob?.cancel()
-        storageJob = lifecycleScope.launch {
-            val (internal, sd) = withContext(Dispatchers.IO) {
-                Pair(
-                    StorageHelper.getInternalStorageInfo(this@MainActivity),
-                    StorageHelper.getSdCardStorageInfo(this@MainActivity)
-                )
-            }
-            b.tvInternalSize.text = internal
-            b.tvSdSize.text = sd
-            // Label pembaca layar: nama area + angka terkininya, dibacakan jadi satu.
-            b.cardInternal.contentDescription = "Memori Internal, $internal"
-            b.cardSdCard.contentDescription = "Kartu SD, $sd"
-        }
+        b.tvInternalSize.text = StorageHelper.getInternalStorageInfo(this)
+        b.tvSdSize.text = StorageHelper.getSdCardStorageInfo(this)
+        // Label pembaca layar: nama area + angka terkininya, dibacakan jadi satu.
+        b.cardInternal.contentDescription = "Memori Internal, ${b.tvInternalSize.text}"
+        b.cardSdCard.contentDescription = "Kartu SD, ${b.tvSdSize.text}"
     }
 
     private var statsJob: kotlinx.coroutines.Job? = null
@@ -346,10 +323,25 @@ class MainActivity : AppCompatActivity() {
         // di dalam MediaScannerHelper pada saat hitungan berjalan.
         statsJob?.cancel()
         statsJob = lifecycleScope.launch(Dispatchers.IO) {
+            // Keadaan sembunyi ditangkap SEBELUM hitungan berjalan
+            // (dipakai pemeriksaan ulang di bawah).
+            val hiddenStateAtStart = Prefs(this@MainActivity).let { it.hiddenPaths to it.showHiddenFiles }
             // Metode per koleksi MediaStore (seperti File Manager+):
             // IMAGE/AUDIO/VIDEO dari koleksinya masing-masing, DOC/DOWNLOAD
             // dari lintasan Files — jumlah & ukuran tiap kategori konsisten.
-            val all = MediaScannerHelper.getAllCategoryStats(this@MainActivity)
+            var all = MediaScannerHelper.getAllCategoryStats(this@MainActivity)
+            // Jaminan keadaan sembunyi TERBARU (gejala Lutfi 2026-12-10:
+            // sesudah menyembunyikan berkas, angka Beranda tidak
+            // bergerak): hitungan di HP berpustaka besar berjalan lama,
+            // jadi keadaan sembunyi (isi hidden_paths + saklar titik)
+            // diperiksa ulang sesudah hitungan selesai — bila berubah
+            // SELAGI hitungan berjalan, hasil pertama sudah basi dan
+            // dihitung ulang sekali, supaya angka yang tampil selalu
+            // sesuai keadaan sembunyi saat ini, bukan yang lalu.
+            val hiddenNow = Prefs(this@MainActivity).let { it.hiddenPaths to it.showHiddenFiles }
+            if (hiddenNow != hiddenStateAtStart) {
+                all = MediaScannerHelper.getAllCategoryStats(this@MainActivity)
+            }
             applyStats(all)
         }
     }
