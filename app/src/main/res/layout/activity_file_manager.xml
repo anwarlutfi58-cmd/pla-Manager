@@ -19,7 +19,15 @@
             android:orientation="horizontal"
             android:padding="4dp">
             <ImageButton android:id="@+id/btnTopBack" android:layout_width="40dp" android:layout_height="40dp" android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_back" app:tint="?attr/colorOnPrimaryContainer"  android:contentDescription="Kembali" />
-            <TextView android:id="@+id/tvPath" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:ellipsize="middle" android:maxLines="1" android:text="/storage/emulated/0" android:textSize="13sp" />
+            <!-- JEJAK FOLDER (breadcrumb): menggantikan tulisan jalur lama
+                 yang menumpuk jadi satu teks sempit. Isinya dibangun dari
+                 kode (updateBreadcrumb di FileManagerActivity): satu
+                 tombol per tingkat — Beranda, volume, folder, subfolder —
+                 dan baris ini bisa digeser menyamping bila jejaknya
+                 panjang. -->
+            <HorizontalScrollView android:id="@+id/breadcrumbScroll" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fillViewport="true" android:scrollbars="none">
+                <LinearLayout android:id="@+id/breadcrumbBar" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal" />
+            </HorizontalScrollView>
             <TextView android:id="@+id/tvStorageInfo" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0% DIGUNAKAN" android:textSize="11sp" android:textStyle="bold" android:layout_marginEnd="8dp"/>
             <TextView android:id="@+id/btnSelectAllTop" android:layout_width="wrap_content" android:layout_height="48dp" android:background="?attr/selectableItemBackgroundBorderless" android:gravity="center" android:paddingHorizontal="8dp" android:text="Tandai Semua" android:contentDescription="Tandai Semua" android:textColor="?attr/colorOnPrimaryContainer" android:textSize="12sp" android:textStyle="bold" />
             <TextView android:id="@+id/tvSelectCount" android:layout_width="wrap_content" android:layout_height="48dp" android:gravity="center" android:text="(0)" android:textColor="?attr/colorOnPrimaryContainer" android:textSize="12sp" android:textStyle="bold" />

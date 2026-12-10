@@ -16,6 +16,7 @@ import android.view.inputmethod.InputMethodManager
 import android.webkit.MimeTypeMap
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -417,7 +418,123 @@ class FileManagerActivity : AppCompatActivity() {
 
     // ===== UTILITAS =====
     private fun getSdCard(): File? { val dirs = getExternalFilesDirs(null); if (dirs.size > 1 && dirs[1] != null) { var sd = dirs[1]!!.absolutePath; val idx = sd.indexOf("/Android"); if (idx != -1) sd = sd.substring(0, idx); return File(sd) }; return null }
-    private fun getSimplePath(path: String): String { val internal = Environment.getExternalStorageDirectory().absolutePath; val sd = getSdCard()?.absolutePath; return when { path == internal -> "Memori Internal"; sd != null && path == sd -> "Kartu SD"; path.startsWith(internal) -> "Memori Internal" + path.replaceFirst(internal, ""); sd != null && path.startsWith(sd) -> "Kartu SD" + path.replaceFirst(sd, ""); else -> path } }
+
+    // ===== JEJAK FOLDER (breadcrumb, gaya File Manager Plus) =====
+    // Tulisan jalur lama menumpuk jadi satu teks sempit di sebelah
+    // pencarian ("Kartu SD Musik") — tidak enak dibaca maupun
+    // disapu TalkBack. Sekarang tiap tingkat adalah tombol terpisah
+    // dalam satu baris yang bisa digeser menyamping:
+    // Beranda › Memori Telepon/Kartu SD/Unduhan › folder › subfolder.
+    // Ketuk satu tingkat = lompat langsung ke tingkat itu, tanpa
+    // menekan Kembali berkali-kali; tingkat terakhir ditandai
+    // sebagai folder saat ini dan tidak bisa diketuk.
+    // Rantai tingkat dibangun dari potongan jalur antara akar
+    // halaman (rootDir) dan folder sekarang — cerminan persis
+    // tumpukan navigasi (navStack + currentDir) yang dipakai
+    // tombol Kembali bertingkat.
+    private fun breadcrumbChain(): List<File> {
+        val chain = mutableListOf(rootDir)
+        val root = rootDir.absolutePath
+        val cur = currentDir.absolutePath
+        if (cur != root && cur.startsWith(root + File.separator)) {
+            var acc = rootDir
+            cur.removePrefix(root + File.separator)
+                .split(File.separatorChar)
+                .filter { it.isNotEmpty() }
+                .forEach { seg -> acc = File(acc, seg); chain.add(acc) }
+        }
+        return chain
+    }
+
+    /** Nama tingkat akar sesuai halaman yang dibuka dari Beranda. */
+    private fun rootDisplayName(): String {
+        val internal = Environment.getExternalStorageDirectory().absolutePath
+        val sd = getSdCard()?.absolutePath
+        val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).absolutePath
+        return when (rootDir.absolutePath) {
+            internal -> "Memori Telepon"
+            sd -> "Kartu SD"
+            downloads -> "Unduhan"
+            else -> rootDir.name.ifEmpty { rootDir.absolutePath }
+        }
+    }
+
+    private fun updateBreadcrumb() {
+        if (!::rootDir.isInitialized || !::currentDir.isInitialized) return
+        val bar = b.breadcrumbBar
+        bar.removeAllViews()
+        val chain = breadcrumbChain()
+        // Tingkat pertama selalu Beranda: ketuk = keluar ke Beranda,
+        // sama seperti tombol Kembali di akar halaman.
+        addCrumb("Beranda", "Ke Beranda", isCurrent = false) { finish() }
+        chain.forEachIndexed { i, dir ->
+            addCrumbSeparator()
+            val label = if (i == 0) rootDisplayName() else dir.name
+            if (i == chain.lastIndex) {
+                addCrumb(label, "$label, folder saat ini", isCurrent = true, onClick = null)
+            } else {
+                addCrumb(label, "Ke $label", isCurrent = false) { jumpToLevel(chain, i) }
+            }
+        }
+        // Geser baris ke ujung kanan agar folder saat ini terlihat.
+        b.breadcrumbScroll.post { b.breadcrumbScroll.fullScroll(View.FOCUS_RIGHT) }
+    }
+
+    private fun addCrumb(label: String, description: String, isCurrent: Boolean, onClick: (() -> Unit)?) {
+        val density = resources.displayMetrics.density
+        fun dp(v: Int) = (v * density).toInt()
+        val tv = TextView(this).apply {
+            text = label
+            contentDescription = description
+            textSize = 13f
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            isFocusable = true
+            val colorValue = android.util.TypedValue()
+            if (theme.resolveAttribute(android.R.attr.textColorPrimary, colorValue, true)) {
+                setTextColor(colorValue.data)
+            }
+            if (isCurrent) {
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+            } else if (onClick != null) {
+                val bgValue = android.util.TypedValue()
+                if (theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, bgValue, true)) {
+                    setBackgroundResource(bgValue.resourceId)
+                }
+                setOnClickListener { onClick() }
+            }
+        }
+        b.breadcrumbBar.addView(tv)
+    }
+
+    private fun addCrumbSeparator() {
+        val tv = TextView(this).apply {
+            text = "›"
+            textSize = 13f
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        b.breadcrumbBar.addView(tv)
+    }
+
+    /**
+     * Lompat langsung ke satu tingkat jejak: tumpukan navigasi
+     * dipotong ke kedalaman tingkat itu (hanya leluhur folder tujuan
+     * yang tersisa), lalu foldernya dimuat lewat load() yang sama
+     * seperti tombol Kembali bertingkat — termasuk menutup
+     * pencarian/penandaan yang masih terbuka dan mengembalikan
+     * fokus TalkBack ke daftar berkas.
+     */
+    private fun jumpToLevel(chain: List<File>, index: Int) {
+        val target = chain[index]
+        if (target.absolutePath == currentDir.absolutePath) return
+        if (b.searchContainer.visibility == View.VISIBLE) closeSearch()
+        if (adapter.isSelectionMode) closeSelectionMode()
+        navStack.clear()
+        chain.subList(0, index).forEach { navStack.addLast(it) }
+        load(target)
+        b.recycler.post {
+            b.recycler.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+        }
+    }
 
     private fun showZipContents(f: File) { lifecycleScope.launch { val entries = withContext(Dispatchers.IO) { try { val list = mutableListOf<String>(); java.util.zip.ZipInputStream(f.inputStream().buffered()).use { zis -> var e = zis.nextEntry; while (e != null && list.size < 100) { list.add(e.name); e = zis.nextEntry } }; list } catch (_: Exception) { listOf("Gagal membaca ZIP") } }; AlertDialog.Builder(this@FileManagerActivity).setTitle("Isi ${f.name} (${entries.size})").setItems(entries.toTypedArray(), null).setPositiveButton("Tutup", null).show() } }
 
@@ -493,7 +610,7 @@ class FileManagerActivity : AppCompatActivity() {
     private var loadSeq = 0
 
     private fun load(dir: File) {
-        if (!dir.exists()) dir.mkdirs(); currentDir = dir; prefs.lastPath = dir.absolutePath; b.tvPath.text = getSimplePath(dir.absolutePath)
+        if (!dir.exists()) dir.mkdirs(); currentDir = dir; prefs.lastPath = dir.absolutePath; updateBreadcrumb()
         try { val stat = StatFs(dir.absolutePath); val used = (stat.blockSizeLong * stat.blockCountLong) - (stat.blockSizeLong * stat.availableBlocksLong); val total = stat.blockSizeLong * stat.blockCountLong; b.tvStorageInfo.text = "${(used.toDouble() / total * 100).toInt()}%" } catch (_: Exception) {}
         // Tampilkan cache folder ini seketika bila ada.
         if (cachePath == dir.absolutePath && cacheItems.isNotEmpty()) {
