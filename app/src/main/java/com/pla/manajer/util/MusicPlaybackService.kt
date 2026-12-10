@@ -2,6 +2,7 @@ package com.pla.manajer.util
 
 import android.app.Service
 import android.content.Intent
+import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.IBinder
@@ -45,6 +46,12 @@ class MusicPlaybackService : Service() {
         const val CMD_RESUME = "cmd_resume"
     }
 
+    /** Judul + durasi terakhir yang sudah dipasang sebagai metadata
+     * sesi — penjaga supaya setMetadata tidak dipanggil berulang tiap
+     * detik padahal isinya sama. */
+    private var lastMetadataTitle: String? = null
+    private var lastMetadataDuration = -1
+
     /** Posisi awal tertunda untuk lagu pertama (dari EXTRA_START_POSITION). */
     private var pendingStartPosition = 0
     /** Posisi terakhir yang sudah ditulis ke simpanan lagu terakhir. */
@@ -66,6 +73,7 @@ class MusicPlaybackService : Service() {
                     try { Prefs(this@MusicPlaybackService).lastPlayedPosition = pos } catch (_: Exception) {}
                 }
                 updateSessionState(true)
+                updateSessionMetadata()
                 // Update notifikasi dengan posisi terbaru (durasi bergerak!)
                 // Beban dikurangi: dulu SETIAP DETIK notifikasi dibangun
                 // dua kali penuh (buildMediaStyleNotification +
@@ -117,6 +125,12 @@ class MusicPlaybackService : Service() {
                 override fun onPause() { pauseWithAutoHide() }
                 override fun onSkipToNext() { next() }
                 override fun onSkipToPrevious() { prev() }
+                override fun onSeekTo(pos: Long) {
+                    // Geseran dari bilah kemajuan di kontrol media sistem.
+                    PlaMediaPlayer.seekTo(pos.toInt())
+                    updateSessionState(PlaMediaPlayer.isPlaying)
+                    showMediaNotification(PlaMediaPlayer.isPlaying)
+                }
                 override fun onStop() { stopAndRelease() }
             })
             isActive = true
@@ -156,6 +170,7 @@ class MusicPlaybackService : Service() {
             pendingStartPosition = 0
         }
         updateSessionState(true)
+        updateSessionMetadata()
         showMediaNotification(true)
         notifyStateChanged(true)
         startNotifUpdater()
@@ -285,8 +300,41 @@ class MusicPlaybackService : Service() {
         val state = if (isPlaying) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED
         mediaSession?.setPlaybackState(
             PlaybackState.Builder()
-                .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_STOP)
+                .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_STOP or PlaybackState.ACTION_SEEK_TO)
+                // setState mencatat cap waktu pembaruan (elapsedRealtime)
+                // secara otomatis; bersama kecepatan 1.0f dan posisi ini,
+                // UI media sistem bisa MENGEKSTRAPOLASI posisi berjalan
+                // sendiri di antara pembaruan — bilah kemajuan bergerak
+                // tanpa notifikasi harus diposkan ulang tiap detik.
                 .setState(state, PlaMediaPlayer.getCurrentPosition().toLong(), 1.0f)
+                .build()
+        )
+    }
+
+    /**
+     * Pasang metadata sesi (judul + DURASI lagu).
+     *
+     * Inilah mata rantai yang dulu hilang: PlaybackState sudah membawa
+     * posisi + kecepatan, tetapi tanpa METADATA_KEY_DURATION sistem
+     * tidak tahu panjang lagunya, jadi bilah kemajuan dan angka waktu
+     * di kontrol media sistem (yang Lutfi lihat di sebelah tombol
+     * Sebelumnya) membeku di awal — tidak seperti YouTube/Spotify yang
+     * memasang metadata ini. Sekarang dipasang tiap ganti lagu, dan
+     * penjaga judul/durasi membuatnya hanya benar-benar terkirim saat
+     * isinya berubah.
+     */
+    private fun updateSessionMetadata() {
+        val session = mediaSession ?: return
+        val title = PlaMediaPlayer.currentFile?.name ?: "Musik"
+        val duration = PlaMediaPlayer.getDuration()
+        if (title == lastMetadataTitle && duration == lastMetadataDuration) return
+        lastMetadataTitle = title
+        lastMetadataDuration = duration
+        session.setMetadata(
+            MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_TITLE, title)
+                .putString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE, title)
+                .putLong(MediaMetadata.METADATA_KEY_DURATION, duration.toLong())
                 .build()
         )
     }
@@ -301,6 +349,9 @@ class MusicPlaybackService : Service() {
         lastSavedPosition = 0
         PlaMediaPlayer.stop()
         notif.hidePlayer()
+        // Metadata sesi akan dipasang ulang dari awal pada putar berikutnya.
+        lastMetadataTitle = null
+        lastMetadataDuration = -1
         mediaSession?.isActive = false
         notifyStateChanged(false)
         try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
