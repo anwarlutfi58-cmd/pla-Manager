@@ -15,7 +15,6 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.pla.manajer.databinding.ActivityMainBinding
-import com.pla.manajer.service.GlobalEqualizerService
 import com.pla.manajer.ui.GlobalEqualizerActivity
 import com.pla.manajer.util.CompletionSound
 import com.pla.manajer.util.LastQueueStore
@@ -441,12 +440,12 @@ class MainActivity : AppCompatActivity() {
         b.cardFavorites.visibility = if (prefs.showHomeFavorites) View.VISIBLE else View.GONE
         b.cardProjects.visibility = if (prefs.showHomeProjects) View.VISIBLE else View.GONE
 
-        if (prefs.eqEnabled) {
-            b.cardGlobalEq.visibility = View.VISIBLE
-        } else {
-            b.cardGlobalEq.visibility = View.GONE
-            try { stopService(Intent(this, GlobalEqualizerService::class.java)) } catch (_: Exception) {}
-        }
+        // Tombol Equalizer mengikuti HANYA saklar Pengaturan
+        // (showEqualizerOnHome). Keadaan efek equalizer tidak ikut
+        // menentukan tampilnya tombol, dan menyembunyikan tombol
+        // tidak menghentikan layanan efek (perintah Lutfi 2026-12-11).
+        b.cardGlobalEq.visibility =
+            if (prefs.showEqualizerOnHome) View.VISIBLE else View.GONE
 
         // Tombol grid Pemisah Suara mengikuti saklar induk
         // "Aktifkan Pemisah Suara": mati = tombol tidak tampil di

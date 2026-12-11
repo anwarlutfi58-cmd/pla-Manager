@@ -46,7 +46,7 @@ class GlobalEqualizerActivity : AppCompatActivity() {
         layout.addView(title)
 
         val info = TextView(this).apply {
-            text = "Bila dinyalakan, equalizer ini menempel ke suara seluruh HP: sesi campuran global dan setiap aplikasi yang mulai memutar (misalnya YouTube atau Spotify) ditempeli setelan yang sama lewat layanan yang berjalan di latar depan. Catatan jujur: sebagian merek/tipe HP membatasi efek antar-aplikasi untuk aplikasi pihak ketiga, jadi hasilnya di HP ini baru terbukti saat Anda mencobanya. Jika dimatikan, kartu EQ di beranda akan disembunyikan."
+            text = "Bila dinyalakan, equalizer ini menempel ke suara seluruh HP: sesi campuran global dan setiap aplikasi yang mulai memutar (misalnya YouTube atau Spotify) ditempeli setelan yang sama lewat layanan yang berjalan di latar depan. Catatan jujur: sebagian merek/tipe HP membatasi efek antar-aplikasi untuk aplikasi pihak ketiga, jadi hasilnya di HP ini baru terbukti saat Anda mencobanya. Mematikan efek di sini tidak menghilangkan tombol Equalizer di Beranda; tampilnya tombol itu diatur dari Pengaturan."
             textSize = 12f
             setTextColor(Color.GRAY)
             setPadding(0, 0, 0, 8)
@@ -61,10 +61,10 @@ class GlobalEqualizerActivity : AppCompatActivity() {
         statusView = status
         layout.addView(status)
 
-        // ===== SAKLAR UTAMA ON/OFF (sinkron dengan Pengaturan & Beranda) =====
+        // ===== SAKLAR EFEK ON/OFF (hanya efek; tombol Beranda diatur Pengaturan) =====
         val masterSwitch = Switch(this).apply {
             text = "Aktifkan Equalizer"
-            contentDescription = "Saklar equalizer global"
+            contentDescription = "Saklar efek equalizer global"
             setTextColor(Color.WHITE)
             textSize = 16f
             isChecked = prefs.eqEnabled
@@ -81,7 +81,7 @@ class GlobalEqualizerActivity : AppCompatActivity() {
                     }
                 } else {
                     stopService(Intent(this@GlobalEqualizerActivity, GlobalEqualizerService::class.java))
-                    Toast.makeText(this@GlobalEqualizerActivity, "Equalizer MATI. Kartu EQ disembunyikan dari beranda.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@GlobalEqualizerActivity, "Equalizer MATI.", Toast.LENGTH_SHORT).show()
                 }
                 refreshStatus()
             }

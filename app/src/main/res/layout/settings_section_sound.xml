@@ -15,7 +15,8 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:text="Aktifkan Equalizer 32 Band (Global)"
+        android:text="Tampilkan Tombol Equalizer di Beranda"
+        android:contentDescription="Tampilkan Tombol Equalizer di Beranda"
         android:textSize="14sp" />
 
     <View

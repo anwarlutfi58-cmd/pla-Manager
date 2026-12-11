@@ -278,9 +278,26 @@ class Prefs(context: Context) {
         get() = prefs.getBoolean("show_date_time", false)
         set(value) = prefs.edit().putBoolean("show_date_time", value).apply()
 
+    // Efek equalizer global nyala/mati. HANYA dikendalikan saklar di
+    // dalam menu Equalizer (GlobalEqualizerActivity); mesin efek
+    // (GlobalFxEngine/PlaAudioFx) membaca kunci ini.
     var eqEnabled: Boolean
         get() = prefs.getBoolean("eq_enabled", false)
         set(value) = prefs.edit().putBoolean("eq_enabled", value).apply()
+
+    // Tombol Equalizer tampil/sembunyi di Beranda. HANYA dikendalikan
+    // saklar di Pengaturan > Suara dan Equalizer (perintah Lutfi
+    // 2026-12-11: kedua saklar harus terpisah — mematikan efek di
+    // menu Equalizer tidak boleh menghilangkan tombol di Beranda,
+    // dan saklar Pengaturan tidak menyalakan/mematikan efek).
+    // Migrasi: sebelum kunci ini ada, tampilnya tombol mengikuti
+    // eq_enabled, jadi nilai awalnya diambil dari sana supaya
+    // keadaan tombol pengguna sekarang tidak berubah.
+    var showEqualizerOnHome: Boolean
+        get() = if (prefs.contains("show_equalizer_on_home"))
+            prefs.getBoolean("show_equalizer_on_home", false)
+        else eqEnabled
+        set(value) = prefs.edit().putBoolean("show_equalizer_on_home", value).apply()
 
     // Suara penanda SELESAI operasi berkas (permintaan Lutfi
     // 2026-12-05): bunyi singkat ±1 detik diputar HANYA saat operasi

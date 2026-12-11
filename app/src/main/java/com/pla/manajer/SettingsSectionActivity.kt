@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.os.Bundle
 import android.widget.SeekBar
 import android.widget.Toast
@@ -16,7 +15,6 @@ import com.pla.manajer.databinding.SettingsSectionFiledetailBinding
 import com.pla.manajer.databinding.SettingsSectionHiddenBinding
 import com.pla.manajer.databinding.SettingsSectionHomeBinding
 import com.pla.manajer.databinding.SettingsSectionSoundBinding
-import com.pla.manajer.service.GlobalEqualizerService
 import com.pla.manajer.util.CompletionSound
 import com.pla.manajer.util.DotFileDiagnostics
 import com.pla.manajer.util.PlaAudioFx
@@ -286,21 +284,20 @@ class SettingsSectionActivity : AppCompatActivity() {
         v.switchDateTime.setOnCheckedChangeListener { _, isChecked -> prefs.showDateTime = isChecked }
     }
 
-    // ===== Menu Suara dan Equalizer: saklar utama EQ global =====
+    // ===== Menu Suara dan Equalizer =====
     private fun bindSound(prefs: Prefs) {
         val v = SettingsSectionSoundBinding.inflate(layoutInflater, b.sectionContainer, true)
-        v.swEqualizer.isChecked = prefs.eqEnabled
+        // Saklar ini HANYA memunculkan/menghilangkan tombol Equalizer
+        // di Beranda (perintah Lutfi 2026-12-11). Efek equalizer-nya
+        // sendiri dinyalakan/dimatikan dari saklar di dalam menu
+        // Equalizer — saklar di sini tidak menyentuh efek/layanan.
+        v.swEqualizer.isChecked = prefs.showEqualizerOnHome
         v.swEqualizer.setOnCheckedChangeListener { _, isChecked ->
-            prefs.eqEnabled = isChecked
-            PlaAudioFx.applyAll()
-            if (isChecked) {
-                val intent = Intent(this, GlobalEqualizerService::class.java)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
-                Toast.makeText(this, "Equalizer AKTIF. Kartu EQ muncul di beranda.", Toast.LENGTH_SHORT).show()
-            } else {
-                stopService(Intent(this, GlobalEqualizerService::class.java))
-                Toast.makeText(this, "Equalizer MATI. Kartu EQ disembunyikan dari beranda.", Toast.LENGTH_SHORT).show()
-            }
+            prefs.showEqualizerOnHome = isChecked
+            Toast.makeText(this,
+                if (isChecked) "Tombol Equalizer ditampilkan di Beranda."
+                else "Tombol Equalizer disembunyikan dari Beranda.",
+                Toast.LENGTH_SHORT).show()
         }
         // Suara penanda selesai operasi berkas (paket Salin/Tempel):
         // bawaan MENYALA; bunyinya disintesis CompletionSound dan
