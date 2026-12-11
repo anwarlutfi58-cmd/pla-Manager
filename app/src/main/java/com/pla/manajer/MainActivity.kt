@@ -311,6 +311,14 @@ class MainActivity : AppCompatActivity() {
                 try { LastQueueStore.restoreQueue(this@MainActivity, path) } catch (_: Exception) { null }
             }
             homeMiniHealInFlightPath = ""
+            // Sesi yang sedang berjalan (putar/jeda) ikut dinaikkan
+            // menjadi antrean utuh di tempat — tidak ada jalur yang
+            // memegang antrean satu lagu terpisah dari sesi yang sama.
+            if (restored != null && restored.first.size > 1 &&
+                PlaMediaPlayer.currentFile?.absolutePath == path
+            ) {
+                sendUpdateQueue(restored.first, restored.second)
+            }
             if (restored == null || restored.first.size <= 1) {
                 homeMiniHealSinglePath = path
             } else if (homeMiniHealSinglePath == path) {
@@ -356,15 +364,34 @@ class MainActivity : AppCompatActivity() {
             }
             val queue = restored?.first ?: listOf(path)
             val index = restored?.second ?: 0
-            val i = Intent(this@MainActivity, MusicPlaybackService::class.java).apply {
-                action = MusicPlaybackService.CMD_PLAY_LIST
-                putStringArrayListExtra(MusicPlaybackService.EXTRA_PATHS, ArrayList(queue))
-                putExtra(MusicPlaybackService.EXTRA_START_INDEX, index)
-                putExtra(MusicPlaybackService.EXTRA_START_POSITION, startPosition)
+            if (currentFile != null) {
+                // Sesi yang sama dinaikkan menjadi antrean utuh di
+                // tempat lalu dilanjutkan — pemutarnya satu, lagu dan
+                // titik jedanya tidak dimulai ulang.
+                sendUpdateQueue(queue, index)
+                sendPlayerCommand(MusicPlaybackService.CMD_RESUME)
+            } else {
+                val i = Intent(this@MainActivity, MusicPlaybackService::class.java).apply {
+                    action = MusicPlaybackService.CMD_PLAY_LIST
+                    putStringArrayListExtra(MusicPlaybackService.EXTRA_PATHS, ArrayList(queue))
+                    putExtra(MusicPlaybackService.EXTRA_START_INDEX, index)
+                    putExtra(MusicPlaybackService.EXTRA_START_POSITION, startPosition)
+                }
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) startForegroundService(i) else startService(i)
             }
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) startForegroundService(i) else startService(i)
             b.btnMiniHomePlay.postDelayed({ refreshMiniPlayer() }, 400)
         }
+    }
+
+    /** Naikkan antrean sesi pemutar yang sedang berjalan menjadi
+     * [queue] di tempat, tanpa menginterupsi lagu sekarang. */
+    private fun sendUpdateQueue(queue: List<String>, index: Int) {
+        val i = Intent(this, MusicPlaybackService::class.java).apply {
+            action = MusicPlaybackService.CMD_UPDATE_QUEUE
+            putStringArrayListExtra(MusicPlaybackService.EXTRA_PATHS, ArrayList(queue))
+            putExtra(MusicPlaybackService.EXTRA_START_INDEX, index)
+        }
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) startForegroundService(i) else startService(i)
     }
 
     private fun sendPlayerCommand(action: String) {

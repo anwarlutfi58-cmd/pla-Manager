@@ -44,6 +44,15 @@ class MusicPlaybackService : Service() {
         const val EXTRA_START_POSITION = "extra_start_position"
         const val CMD_PLAY_LIST = "cmd_play_list"
         const val CMD_RESUME = "cmd_resume"
+        // Ganti antrean sesi yang SEDANG berjalan tanpa menginterupsi
+        // lagu sekarang (prinsip Lutfi 2026-12-11: pemutarnya SATU —
+        // bilah mini "terakhir diputar" bukan pemutar kedua dengan
+        // antrean sendiri). Dipakai saat antrean sesi ternyata masih
+        // satu lagu warisan catatan lama sedangkan antrean utuhnya
+        // baru dipulihkan dari foldernya: sesi yang sama dinaikkan
+        // menjadi antrean utuh di tempat, lagu yang berbunyi tidak
+        // dimulai ulang.
+        const val CMD_UPDATE_QUEUE = "cmd_update_queue"
     }
 
     /** Judul + durasi terakhir yang sudah dipasang sebagai metadata
@@ -122,6 +131,23 @@ class MusicPlaybackService : Service() {
                 // lagu) sesudah aplikasi ditutup.
                 LastQueueStore.saveQueue(this, playlist, currentIndex)
                 playCurrent()
+            }
+            CMD_UPDATE_QUEUE -> {
+                val newPlaylist = intent.getStringArrayListExtra(EXTRA_PATHS) ?: emptyList()
+                val newIndex = intent.getIntExtra(EXTRA_START_INDEX, 0)
+                // Hanya terima bila lagu yang sedang terpasang memang
+                // kedudukan yang dimaksud di antrean baru — sesi tidak
+                // boleh diam-diam berpindah lagu.
+                val currentPath = PlaMediaPlayer.currentFile?.absolutePath
+                if (newPlaylist.isNotEmpty() && newIndex in newPlaylist.indices &&
+                    (currentPath == null || newPlaylist[newIndex] == currentPath)
+                ) {
+                    playlist = newPlaylist
+                    currentIndex = newIndex
+                    LastQueueStore.saveQueue(this, playlist, currentIndex)
+                    LastQueueStore.saveIndex(this, currentIndex, playlist.size)
+                    notifyStateChanged(PlaMediaPlayer.isPlaying)
+                }
             }
             CMD_RESUME -> resumeFromPause()
             NotificationHelper.ACTION_PLAY_PAUSE -> togglePlayPause()

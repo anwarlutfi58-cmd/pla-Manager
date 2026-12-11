@@ -22,6 +22,7 @@ import androidx.core.content.ContextCompat
 import com.pla.manajer.databinding.ActivityAudioPlayerBinding
 import com.pla.manajer.ui.GlobalEqualizerActivity
 import com.pla.manajer.util.GlobalFxEngine
+import com.pla.manajer.util.LastQueueStore
 import com.pla.manajer.util.MusicPlaybackService
 import com.pla.manajer.util.NotificationHelper
 import com.pla.manajer.util.PlaAudioFx
@@ -181,6 +182,49 @@ class AudioPlayerActivity : AppCompatActivity() {
             }
             b.tvCounter.text = "${currentIndex + 1} dari ${filePaths.size}"
             ensurePlayerFx()
+            // Pemutarnya SATU (prinsip Lutfi 2026-12-11): bilah mini
+            // yang diluaskan, pemutar penuh, dan notifikasi adalah
+            // sesi yang sama dengan SELURUH antreannya. Bila layar ini
+            // dibuka tanpa daftar (ketuk notifikasi) atau antrean
+            // sesinya masih satu lagu warisan catatan lama, antrean
+            // utuhnya dipulihkan dari konteks/folder lagu sekarang
+            // dan sesi yang berjalan dinaikkan di tempat — jumlahnya
+            // persis seperti membuka dari folder/kartu SD/Beranda
+            // Audio, tanpa menginterupsi lagu yang berbunyi.
+            val currentPath = PlaMediaPlayer.currentFile?.absolutePath
+            if (currentPath != null && filePaths.size <= 1) {
+                Thread {
+                    val restored = try { LastQueueStore.restoreQueue(this, currentPath) } catch (_: Exception) { null }
+                    if (restored != null && restored.first.size > 1) {
+                        runOnUiThread {
+                            filePaths = restored.first
+                            currentIndex = restored.second
+                            b.tvCounter.text = "${currentIndex + 1} dari ${filePaths.size}"
+                        }
+                        val i = Intent(this, MusicPlaybackService::class.java).apply {
+                            action = MusicPlaybackService.CMD_UPDATE_QUEUE
+                            putStringArrayListExtra(MusicPlaybackService.EXTRA_PATHS, ArrayList(restored.first))
+                            putExtra(MusicPlaybackService.EXTRA_START_INDEX, restored.second)
+                        }
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(i) else startService(i)
+                    }
+                }.start()
+            } else if (currentPath != null && filePaths.size > 1) {
+                // Daftar utuh dibawa pembuka (bilah mini/folder/kategori)
+                // tetapi sesi layanan masih memegang antrean lebih kecil:
+                // samakan sesinya dengan daftar ini di tempat.
+                val idx = filePaths.indexOf(currentPath)
+                if (idx >= 0 && fxPrefs.lastQueueTotal < filePaths.size) {
+                    currentIndex = idx
+                    b.tvCounter.text = "${currentIndex + 1} dari ${filePaths.size}"
+                    val i = Intent(this, MusicPlaybackService::class.java).apply {
+                        action = MusicPlaybackService.CMD_UPDATE_QUEUE
+                        putStringArrayListExtra(MusicPlaybackService.EXTRA_PATHS, ArrayList(filePaths))
+                        putExtra(MusicPlaybackService.EXTRA_START_INDEX, idx)
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(i) else startService(i)
+                }
+            }
         } else {
             // Belum ada musik → mulai baru
             startPlaybackService()

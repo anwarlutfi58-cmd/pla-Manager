@@ -29,7 +29,15 @@ class MiniPlayerHelper(
             val file = PlaMediaPlayer.currentFile ?: return@setOnClickListener
             val list = getAudioList()
             activity.startActivity(Intent(activity, AudioPlayerActivity::class.java).apply {
-                putStringArrayListExtra("file_paths", ArrayList(list))
+                // Pemutarnya satu: daftar halaman ini hanya dikirim bila
+                // memang memuat lagu yang sedang terpasang. Bila pengguna
+                // sudah berpindah folder, daftar halaman ini BUKAN antrean
+                // sesi — kosongkan supaya pemutar penuh memulihkan antrean
+                // utuh sesi itu dari konteks/foldernya, bukan memegang
+                // antrean lain yang terpisah.
+                if (file.absolutePath in list) {
+                    putStringArrayListExtra("file_paths", ArrayList(list))
+                }
                 putExtra("start_path", file.absolutePath)
             })
         }
