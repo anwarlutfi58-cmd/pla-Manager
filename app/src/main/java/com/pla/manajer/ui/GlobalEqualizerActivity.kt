@@ -161,6 +161,72 @@ class GlobalEqualizerActivity : AppCompatActivity() {
         layout.addView(bassLabel)
         layout.addView(bassSeek)
 
+        // ===== CROSSOVER 4-WAY (langsung) — permintaan Lutfi
+        // 2026-12-11. Empat kelompok di atas 32 pita: tingkat kelompok
+        // adalah geseran di atas penggeser pita anggotanya; saklar
+        // kelompok mati meredam pita anggotanya sedalam alat izinkan
+        // (-24 dB). Terpisah dari crossover editor audio.
+        val xoHeader = TextView(this).apply {
+            text = "─── Crossover 4-Way ───"
+            setTextColor(Color.parseColor("#00BFA5"))
+            setPadding(0, 32, 0, 8)
+        }
+        layout.addView(xoHeader)
+        val xoInfo = TextView(this).apply {
+            text = "Tingkat tiap kelompok menggeser pita anggotanya sekaligus. Kelompok yang dimatikan diredam sedalam yang alat langsung ini izinkan, 24 desibel — tidak sedalam crossover editor audio yang membuang pita dari campuran. Setelan ini hanya berbunyi bila saklar equalizer di atas menyala."
+            textSize = 12f
+            setTextColor(Color.GRAY)
+            setPadding(0, 0, 0, 8)
+        }
+        layout.addView(xoInfo)
+        val xoGroups = arrayOf(
+            "Subwoofer" to "20–119 Hz",
+            "Bass" to "149–453 Hz",
+            "Menengah" to "566–3360 Hz",
+            "Tinggi" to "4200–20000 Hz"
+        )
+        for (g in xoGroups.indices) {
+            val (name, range) = xoGroups[g]
+            val xoSwitch = Switch(this).apply {
+                text = "$name ($range)"
+                contentDescription = "Crossover $name, saklar"
+                setTextColor(Color.WHITE)
+                textSize = 16f
+                isChecked = prefs.getEqXoOn(g)
+                setOnCheckedChangeListener { _, checked ->
+                    prefs.setEqXoOn(g, checked)
+                    PlaAudioFx.applyAll()
+                }
+            }
+            layout.addView(xoSwitch)
+            val savedLevel = prefs.getEqXoLevel(g)
+            val levelLabel = TextView(this).apply {
+                text = "Tingkat $name: $savedLevel dB"
+                setTextColor(Color.WHITE)
+                setPadding(0, 8, 0, 0)
+            }
+            val levelSeek = SeekBar(this).apply {
+                max = 30
+                progress = savedLevel + 15
+                contentDescription = "Tingkat Crossover $name, $savedLevel desibel"
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                        if (fromUser) {
+                            val db = progress - 15
+                            levelLabel.text = "Tingkat $name: $db dB"
+                            contentDescription = "Tingkat Crossover $name, $db desibel"
+                            prefs.setEqXoLevel(g, db)
+                            PlaAudioFx.applyAll()
+                        }
+                    }
+                    override fun onStartTrackingTouch(sb: SeekBar?) {}
+                    override fun onStopTrackingTouch(sb: SeekBar?) {}
+                })
+            }
+            layout.addView(levelLabel)
+            layout.addView(levelSeek)
+        }
+
         val divider = TextView(this).apply {
             text = "─── 32 Band Frekuensi ───"
             setTextColor(Color.parseColor("#00BFA5"))

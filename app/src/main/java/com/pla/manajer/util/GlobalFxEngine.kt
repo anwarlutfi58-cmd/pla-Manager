@@ -99,11 +99,38 @@ object GlobalFxEngine {
         else -> 0f
     }
 
-    /** Gain akhir satu pita: setelan pengguna + sumbangan Bass Boost. */
+    /**
+     * Kelompok Crossover 4-Way satu frekuensi (permintaan Lutfi
+     * 2026-12-11): 0 Subwoofer 20–119 Hz, 1 Bass 149–453 Hz,
+     * 2 Menengah 566–3360 Hz, 3 Tinggi 4200–20000 Hz — pembagian
+     * 32 pita ISO tanpa tumpang tindih (9+6+9+8).
+     */
+    fun xoGroupIndex(freqHz: Int): Int = when {
+        freqHz <= 119 -> 0
+        freqHz <= 453 -> 1
+        freqHz <= 3360 -> 2
+        else -> 3
+    }
+
+    /**
+     * Gain akhir satu pita: penggeser pita + sumbangan Bass Boost +
+     * tingkat kelompok crossover-nya sebagai geseran (offset), dijepit
+     * ke rentang alat -24..+24 dB. Kelompok yang saklarnya mati:
+     * pita anggotanya ditarik ke peredaman terdalam alat (-24 dB),
+     * apa pun penggeser/Bass Boost-nya. BATAS JUJUR: ini peredaman
+     * -24 dB, BUKAN pembuangan pita dari campuran seperti crossover
+     * editor audio (yang terukur menekan 41–66 dB); alat langsung
+     * tidak bisa lebih dalam dari -24 dB. Pada cadangan Equalizer
+     * perangkat, gain ini dijepit lagi ke rentang perangkat
+     * (umumnya -15 dB), jadi peredamannya lebih dangkal di sana.
+     */
     private fun gainForDb(freqHz: Int): Float {
         val p = prefs ?: return 0f
+        val group = xoGroupIndex(freqHz)
+        if (!p.getEqXoOn(group)) return -24f
         val bassExtra = (p.bassBoost / 1000f) * 6f * bassWeight(freqHz)
-        return (p.getEqLevel(freqHz) + bassExtra).coerceIn(-24f, 24f)
+        return (p.getEqLevel(freqHz) + bassExtra + p.getEqXoLevel(group))
+            .coerceIn(-24f, 24f)
     }
 
     @Synchronized
@@ -243,7 +270,12 @@ object GlobalFxEngine {
         }
         try {
             fx.bass?.let { bass ->
-                bass.enabled = enabled && p.bassBoost > 0
+                // Efek BassBoost perangkat bekerja di luar gain pita;
+                // bila kelompok Subwoofer DAN Bass crossover sama-sama
+                // mati, efek ini ikut dimatikan agar suara rendah tidak
+                // bocor melewati kelompok yang dimatikan pengguna.
+                bass.enabled = enabled && p.bassBoost > 0 &&
+                    (p.getEqXoOn(0) || p.getEqXoOn(1))
                 if (bass.strengthSupported) {
                     try { bass.setStrength(p.bassBoost.toShort()) } catch (_: Throwable) {}
                 }

@@ -507,6 +507,25 @@ class Prefs(context: Context) {
         return prefs.getInt("eq_band_$bandIndex", 0)
     }
 
+    // ===== Crossover 4-Way equalizer GLOBAL (langsung) — permintaan
+    // Lutfi 2026-12-11. Terpisah penuh dari crossover editor audio
+    // (kunci xo_* di bawah): kelompok 0 Subwoofer, 1 Bass,
+    // 2 Menengah, 3 Tinggi. Bawaan semua menyala tingkat 0 dB,
+    // jadi pengguna lama tidak mendengar perubahan apa pun.
+    fun getEqXoOn(group: Int): Boolean =
+        prefs.getBoolean("eq_xo_on_$group", true)
+
+    fun setEqXoOn(group: Int, on: Boolean) {
+        prefs.edit().putBoolean("eq_xo_on_$group", on).apply()
+    }
+
+    fun getEqXoLevel(group: Int): Int =
+        prefs.getInt("eq_xo_level_$group", 0).coerceIn(-15, 15)
+
+    fun setEqXoLevel(group: Int, db: Int) {
+        prefs.edit().putInt("eq_xo_level_$group", db.coerceIn(-15, 15)).apply()
+    }
+
     // ===== Crossover 4-Way (editor audio) — pilihan tersimpan =====
     var xoEnabled: Boolean
         get() = prefs.getBoolean("xo_enabled", false)
