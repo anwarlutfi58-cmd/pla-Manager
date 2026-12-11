@@ -258,6 +258,34 @@ object GlobalFxEngine {
         sessionPackages.remove(sessionId)
     }
 
+    /**
+     * Segarkan (permintaan Lutfi 2026-12-11): pasang ulang efek
+     * dengan setelan sekarang ke semua sesi yang sedang aktif —
+     * sesi campuran global (0) ditempel lagi bila belum menempel,
+     * dan setiap sesi aplikasi lain yang dikenal (dari siaran OPEN)
+     * dilepas lalu ditempeli ulang dari nol, supaya aplikasi yang
+     * baru mulai memutar atau yang efeknya belum menempel ikut
+     * terproses. Catatan jujur: Android tidak mengizinkan aplikasi
+     * mencacah sesi audio aplikasi lain; sesi yang bisa disegarkan
+     * adalah sesi global + sesi yang pernah menyiarkan OPEN ke
+     * layanan. Mengembalikan jumlah sesi yang menempel sesudahnya,
+     * atau -1 bila equalizer sedang mati (tidak menyalakan diam-diam).
+     */
+    @Synchronized
+    fun refreshAttachedSessions(): Int {
+        if (prefs?.eqEnabled != true) return -1
+        val known = sessionPackages.toMap()
+        sessions.values.forEach { it.release() }
+        sessions.clear()
+        sessionPackages.clear()
+        attach(0)
+        for ((sessionId, pkg) in known) {
+            if (sessionId != 0) attach(sessionId, pkg)
+        }
+        applyAll()
+        return sessions.size
+    }
+
     @Synchronized
     fun releaseAll() {
         sessions.values.forEach { it.release() }
