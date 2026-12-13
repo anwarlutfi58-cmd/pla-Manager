@@ -13,10 +13,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
-    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" tools:targetApi="s" />
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
-    <uses-permission android:name="com.android.launcher.permission.INSTALL_SHORTCUT" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <!-- Layanan latar depan singkat penyambungan ADB Pemisah Suara
@@ -49,9 +47,17 @@
         <package android:name="moe.shizuku.privileged.api" />
     </queries>
 
+    <!-- Keamanan (upgrade 2026-12-14): backup dimatikan total.
+         SharedPreferences memuat token GitHub pengguna (terenkripsi
+         Keystore, cadangan teks biasa bila enkripsi gagal) dan folder
+         privat memuat kunci privat pasangan ADB Pemisah Suara; tidak
+         ada data aplikasi ini yang boleh ikut backup awan/transfer
+         perangkat. Aturan di res/xml juga mengecualikan semua domain
+         sebagai lapis kedua. -->
     <application
         android:name=".PlaApp"
-        android:allowBackup="true"
+        android:allowBackup="false"
+        android:usesCleartextTraffic="false"
         android:extractNativeLibs="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -69,12 +75,10 @@
             </intent-filter>
         </activity>
 
-        <activity android:name=".FileManagerActivity" android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.CREATE_SHORTCUT" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-        </activity>
+        <!-- exported: pintasan folder di layar utama (requestPinShortcut)
+             diluncurkan oleh launcher; extra initial_path hanya memilih
+             folder yang ditampilkan, semua tindakan tetap lewat pengguna. -->
+        <activity android:name=".FileManagerActivity" android:exported="true" />
 
         <activity android:name=".ImageEditorActivity" android:label="PLA Gambar" android:exported="true">
             <intent-filter>
@@ -92,7 +96,7 @@
 
         <!-- PLA Teks: editor teks bawaan. Hanya tipe teks yang benar-benar
              bisa dibuka/disunting yang didaftarkan. -->
-        <activity android:name=".TxtPdfActivity" android:label="PLA TXT ke PDF" />
+        <activity android:name=".TxtPdfActivity" android:label="PLA TXT ke PDF" android:exported="false" />
         <!-- PLA PDF: pembaca PDF bawaan (PdfBox-Android, sama seperti
              fitur TXT ke PDF — murni Java, jalan di g64 dan g32). -->
         <activity android:name=".PdfReaderActivity" android:label="PLA PDF" android:exported="true">
@@ -156,20 +160,20 @@
 
         <activity android:name=".ui.GlobalEqualizerActivity" android:exported="false" />
 
-        <activity android:name=".ProjectManagerActivity" />
-        <activity android:name=".CodeEditorActivity" />
-        <activity android:name=".FavoritesActivity" />
-        <activity android:name=".TrashActivity" />
-        <activity android:name=".SettingsActivity" />
-        <activity android:name=".SettingsSectionActivity" />
+        <activity android:name=".ProjectManagerActivity" android:exported="false" />
+        <activity android:name=".CodeEditorActivity" android:exported="false" />
+        <activity android:name=".FavoritesActivity" android:exported="false" />
+        <activity android:name=".TrashActivity" android:exported="false" />
+        <activity android:name=".SettingsActivity" android:exported="false" />
+        <activity android:name=".SettingsSectionActivity" android:exported="false" />
         <!-- Halaman Izin Aplikasi: semua izin dikumpulkan di awal
              (tampil otomatis sekali pada pemasangan baru, dan dibuka
              lagi dari Pengaturan > Izin Aplikasi). -->
-        <activity android:name=".PermissionsActivity" android:label="Izin Aplikasi" />
-        <activity android:name=".SplitAppPickerActivity" />
+        <activity android:name=".PermissionsActivity" android:label="Izin Aplikasi" android:exported="false" />
+        <activity android:name=".SplitAppPickerActivity" android:exported="false" />
         <!-- Pemisah Suara BERDIRI SENDIRI (2026-12-06): layar penuh
              fitur ini, dipindah keluar dari Pengaturan. -->
-        <activity android:name=".AudioSplitActivity" android:label="Pemisah Suara" />
+        <activity android:name=".AudioSplitActivity" android:label="Pemisah Suara" android:exported="false" />
         <!-- Alur pairing ADB lewat notifikasi: penerima kode 6 angka
              yang diketik pengguna di kolom notifikasi (RemoteInput),
              dan layanan latar depan singkat yang memasangkan. -->
@@ -184,17 +188,17 @@
             android:name=".AdbPairingService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
-        <activity android:name=".AppManagerActivity" />
-        <activity android:name=".MediaManagerActivity" />
-        <activity android:name=".CloudActivity" />
-        <activity android:name=".AudioMergeActivity" />
-        <activity android:name=".AudioMixerActivity" />
-        <activity android:name=".CollageActivity" />
-        <activity android:name=".VideoAdvancedActivity" />
-        <activity android:name=".GithubBuilderActivity" />
-        <activity android:name=".GithubRepoListActivity" />
-        <activity android:name=".GithubRepoDetailActivity" />
-        <activity android:name=".GithubFileListActivity" />
+        <activity android:name=".AppManagerActivity" android:exported="false" />
+        <activity android:name=".MediaManagerActivity" android:exported="false" />
+        <activity android:name=".CloudActivity" android:exported="false" />
+        <activity android:name=".AudioMergeActivity" android:exported="false" />
+        <activity android:name=".AudioMixerActivity" android:exported="false" />
+        <activity android:name=".CollageActivity" android:exported="false" />
+        <activity android:name=".VideoAdvancedActivity" android:exported="false" />
+        <activity android:name=".GithubBuilderActivity" android:exported="false" />
+        <activity android:name=".GithubRepoListActivity" android:exported="false" />
+        <activity android:name=".GithubRepoDetailActivity" android:exported="false" />
+        <activity android:name=".GithubFileListActivity" android:exported="false" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

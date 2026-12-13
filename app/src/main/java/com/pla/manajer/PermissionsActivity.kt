@@ -47,8 +47,7 @@ import com.pla.manajer.databinding.ItemPermissionBinding
  * SENGAJA TIDAK dimasukkan: WRITE_SECURE_SETTINGS (diberikan aplikasi
  * ke dirinya sendiri lewat ADB yang sudah berpasangan — tidak ada
  * halaman pengguna untuk itu), izin Shizuku (diminta di layar Pemisah
- * Suara lewat aplikasi Shizuku), BLUETOOTH_SCAN (dinyatakan di
- * manifest tetapi tidak dipakai fitur mana pun), QUERY_ALL_PACKAGES
+ * Suara lewat aplikasi Shizuku), QUERY_ALL_PACKAGES
  * dan izin normal lain (diberikan saat pemasangan, tanpa dialog).
  */
 class PermissionsActivity : AppCompatActivity() {
