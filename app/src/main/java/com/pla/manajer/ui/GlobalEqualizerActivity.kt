@@ -87,25 +87,39 @@ class GlobalEqualizerActivity : AppCompatActivity() {
                 refreshStatus()
             }
         }
-        // Tombol Segarkan di sebelah saklar on/off (permintaan Lutfi
-        // 2026-12-11): menerapkan ulang equalizer ke semua sesi audio
-        // yang sedang aktif saat itu juga.
+        // Daftar pengembali tampilan kontrol ke normal, diisi saat
+        // kontrol Bass Boost/Crossover/32 pita dibuat di bawah;
+        // tombol Segarkan menjalankannya supaya layar ikut normal.
+        val resetUiActions = mutableListOf<() -> Unit>()
+
+        // Tombol Segarkan di sebelah saklar on/off. Rancangan awal
+        // (2026-12-11) hanya memasang ulang efek dengan setelan yang
+        // sama, sehingga band tidak pernah kembali normal — laporan
+        // Lutfi 2026-12-16. Sekarang Segarkan = kembalikan SEMUA ke
+        // normal (32 pita 0 dB, Bass Boost 0, Crossover 4-Way semua
+        // kelompok menyala tingkat 0 dB), lalu terapkan saat itu juga
+        // ke sesi audio aktif. Saklar utama tidak diubah keadaannya.
         val refreshButton = Button(this).apply {
             text = "Segarkan"
-            contentDescription = "Segarkan equalizer"
+            contentDescription = "Segarkan equalizer, kembalikan semua band ke normal"
             setOnClickListener {
+                prefs.resetEqualizerToNormal(freqs)
+                resetUiActions.forEach { it() }
                 if (!prefs.eqEnabled) {
-                    // Jujur: tidak menyalakan diam-diam.
+                    // Setelan tetap dinormalkan; jujur bahwa efeknya
+                    // sedang mati dan tidak dinyalakan diam-diam.
+                    refreshStatus()
                     Toast.makeText(
                         this@GlobalEqualizerActivity,
-                        "Equalizer sedang mati. Nyalakan dulu saklarnya, lalu segarkan.",
+                        "Equalizer dikembalikan ke normal. Efeknya sedang mati; nyalakan saklarnya bila ingin mendengarnya.",
                         Toast.LENGTH_LONG
                     ).show()
                     return@setOnClickListener
                 }
                 // Pastikan layanan berjalan (mendaftarkan penerima sesi
                 // aplikasi lain + menempel sesi global), lalu pasang
-                // ulang efek di semua sesi yang dikenal.
+                // ulang efek di semua sesi yang dikenal dengan setelan
+                // normal yang baru.
                 try {
                     val intent = Intent(this@GlobalEqualizerActivity, GlobalEqualizerService::class.java)
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
@@ -118,11 +132,12 @@ class GlobalEqualizerActivity : AppCompatActivity() {
                 if (PlaMediaPlayer.audioSessionId > 0) {
                     PlaAudioFx.attach(PlaMediaPlayer.audioSessionId)
                 }
+                PlaAudioFx.applyAll()
                 refreshStatus()
                 Toast.makeText(
                     this@GlobalEqualizerActivity,
-                    if (count >= 0) "Equalizer disegarkan, menempel di $count sesi."
-                    else "Equalizer sedang mati.",
+                    if (count >= 0) "Equalizer dikembalikan ke normal, menempel di $count sesi."
+                    else "Equalizer dikembalikan ke normal.",
                     Toast.LENGTH_LONG
                 ).show()
             }
@@ -160,6 +175,11 @@ class GlobalEqualizerActivity : AppCompatActivity() {
         }
         layout.addView(bassLabel)
         layout.addView(bassSeek)
+        resetUiActions.add {
+            bassSeek.progress = 0
+            bassLabel.text = "Bass Boost: 0%"
+            bassSeek.contentDescription = "Penggeser Bass Boost, 0 persen"
+        }
 
         // ===== CROSSOVER 4-WAY (langsung) — permintaan Lutfi
         // 2026-12-11. Empat kelompok di atas 32 pita: tingkat kelompok
@@ -225,6 +245,12 @@ class GlobalEqualizerActivity : AppCompatActivity() {
             }
             layout.addView(levelLabel)
             layout.addView(levelSeek)
+            resetUiActions.add {
+                xoSwitch.isChecked = true
+                levelSeek.progress = 15
+                levelLabel.text = "Tingkat $name: 0 dB"
+                levelSeek.contentDescription = "Tingkat Crossover $name, 0 desibel"
+            }
         }
 
         val divider = TextView(this).apply {
@@ -265,6 +291,11 @@ class GlobalEqualizerActivity : AppCompatActivity() {
             }
             layout.addView(label)
             layout.addView(seekBar)
+            resetUiActions.add {
+                seekBar.progress = 15
+                label.text = "$freqText : 0 dB"
+                seekBar.contentDescription = "Pita $freqText, 0 desibel"
+            }
         }
 
         setContentView(scroll)

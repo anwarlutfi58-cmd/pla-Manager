@@ -526,6 +526,25 @@ class Prefs(context: Context) {
         prefs.edit().putInt("eq_xo_level_$group", db.coerceIn(-15, 15)).apply()
     }
 
+    /**
+     * Kembalikan equalizer GLOBAL ke normal (tombol Segarkan,
+     * laporan Lutfi 2026-12-16): semua pita 0 dB, Bass Boost 0,
+     * Crossover 4-Way semua kelompok menyala tingkat 0 dB — dalam
+     * satu suntingan supaya tidak ada keadaan setengah normal.
+     * Saklar utama (eqEnabled) TIDAK diubah. Kunci pita memakai
+     * frekuensi Hz, sama seperti setEqLevel/getEqLevel.
+     */
+    fun resetEqualizerToNormal(freqs: IntArray) {
+        val editor = prefs.edit()
+        editor.putInt("eq_bass_boost", 0)
+        for (freq in freqs) editor.putInt("eq_band_$freq", 0)
+        for (group in 0..3) {
+            editor.putBoolean("eq_xo_on_$group", true)
+            editor.putInt("eq_xo_level_$group", 0)
+        }
+        editor.apply()
+    }
+
     // ===== Crossover 4-Way (editor audio) — pilihan tersimpan =====
     var xoEnabled: Boolean
         get() = prefs.getBoolean("xo_enabled", false)
