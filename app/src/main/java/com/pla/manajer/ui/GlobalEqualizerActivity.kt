@@ -192,8 +192,9 @@ class GlobalEqualizerActivity : AppCompatActivity() {
         // Volume, persen dari nol naik sampai mentok. Frekuensi
         // memilih titik Hz dari awal wilayahnya (Subwoofer mulai
         // 20 Hz sampai 120 Hz, pengguna yang mengatur); volume
-        // menaikkan suara wilayah way itu sendiri. Frekuensi
-        // 0 persen atau volume 0 persen tidak menaikkan apa-apa.
+        // menaikkan suara wilayah way itu sendiri. Kenop kiri
+        // mentok 0 persen adalah titik paling rendah way itu
+        // (Subwoofer 20 Hz); volume dinaikkan kentara di situ.
         // Segarkan mengembalikan frekuensi DAN volume semuanya
         // 0 persen benar-benar nol.
         // Menggeser crossover harus terdengar: menyentuhnya

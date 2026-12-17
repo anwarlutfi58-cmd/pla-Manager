@@ -105,8 +105,9 @@ object GlobalFxEngine {
      * (2026-12-17): empat pita, tiap pita Frekuensi dan Volume
      * persen dari nol. Volume menaikkan suara wilayah pitanya
      * sendiri dari awal wilayah sampai titik frekuensi terpilih;
-     * frekuensi 0 persen atau volume 0 persen tidak menaikkan
-     * apa-apa, semuanya nol berarti datar normal. Daerah tumpukan
+     * frekuensi 0 persen adalah titik paling rendah way itu
+     * (Subwoofer 20 Hz) dan volume dinaikkan kentara di titik
+     * itu; volume 0 persen datar, semuanya nol normal. Tumpukan
      * Subwoofer/Bass (80–120 Hz) menerima kenaikan kedua pitanya.
      * Hasil dijepit ke rentang alat -24..+24 dB.
      */

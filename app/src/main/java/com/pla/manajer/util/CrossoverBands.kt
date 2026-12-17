@@ -15,10 +15,14 @@ import kotlin.math.roundToInt
  *   naik strip demi strip sampai akhir wilayahnya. Volume persen
  *   menaikkan suara wilayah pita itu dari awal wilayah sampai
  *   titik frekuensi terpilih.
- * - Frekuensi 0 persen berarti belum ada wilayah yang dibuka:
- *   volume tidak menaikkan apa-apa. Volume 0 persen berarti datar
- *   apa adanya. Segarkan mengembalikan frekuensi DAN volume
- *   semuanya ke 0 persen, benar-benar nol, bunyi normal utuh.
+ * - Model kenop analog (penjelasan Bos 2026-12-17): kenop
+ *   berputar dari kiri ke kanan naik, kiri mentok 0 persen.
+ *   Frekuensi 0 persen berarti titik paling rendah way itu
+ *   (Subwoofer 20 Hz standar audio) sehingga tidak kentara,
+ *   tetapi kalau volumenya dinaikkan pasti kentara berubah di
+ *   titik itu. Volume 0 persen berarti datar apa adanya.
+ *   Segarkan mengembalikan semua penggeser ke kiri mentok
+ *   0 persen, benar-benar nol, bunyi normal utuh.
  * - Cara analog: mulai nol naik sampai mentok, tanpa minus/plus,
  *   tanpa titik tengah.
  */
@@ -53,21 +57,23 @@ object CrossoverBands {
     }
 
     /**
-     * Bobot satu pita crossover pada satu frekuensi (equalizer
-     * global): 1 di dalam wilayah yang dibuka (awal wilayah
-     * sampai titik frekuensi terpilih), menipis ke 0 di atas titik
-     * terpilih dalam faktor 1,2 (rok filter), dan 0 di bawah awal
-     * wilayahnya — pita hanya mengendalikan wilayahnya sendiri.
-     * Frekuensi 0 persen = bobot 0 di mana pun, jadi volume tidak
-     * menaikkan apa-apa.
+     * Bobot satu way crossover pada satu frekuensi (equalizer
+     * global), model kenop analog: 1 di dalam wilayah way itu
+     * (awal wilayah sampai titik frekuensi terpilih), menipis ke
+     * 0 di kedua tepinya dalam faktor 1,2 (lereng filter analog).
+     * Frekuensi 0 persen = titik paling rendah way itu (mis.
+     * Subwoofer 20 Hz): bobot penuh tepat di titik itu dan
+     * menipis di atasnya, jadi tidak kentara — tetapi volume
+     * dinaikkan pasti kentara berubah di titik terendah itu.
      */
     fun weight(freqHz: Int, way: Int, freqPercent: Int, regionHigh: IntArray): Double {
-        if (freqPercent <= 0) return 0.0
         val low = REGION_LOW[way]
-        if (freqHz < low) return 0.0
         val chosen = hzFor(way, freqPercent, regionHigh)
-        if (freqHz <= chosen) return 1.0
-        val skirt = 1.0 - ln(freqHz.toDouble() / chosen) / ln(1.2)
+        val skirt = when {
+            freqHz < low -> 1.0 - ln(low.toDouble() / freqHz) / ln(1.2)
+            freqHz <= chosen -> 1.0
+            else -> 1.0 - ln(freqHz.toDouble() / chosen) / ln(1.2)
+        }
         return skirt.coerceIn(0.0, 1.0)
     }
 

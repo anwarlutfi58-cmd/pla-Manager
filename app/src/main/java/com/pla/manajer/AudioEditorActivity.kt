@@ -290,8 +290,9 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
      * tiap way tepat dua penggeser persen dari nol: Frekuensi
      * memilih titik Hz dari awal wilayahnya naik (Subwoofer mulai
      * 20 Hz sampai 120 Hz, pengguna yang mengatur), Volume
-     * menaikkan suara wilayah way itu sendiri. Frekuensi
-     * 0 persen atau volume 0 persen tidak menaikkan apa-apa;
+     * menaikkan suara wilayah way itu sendiri. Kenop kiri
+     * mentok 0 persen adalah titik paling rendah way itu
+     * (Subwoofer 20 Hz); volume dinaikkan kentara di situ;
      * Segarkan mengembalikan semuanya 0 persen benar-benar nol.
      * Semua pilihan langsung tersimpan dan pratinjau dinyatakan
      * tidak berlaku; jalur yang sama dipakai ekspor/simpan.

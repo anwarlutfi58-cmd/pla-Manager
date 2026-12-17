@@ -635,8 +635,9 @@ object AudioFilterBuilder {
      * (1W Subwoofer mulai 20 Hz standar audio sampai 120 Hz,
      * pengguna mengatur titiknya misalnya 44 Hz), Volume wajib
      * ada dan berdiri sendiri di tiap way menaikkan suara wilayah
-     * way itu. Frekuensi 0 persen atau volume 0 persen = way itu
-     * tidak menaikkan apa-apa; semuanya nol = bunyi normal utuh
+     * way itu. Frekuensi 0 persen = titik paling rendah way itu
+     * (Subwoofer 20 Hz), volume dinaikkan kentara di titik itu;
+     * volume 0 persen = datar; semuanya nol = bunyi normal utuh
      * persis seperti tanpa crossover.
      *
      * Rantai seri, bukan cabang paralel: cabang paralel filter
