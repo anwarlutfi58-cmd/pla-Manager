@@ -284,7 +284,7 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
     }
 
     /**
-     * Dialog Crossover 4-Way: saklar utama + per way (gain ±15 dB,
+     * Dialog Crossover 4-Way: saklar utama + per way (volume sendiri-sendiri ±15 dB, rentang frekuensi tertulis,
      * saklar pita — NYALA berarti pita itu ikut terdengar, MATI berarti
      * pita itu dikeluarkan dari campuran; titik potong dalam rentang
      * way-nya). Semua pilihan langsung tersimpan di Prefs dan pratinjau
@@ -312,28 +312,49 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
                 setPadding(0, 18, 0, 4)
             }
 
-        fun cutoffSlider(title: String, key: String, def: Int, minHz: Int, maxHz: Int) {
-            val current = prefs.getXoCutoff(key, def)
+        val headingLabels = mutableListOf<android.widget.TextView>()
+        val volumeLabels = mutableListOf<android.widget.TextView>()
+        val volumeSeeks = mutableListOf<android.widget.SeekBar>()
+        val waySwitches = mutableListOf<android.widget.Switch>()
+        var refreshRanges: () -> Unit = {}
+        var midTopLabel: android.widget.TextView? = null
+        var midTopSeek: android.widget.SeekBar? = null
+
+        fun rangeOf(way: Int): String {
+            val cfg = CrossoverConfig.load(prefs)
+            return when (way) {
+                0 -> "20–${cfg.subTop} Hz"
+                1 -> "${cfg.bassLow}–${cfg.bassTop} Hz"
+                2 -> "${cfg.midLow}–${cfg.midTop} Hz"
+                else -> "${cfg.trebleLow}–16000 Hz"
+            }
+        }
+
+        fun cutoffSlider(title: String, key: String, def: Int, minHz: Int, maxHz: Int, stepHz: Int = 1): Pair<android.widget.TextView, android.widget.SeekBar> {
+            val current = prefs.getXoCutoff(key, def).coerceIn(minHz, maxHz)
             val lbl = label("$title: $current Hz")
             layout.addView(lbl)
-            layout.addView(android.widget.SeekBar(this).apply {
-                max = maxHz - minHz
-                progress = current - minHz
-                contentDescription = "$title, $current hertz"
+            val seek = android.widget.SeekBar(this).apply {
+                max = (maxHz - minHz) / stepHz
+                progress = (current - minHz) / stepHz
+                contentDescription = "$title, $current hertz, bisa digeser $minHz sampai $maxHz hertz"
                 setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
                     override fun onProgressChanged(sb: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
                         if (fromUser) {
-                            val hz = minHz + progress
+                            val hz = minHz + progress * stepHz
                             prefs.setXoCutoff(key, hz)
                             lbl.text = "$title: $hz Hz"
-                            contentDescription = "$title, $hz hertz"
+                            contentDescription = "$title, $hz hertz, bisa digeser $minHz sampai $maxHz hertz"
+                            refreshRanges()
                             previewMgr.invalidatePreview()
                         }
                     }
                     override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
                     override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {}
                 })
-            })
+            }
+            layout.addView(seek)
+            return lbl to seek
         }
 
         val master = android.widget.Switch(this).apply {
@@ -347,37 +368,34 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
             }
         }
         layout.addView(master)
-        layout.addView(label("Selama aktif, crossover menggantikan grafik multiband. Nonaktif = suara persis seperti sebelumnya. Saklar tiap pita: nyala = pita itu ikut terdengar, mati = pita itu dikeluarkan dari campuran — misalnya hanya Subwoofer menyala berarti yang terdengar hanya suara rendahnya saja. Bila keempat pita mati, hasilnya hening.", 12f))
+        layout.addView(label("Volume tiap pita berdiri sendiri dan hanya mengangkat pita itu; frekuensinya tidak bergeser. Subwoofer selalu mulai 20 Hz, batas atasnya bawaan 120 Hz dan bisa digeser 20 sampai 150 Hz. Tinggi mulai bawaan 1000 Hz dan batas bawahnya bisa digeser; Menengah menyesuaikan supaya tidak tumpang tindih. Selama aktif, crossover menggantikan grafik multiband. Saklar tiap pita: nyala = pita itu ikut terdengar, mati = pita itu dikeluarkan dari campuran — misalnya hanya Subwoofer menyala berarti yang terdengar hanya suara rendahnya saja. Bila keempat pita mati, hasilnya hening.", 12f))
 
-        val ranges = listOf(
-            "20 Hz – 150 Hz", "60 Hz – 250 Hz", "300 Hz – 3 kHz", "4 kHz – 16 kHz"
-        )
         for (way in 0..3) {
             val name = CrossoverConfig.WAY_NAMES[way]
-            layout.addView(label("$name (${ranges[way]})", 16f))
-            val gainLbl = label("Gain $name: ${prefs.getXoGain(way)} dB")
-            layout.addView(gainLbl)
-            layout.addView(android.widget.SeekBar(this).apply {
+            val heading = label(name, 16f)
+            headingLabels.add(heading)
+            layout.addView(heading)
+            val volumeLbl = label("")
+            volumeLabels.add(volumeLbl)
+            layout.addView(volumeLbl)
+            val volumeSeek = android.widget.SeekBar(this).apply {
                 max = 30
                 progress = prefs.getXoGain(way) + 15
-                contentDescription = "Gain $name, ${prefs.getXoGain(way)} desibel"
                 setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
                     override fun onProgressChanged(sb: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
                         if (fromUser) {
-                            val db = progress - 15
-                            prefs.setXoGain(way, db)
-                            gainLbl.text = "Gain $name: $db dB"
-                            contentDescription = "Gain $name, $db desibel"
+                            prefs.setXoGain(way, progress - 15)
+                            refreshRanges()
                             previewMgr.invalidatePreview()
                         }
                     }
                     override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
                     override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {}
                 })
-            })
-            layout.addView(android.widget.Switch(this).apply {
-                text = name
-                contentDescription = "Saklar $name. Nyala berarti pita ini ikut terdengar; mati berarti pita ini dikeluarkan dari campuran."
+            }
+            volumeSeeks.add(volumeSeek)
+            layout.addView(volumeSeek)
+            val waySwitch = android.widget.Switch(this).apply {
                 // Semantik lurus: saklar NYALA = pita terdengar.
                 // Simpanan lama berbentuk "bisu", jadi dibalik di sini.
                 isChecked = !prefs.getXoMute(way)
@@ -388,20 +406,48 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
                         Toast.makeText(this@AudioEditorActivity, "Semua pita mati — hasil crossover akan hening. Nyalakan minimal satu pita agar ada bunyi.", Toast.LENGTH_LONG).show()
                     }
                 }
-            })
+            }
+            waySwitches.add(waySwitch)
+            layout.addView(waySwitch)
             when (way) {
-                0 -> cutoffSlider("Titik potong atas Way 1 Subwoofer", "sub_top", 150, 20, 150)
+                0 -> cutoffSlider("Batas atas Way 1 Subwoofer (mulai 20 Hz)", "sub_top", 120, 20, 150)
                 1 -> {
-                    cutoffSlider("Titik potong bawah Way 2 Bass", "bass_low", 60, 60, 150)
-                    cutoffSlider("Titik potong atas Way 2 Bass", "bass_top", 250, 150, 250)
+                    cutoffSlider("Batas bawah Way 2 Bass", "bass_low", 60, 60, 150)
+                    cutoffSlider("Batas atas Way 2 Bass", "bass_top", 250, 150, 250)
                 }
                 2 -> {
-                    cutoffSlider("Titik potong bawah Way 3 Menengah", "mid_low", 300, 300, 1000)
-                    cutoffSlider("Titik potong atas Way 3 Menengah", "mid_top", 3000, 1000, 3000)
+                    cutoffSlider("Batas bawah Way 3 Menengah", "mid_low", 300, 300, 1000)
+                    val (lbl, seek) = cutoffSlider("Batas atas Way 3 Menengah", "mid_top", 3000, 1000, 3000)
+                    midTopLabel = lbl
+                    midTopSeek = seek
                 }
-                3 -> cutoffSlider("Titik potong bawah Way 4 Tinggi", "treble_low", 4000, 4000, 8000)
+                3 -> cutoffSlider("Batas bawah Way 4 Tinggi", "treble_low", 1000, 1000, 8000, stepHz = 100)
             }
         }
+
+        refreshRanges = {
+            val cfg = CrossoverConfig.load(prefs)
+            midTopSeek?.max = (minOf(3000, cfg.trebleLow) - 1000).coerceAtLeast(0)
+            midTopSeek?.progress = (cfg.midTop - 1000).coerceAtLeast(0)
+            midTopLabel?.text =
+                "Batas atas Way 3 Menengah: ${cfg.midTop} Hz (mengikuti batas bawah Tinggi ${cfg.trebleLow} Hz)"
+            midTopSeek?.contentDescription =
+                "Batas atas Way 3 Menengah, ${cfg.midTop} hertz, mengikuti batas bawah Tinggi ${cfg.trebleLow} hertz supaya tidak tumpang tindih"
+            for (way in 0..3) {
+                val name = CrossoverConfig.WAY_NAMES[way]
+                val range = rangeOf(way)
+                val db = prefs.getXoGain(way)
+                headingLabels[way].text = "$name ($range)"
+                headingLabels[way].contentDescription = "Crossover $name, rentang $range"
+                volumeLabels[way].text = "Volume $name ($range): $db dB"
+                volumeSeeks[way].contentDescription =
+                    "Volume Crossover $name, rentang $range, $db desibel"
+                waySwitches[way].text = "$name ($range)"
+                waySwitches[way].contentDescription =
+                    "Saklar $name, rentang $range. Nyala berarti pita ini ikut terdengar; mati berarti pita ini dikeluarkan dari campuran."
+            }
+        }
+        refreshRanges()
 
         AlertDialog.Builder(this)
             .setTitle("Crossover 4-Way")

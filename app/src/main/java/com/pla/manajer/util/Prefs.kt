@@ -510,7 +510,7 @@ class Prefs(context: Context) {
     // ===== Crossover 4-Way equalizer GLOBAL (langsung) — permintaan
     // Lutfi 2026-12-11. Terpisah penuh dari crossover editor audio
     // (kunci xo_* di bawah): kelompok 0 Subwoofer, 1 Bass,
-    // 2 Menengah, 3 Tinggi. Bawaan semua menyala tingkat 0 dB,
+    // 2 Menengah, 3 Tinggi. Bawaan semua menyala volume 0 dB,
     // jadi pengguna lama tidak mendengar perubahan apa pun.
     fun getEqXoOn(group: Int): Boolean =
         prefs.getBoolean("eq_xo_on_$group", true)
@@ -527,9 +527,35 @@ class Prefs(context: Context) {
     }
 
     /**
+     * Batas atas Subwoofer crossover global. Subwoofer selalu mulai
+     * 20 Hz; bawaan batas atasnya 120 Hz dan pengguna dapat
+     * menggesernya 20–150 Hz (mis. 44 Hz) sesuai arahan Lutfi
+     * 2026-12-17. Nilai yang sudah dipilih pengguna tidak ditimpa.
+     */
+    fun getEqXoSubTop(): Int =
+        prefs.getInt("eq_xo_sub_top", 120).coerceIn(20, 150)
+
+    fun setEqXoSubTop(hz: Int) {
+        prefs.edit().putInt("eq_xo_sub_top", hz.coerceIn(20, 150)).apply()
+    }
+
+    /**
+     * Batas bawah Tinggi crossover global: bawaan 1000 Hz sesuai
+     * keputusan Lutfi 2026-12-17 (mulai 4 kHz terlalu tajam), dapat
+     * digeser pengguna 1000–8000 Hz. Nilai pilihan pengguna yang
+     * sudah tersimpan tidak ditimpa oleh bawaan ini.
+     */
+    fun getEqXoTrebleLow(): Int =
+        prefs.getInt("eq_xo_treble_low", 1000).coerceIn(1000, 8000)
+
+    fun setEqXoTrebleLow(hz: Int) {
+        prefs.edit().putInt("eq_xo_treble_low", hz.coerceIn(1000, 8000)).apply()
+    }
+
+    /**
      * Kembalikan equalizer GLOBAL ke normal (tombol Segarkan,
      * laporan Lutfi 2026-12-16): semua pita 0 dB, Bass Boost 0,
-     * Crossover 4-Way semua kelompok menyala tingkat 0 dB — dalam
+     * Crossover 4-Way semua kelompok menyala volume 0 dB — dalam
      * satu suntingan supaya tidak ada keadaan setengah normal.
      * Saklar utama (eqEnabled) TIDAK diubah. Kunci pita memakai
      * frekuensi Hz, sama seperti setEqLevel/getEqLevel.
@@ -542,6 +568,8 @@ class Prefs(context: Context) {
             editor.putBoolean("eq_xo_on_$group", true)
             editor.putInt("eq_xo_level_$group", 0)
         }
+        editor.putInt("eq_xo_sub_top", 120)
+        editor.putInt("eq_xo_treble_low", 1000)
         editor.apply()
     }
 

@@ -100,21 +100,50 @@ object GlobalFxEngine {
     }
 
     /**
-     * Kelompok Crossover 4-Way satu frekuensi (permintaan Lutfi
-     * 2026-12-11): 0 Subwoofer 20–119 Hz, 1 Bass 149–453 Hz,
-     * 2 Menengah 566–3360 Hz, 3 Tinggi 4200–20000 Hz — pembagian
-     * 32 pita ISO tanpa tumpang tindih (9+6+9+8).
+     * Kelompok Crossover 4-Way satu frekuensi. Subwoofer selalu
+     * mulai 20 Hz dan batas atasnya dipilih pengguna (bawaan
+     * 120 Hz, dapat digeser 20–150 Hz, arahan Lutfi 2026-12-17).
+     * Batas bawah Tinggi juga dapat digeser pengguna; Menengah
+     * berakhir sebelum batas itu sehingga kelompok tidak tumpang
+     * tindih. Pita ISO masuk kelompok menurut frekuensi tengahnya.
      */
-    fun xoGroupIndex(freqHz: Int): Int = when {
-        freqHz <= 119 -> 0
+    fun xoGroupIndex(freqHz: Int, subTopHz: Int, trebleLowHz: Int): Int = when {
+        freqHz <= subTopHz.coerceIn(20, 150) -> 0
+        freqHz >= trebleLowHz.coerceIn(1000, 8000) -> 3
         freqHz <= 453 -> 1
-        freqHz <= 3360 -> 2
-        else -> 3
+        else -> 2
+    }
+
+    fun xoGroupIndex(freqHz: Int): Int = xoGroupIndex(
+        freqHz,
+        prefs?.getEqXoSubTop() ?: 120,
+        prefs?.getEqXoTrebleLow() ?: 1000
+    )
+
+    /**
+     * Tulisan rentang satu kelompok yang jujur mengikuti batas
+     * pilihan pengguna dan pita ISO yang benar-benar masuk kelompok
+     * itu. Subwoofer ditulis 20–batas pilihan (mis. 20–44 Hz),
+     * Tinggi ditulis batas pilihan–20000 Hz; Bass dan Menengah
+     * ditulis dari pita pertama sampai pita terakhir anggotanya.
+     */
+    fun xoGroupRangeLabel(group: Int, subTopHz: Int, trebleLowHz: Int): String {
+        val subTop = subTopHz.coerceIn(20, 150)
+        val trebleLow = trebleLowHz.coerceIn(1000, 8000)
+        return when (group) {
+            0 -> "20–$subTop Hz"
+            3 -> "$trebleLow–20000 Hz"
+            else -> {
+                val members = ISO_FREQS.filter { xoGroupIndex(it, subTop, trebleLow) == group }
+                if (members.isEmpty()) "tidak ada pita"
+                else "${members.first()}–${members.last()} Hz"
+            }
+        }
     }
 
     /**
      * Gain akhir satu pita: penggeser pita + sumbangan Bass Boost +
-     * tingkat kelompok crossover-nya sebagai geseran (offset), dijepit
+     * volume kelompok crossover-nya sendiri sebagai geseran (offset), dijepit
      * ke rentang alat -24..+24 dB. Kelompok yang saklarnya mati:
      * pita anggotanya ditarik ke peredaman terdalam alat (-24 dB),
      * apa pun penggeser/Bass Boost-nya. BATAS JUJUR: ini peredaman

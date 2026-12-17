@@ -97,7 +97,7 @@ class GlobalEqualizerActivity : AppCompatActivity() {
         // sama, sehingga band tidak pernah kembali normal — laporan
         // Lutfi 2026-12-16. Sekarang Segarkan = kembalikan SEMUA ke
         // normal (32 pita 0 dB, Bass Boost 0, Crossover 4-Way semua
-        // kelompok menyala tingkat 0 dB), lalu terapkan saat itu juga
+        // kelompok menyala volume 0 dB), lalu terapkan saat itu juga
         // ke sesi audio aktif. Saklar utama tidak diubah keadaannya.
         val refreshButton = Button(this).apply {
             text = "Segarkan"
@@ -182,7 +182,12 @@ class GlobalEqualizerActivity : AppCompatActivity() {
         }
 
         // ===== CROSSOVER 4-WAY (langsung) — permintaan Lutfi
-        // 2026-12-11. Empat kelompok di atas 32 pita: tingkat kelompok
+        // 2026-12-11, diarahkan lagi 2026-12-17: tiap kelompok punya
+        // VOLUME sendiri-sendiri dan rentang frekuensinya tertulis.
+        // Subwoofer selalu mulai 20 Hz, batas atas bawaan 120 Hz dan
+        // bisa digeser 20–150 Hz. Tinggi mulai bawaan 1000 Hz dan
+        // batas bawahnya bisa digeser 1000–8000 Hz; Menengah
+        // menyesuaikan supaya tidak tumpang tindih. Volume kelompok
         // adalah geseran di atas penggeser pita anggotanya; saklar
         // kelompok mati meredam pita anggotanya sedalam alat izinkan
         // (-24 dB). Terpisah dari crossover editor audio.
@@ -193,23 +198,24 @@ class GlobalEqualizerActivity : AppCompatActivity() {
         }
         layout.addView(xoHeader)
         val xoInfo = TextView(this).apply {
-            text = "Tingkat tiap kelompok menggeser pita anggotanya sekaligus. Kelompok yang dimatikan diredam sedalam yang alat langsung ini izinkan, 24 desibel — tidak sedalam crossover editor audio yang membuang pita dari campuran. Setelan ini hanya berbunyi bila saklar equalizer di atas menyala."
+            text = "Volume tiap kelompok berdiri sendiri dan hanya mengangkat kelompok itu; frekuensinya tidak bergeser. Subwoofer selalu mulai 20 Hz, batas atasnya bawaan 120 Hz dan bisa digeser 20 sampai 150 Hz. Tinggi mulai bawaan 1000 Hz dan batas bawahnya bisa digeser; Menengah menyesuaikan supaya tidak tumpang tindih. Kelompok yang dimatikan diredam sedalam yang alat langsung ini izinkan, 24 desibel — tidak sedalam crossover editor audio yang membuang pita dari campuran. Setelan ini hanya berbunyi bila saklar equalizer di atas menyala."
             textSize = 12f
             setTextColor(Color.GRAY)
             setPadding(0, 0, 0, 8)
         }
         layout.addView(xoInfo)
-        val xoGroups = arrayOf(
-            "Subwoofer" to "20–119 Hz",
-            "Bass" to "149–453 Hz",
-            "Menengah" to "566–3360 Hz",
-            "Tinggi" to "4200–20000 Hz"
-        )
-        for (g in xoGroups.indices) {
-            val (name, range) = xoGroups[g]
+        val xoNames = arrayOf("Subwoofer", "Bass", "Menengah", "Tinggi")
+        val xoSwitches = mutableListOf<Switch>()
+        val xoVolumeLabels = mutableListOf<TextView>()
+        val xoVolumeSeeks = mutableListOf<SeekBar>()
+        var xoSubTopLabel: TextView? = null
+        var xoSubTopSeek: SeekBar? = null
+        var xoTrebleLowLabel: TextView? = null
+        var xoTrebleLowSeek: SeekBar? = null
+        var refreshXoLabels: () -> Unit = {}
+        for (g in xoNames.indices) {
+            val name = xoNames[g]
             val xoSwitch = Switch(this).apply {
-                text = "$name ($range)"
-                contentDescription = "Crossover $name, saklar"
                 setTextColor(Color.WHITE)
                 textSize = 16f
                 isChecked = prefs.getEqXoOn(g)
@@ -218,24 +224,22 @@ class GlobalEqualizerActivity : AppCompatActivity() {
                     PlaAudioFx.applyAll()
                 }
             }
+            xoSwitches.add(xoSwitch)
             layout.addView(xoSwitch)
-            val savedLevel = prefs.getEqXoLevel(g)
-            val levelLabel = TextView(this).apply {
-                text = "Tingkat $name: $savedLevel dB"
+            val volumeLabel = TextView(this).apply {
                 setTextColor(Color.WHITE)
                 setPadding(0, 8, 0, 0)
             }
-            val levelSeek = SeekBar(this).apply {
+            xoVolumeLabels.add(volumeLabel)
+            layout.addView(volumeLabel)
+            val volumeSeek = SeekBar(this).apply {
                 max = 30
-                progress = savedLevel + 15
-                contentDescription = "Tingkat Crossover $name, $savedLevel desibel"
+                progress = prefs.getEqXoLevel(g) + 15
                 setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                     override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
                         if (fromUser) {
-                            val db = progress - 15
-                            levelLabel.text = "Tingkat $name: $db dB"
-                            contentDescription = "Tingkat Crossover $name, $db desibel"
-                            prefs.setEqXoLevel(g, db)
+                            prefs.setEqXoLevel(g, progress - 15)
+                            refreshXoLabels()
                             PlaAudioFx.applyAll()
                         }
                     }
@@ -243,14 +247,93 @@ class GlobalEqualizerActivity : AppCompatActivity() {
                     override fun onStopTrackingTouch(sb: SeekBar?) {}
                 })
             }
-            layout.addView(levelLabel)
-            layout.addView(levelSeek)
-            resetUiActions.add {
-                xoSwitch.isChecked = true
-                levelSeek.progress = 15
-                levelLabel.text = "Tingkat $name: 0 dB"
-                levelSeek.contentDescription = "Tingkat Crossover $name, 0 desibel"
+            xoVolumeSeeks.add(volumeSeek)
+            layout.addView(volumeSeek)
+            if (g == 0) {
+                val cutoffLabel = TextView(this).apply {
+                    setTextColor(Color.WHITE)
+                    setPadding(0, 8, 0, 0)
+                }
+                xoSubTopLabel = cutoffLabel
+                layout.addView(cutoffLabel)
+                val cutoffSeek = SeekBar(this).apply {
+                    max = 130
+                    progress = prefs.getEqXoSubTop() - 20
+                    setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                        override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                            if (fromUser) {
+                                prefs.setEqXoSubTop(20 + progress)
+                                refreshXoLabels()
+                                PlaAudioFx.applyAll()
+                            }
+                        }
+                        override fun onStartTrackingTouch(sb: SeekBar?) {}
+                        override fun onStopTrackingTouch(sb: SeekBar?) {}
+                    })
+                }
+                xoSubTopSeek = cutoffSeek
+                layout.addView(cutoffSeek)
             }
+            if (g == 3) {
+                val cutoffLabel = TextView(this).apply {
+                    setTextColor(Color.WHITE)
+                    setPadding(0, 8, 0, 0)
+                }
+                xoTrebleLowLabel = cutoffLabel
+                layout.addView(cutoffLabel)
+                val cutoffSeek = SeekBar(this).apply {
+                    // Langkah 100 Hz supaya mudah digeser tepat dengan
+                    // TalkBack: 1000, 1100, ..., 8000 Hz.
+                    max = 70
+                    progress = (prefs.getEqXoTrebleLow() - 1000) / 100
+                    setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                        override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                            if (fromUser) {
+                                prefs.setEqXoTrebleLow(1000 + progress * 100)
+                                refreshXoLabels()
+                                PlaAudioFx.applyAll()
+                            }
+                        }
+                        override fun onStartTrackingTouch(sb: SeekBar?) {}
+                        override fun onStopTrackingTouch(sb: SeekBar?) {}
+                    })
+                }
+                xoTrebleLowSeek = cutoffSeek
+                layout.addView(cutoffSeek)
+            }
+        }
+        refreshXoLabels = {
+            val subTop = prefs.getEqXoSubTop()
+            val trebleLow = prefs.getEqXoTrebleLow()
+            for (g in xoNames.indices) {
+                val name = xoNames[g]
+                val range = com.pla.manajer.util.GlobalFxEngine
+                    .xoGroupRangeLabel(g, subTop, trebleLow)
+                val db = prefs.getEqXoLevel(g)
+                xoSwitches[g].text = "$name ($range)"
+                xoSwitches[g].contentDescription =
+                    "Crossover $name, rentang $range, saklar"
+                xoVolumeLabels[g].text = "Volume $name ($range): $db dB"
+                xoVolumeSeeks[g].contentDescription =
+                    "Volume Crossover $name, rentang $range, $db desibel"
+            }
+            xoSubTopLabel?.text = "Batas atas Subwoofer (20–$subTop Hz): $subTop Hz"
+            xoSubTopSeek?.contentDescription =
+                "Batas atas Crossover Subwoofer, mulai 20 hertz, sekarang $subTop hertz, bisa digeser 20 sampai 150 hertz"
+            xoTrebleLowLabel?.text =
+                "Batas bawah Tinggi ($trebleLow–20000 Hz): $trebleLow Hz"
+            xoTrebleLowSeek?.contentDescription =
+                "Batas bawah Crossover Tinggi, sekarang $trebleLow hertz, bisa digeser 1000 sampai 8000 hertz"
+        }
+        refreshXoLabels()
+        resetUiActions.add {
+            for (g in xoNames.indices) {
+                xoSwitches[g].isChecked = true
+                xoVolumeSeeks[g].progress = 15
+            }
+            xoSubTopSeek?.progress = 100
+            xoTrebleLowSeek?.progress = 0
+            refreshXoLabels()
         }
 
         val divider = TextView(this).apply {
