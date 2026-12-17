@@ -103,41 +103,45 @@ object GlobalFxEngine {
      * Kelompok Crossover 4-Way satu frekuensi. Subwoofer selalu
      * mulai 20 Hz dan batas atasnya dipilih pengguna (bawaan
      * 120 Hz, dapat digeser 20–150 Hz, arahan Lutfi 2026-12-17).
-     * Batas bawah Tinggi juga dapat digeser pengguna; Menengah
-     * berakhir sebelum batas itu sehingga kelompok tidak tumpang
-     * tindih. Pita ISO masuk kelompok menurut frekuensi tengahnya.
+     * Susunan bawaan utuh (arahan Lutfi 2026-12-17): Subwoofer
+     * 20–120, Bass 120–300, Menengah 300–950, Tinggi 1000–20000 Hz.
+     * Bass mengisi antara batas atas Subwoofer dan awal Menengah;
+     * batas bawah Tinggi dapat digeser dan batas atas Menengah
+     * mengikutinya (Tinggi dikurangi 50 Hz) sehingga kelompok tidak
+     * tumpang tindih. Pita ISO masuk kelompok menurut frekuensi
+     * tengahnya.
      */
-    fun xoGroupIndex(freqHz: Int, subTopHz: Int, trebleLowHz: Int): Int = when {
+    fun xoGroupIndex(freqHz: Int, subTopHz: Int, trebleLowHz: Int, midLowHz: Int = 300): Int = when {
         freqHz <= subTopHz.coerceIn(20, 150) -> 0
         freqHz >= trebleLowHz.coerceIn(1000, 8000) -> 3
-        freqHz <= 453 -> 1
+        freqHz < midLowHz.coerceIn(150, 950) -> 1
         else -> 2
     }
 
     fun xoGroupIndex(freqHz: Int): Int = xoGroupIndex(
         freqHz,
         prefs?.getEqXoSubTop() ?: 120,
-        prefs?.getEqXoTrebleLow() ?: 1000
+        prefs?.getEqXoTrebleLow() ?: 1000,
+        prefs?.getEqXoMidLow() ?: 300
     )
 
     /**
      * Tulisan rentang satu kelompok yang jujur mengikuti batas
      * pilihan pengguna dan pita ISO yang benar-benar masuk kelompok
-     * itu. Subwoofer ditulis 20–batas pilihan (mis. 20–44 Hz),
-     * Tinggi ditulis batas pilihan–20000 Hz; Bass dan Menengah
-     * ditulis dari pita pertama sampai pita terakhir anggotanya.
+     * itu: Subwoofer 20–batas atas pilihan (mis. 20–44 Hz), Bass
+     * batas atas Subwoofer–awal Menengah, Menengah awal Menengah–
+     * (batas bawah Tinggi dikurangi 50 Hz, bawaan 300–950 Hz),
+     * Tinggi batas bawah pilihan–20000 Hz.
      */
-    fun xoGroupRangeLabel(group: Int, subTopHz: Int, trebleLowHz: Int): String {
+    fun xoGroupRangeLabel(group: Int, subTopHz: Int, trebleLowHz: Int, midLowHz: Int = 300): String {
         val subTop = subTopHz.coerceIn(20, 150)
         val trebleLow = trebleLowHz.coerceIn(1000, 8000)
+        val midLow = midLowHz.coerceIn(150, 950)
         return when (group) {
             0 -> "20–$subTop Hz"
-            3 -> "$trebleLow–20000 Hz"
-            else -> {
-                val members = ISO_FREQS.filter { xoGroupIndex(it, subTop, trebleLow) == group }
-                if (members.isEmpty()) "tidak ada pita"
-                else "${members.first()}–${members.last()} Hz"
-            }
+            1 -> "$subTop–$midLow Hz"
+            2 -> "$midLow–${trebleLow - 50} Hz"
+            else -> "$trebleLow–20000 Hz"
         }
     }
 

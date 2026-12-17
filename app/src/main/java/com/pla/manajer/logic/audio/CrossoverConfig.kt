@@ -8,9 +8,11 @@ import com.pla.manajer.util.Prefs
  * Pembagian pita mengikuti arahan Lutfi, terakhir 2026-12-17:
  * - Way 1 Subwoofer: selalu mulai 20 Hz; batas atas bawaan 120 Hz
  *   dan dapat digeser pengguna 20–150 Hz (mis. 44 Hz).
- * - Way 2 Bass: (bawah 60–150 Hz) – (atas 150–250 Hz).
- * - Way 3 Menengah: (bawah 300–1000 Hz) – batas atas mengikuti
- *   batas bawah Tinggi supaya tidak tumpang tindih membingungkan.
+ * - Way 2 Bass: bawaan 120–300 Hz, mengisi antara batas atas
+ *   Subwoofer dan awal Menengah; batasnya dapat digeser.
+ * - Way 3 Menengah: bawaan 300–950 Hz; awalnya dapat digeser dan
+ *   batas atas efektif mengikuti batas bawah Tinggi dikurangi
+ *   50 Hz supaya tidak tumpang tindih membingungkan.
  * - Way 4 Tinggi: batas bawah bawaan 1000 Hz, dapat digeser
  *   1000–8000 Hz, sampai 16 kHz.
  * Setiap way punya VOLUME sendiri-sendiri (±15 dB) dan saklar pita
@@ -34,20 +36,20 @@ data class CrossoverConfig(
 
         fun load(prefs: Prefs): CrossoverConfig {
             val trebleLow = prefs.getXoCutoff("treble_low", 1000).coerceIn(1000, 8000)
-            val midLow = prefs.getXoCutoff("mid_low", 300).coerceIn(300, 1000)
-            val storedMidTop = prefs.getXoCutoff("mid_top", 3000).coerceIn(1000, 3000)
+            val midLow = prefs.getXoCutoff("mid_low", 300).coerceIn(150, 950)
+            val storedMidTop = prefs.getXoCutoff("mid_top", 950).coerceIn(300, 3000)
             return CrossoverConfig(
                 gainsDb = (0..3).map { prefs.getXoGain(it) },
                 mutes = (0..3).map { prefs.getXoMute(it) },
                 subTop = prefs.getXoCutoff("sub_top", 120).coerceIn(20, 150),
-                bassLow = prefs.getXoCutoff("bass_low", 60).coerceIn(60, 150),
-                bassTop = prefs.getXoCutoff("bass_top", 250).coerceIn(150, 250),
+                bassLow = prefs.getXoCutoff("bass_low", 120).coerceIn(20, 300),
+                bassTop = prefs.getXoCutoff("bass_top", 300).coerceIn(120, 1000),
                 midLow = midLow,
                 // Batas atas Menengah efektif mengikuti batas bawah
                 // Tinggi pilihan pengguna. Nilai tersimpan tidak
                 // ditimpa; bila Tinggi digeser naik lagi, batas atas
                 // Menengah pilihan lama berlaku kembali.
-                midTop = maxOf(midLow, minOf(storedMidTop, trebleLow)),
+                midTop = maxOf(midLow, minOf(storedMidTop, trebleLow - 50)),
                 trebleLow = trebleLow
             )
         }

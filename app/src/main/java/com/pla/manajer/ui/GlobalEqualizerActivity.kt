@@ -185,9 +185,10 @@ class GlobalEqualizerActivity : AppCompatActivity() {
         // 2026-12-11, diarahkan lagi 2026-12-17: tiap kelompok punya
         // VOLUME sendiri-sendiri dan rentang frekuensinya tertulis.
         // Subwoofer selalu mulai 20 Hz, batas atas bawaan 120 Hz dan
-        // bisa digeser 20–150 Hz. Tinggi mulai bawaan 1000 Hz dan
-        // batas bawahnya bisa digeser 1000–8000 Hz; Menengah
-        // menyesuaikan supaya tidak tumpang tindih. Volume kelompok
+        // bisa digeser 20–150 Hz. Susunan bawaan: Bass 120–300,
+        // Menengah 300–950, Tinggi mulai 1000 Hz dan batas bawahnya
+        // bisa digeser 1000–8000 Hz; Menengah menyesuaikan supaya
+        // tidak tumpang tindih. Volume kelompok
         // adalah geseran di atas penggeser pita anggotanya; saklar
         // kelompok mati meredam pita anggotanya sedalam alat izinkan
         // (-24 dB). Terpisah dari crossover editor audio.
@@ -198,7 +199,7 @@ class GlobalEqualizerActivity : AppCompatActivity() {
         }
         layout.addView(xoHeader)
         val xoInfo = TextView(this).apply {
-            text = "Volume tiap kelompok berdiri sendiri dan hanya mengangkat kelompok itu; frekuensinya tidak bergeser. Subwoofer selalu mulai 20 Hz, batas atasnya bawaan 120 Hz dan bisa digeser 20 sampai 150 Hz. Tinggi mulai bawaan 1000 Hz dan batas bawahnya bisa digeser; Menengah menyesuaikan supaya tidak tumpang tindih. Kelompok yang dimatikan diredam sedalam yang alat langsung ini izinkan, 24 desibel — tidak sedalam crossover editor audio yang membuang pita dari campuran. Setelan ini hanya berbunyi bila saklar equalizer di atas menyala."
+            text = "Volume tiap kelompok berdiri sendiri dan hanya mengangkat kelompok itu; frekuensinya tidak bergeser. Susunan bawaannya Subwoofer 20–120 Hz, Bass 120–300 Hz, Menengah 300–950 Hz, Tinggi 1000–20000 Hz. Batas atas Subwoofer, awal Menengah, dan batas bawah Tinggi bisa digeser; Bass dan Menengah menyesuaikan supaya tidak tumpang tindih. Kelompok yang dimatikan diredam sedalam yang alat langsung ini izinkan, 24 desibel — tidak sedalam crossover editor audio yang membuang pita dari campuran. Setelan ini hanya berbunyi bila saklar equalizer di atas menyala."
             textSize = 12f
             setTextColor(Color.GRAY)
             setPadding(0, 0, 0, 8)
@@ -212,6 +213,8 @@ class GlobalEqualizerActivity : AppCompatActivity() {
         var xoSubTopSeek: SeekBar? = null
         var xoTrebleLowLabel: TextView? = null
         var xoTrebleLowSeek: SeekBar? = null
+        var xoMidLowLabel: TextView? = null
+        var xoMidLowSeek: SeekBar? = null
         var refreshXoLabels: () -> Unit = {}
         for (g in xoNames.indices) {
             val name = xoNames[g]
@@ -274,6 +277,32 @@ class GlobalEqualizerActivity : AppCompatActivity() {
                 xoSubTopSeek = cutoffSeek
                 layout.addView(cutoffSeek)
             }
+            if (g == 2) {
+                val cutoffLabel = TextView(this).apply {
+                    setTextColor(Color.WHITE)
+                    setPadding(0, 8, 0, 0)
+                }
+                xoMidLowLabel = cutoffLabel
+                layout.addView(cutoffLabel)
+                val cutoffSeek = SeekBar(this).apply {
+                    // Langkah 10 Hz: 150, 160, ..., 950 Hz.
+                    max = 80
+                    progress = (prefs.getEqXoMidLow() - 150) / 10
+                    setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                        override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                            if (fromUser) {
+                                prefs.setEqXoMidLow(150 + progress * 10)
+                                refreshXoLabels()
+                                PlaAudioFx.applyAll()
+                            }
+                        }
+                        override fun onStartTrackingTouch(sb: SeekBar?) {}
+                        override fun onStopTrackingTouch(sb: SeekBar?) {}
+                    })
+                }
+                xoMidLowSeek = cutoffSeek
+                layout.addView(cutoffSeek)
+            }
             if (g == 3) {
                 val cutoffLabel = TextView(this).apply {
                     setTextColor(Color.WHITE)
@@ -305,10 +334,11 @@ class GlobalEqualizerActivity : AppCompatActivity() {
         refreshXoLabels = {
             val subTop = prefs.getEqXoSubTop()
             val trebleLow = prefs.getEqXoTrebleLow()
+            val midLow = prefs.getEqXoMidLow()
             for (g in xoNames.indices) {
                 val name = xoNames[g]
                 val range = com.pla.manajer.util.GlobalFxEngine
-                    .xoGroupRangeLabel(g, subTop, trebleLow)
+                    .xoGroupRangeLabel(g, subTop, trebleLow, midLow)
                 val db = prefs.getEqXoLevel(g)
                 xoSwitches[g].text = "$name ($range)"
                 xoSwitches[g].contentDescription =
@@ -320,6 +350,10 @@ class GlobalEqualizerActivity : AppCompatActivity() {
             xoSubTopLabel?.text = "Batas atas Subwoofer (20–$subTop Hz): $subTop Hz"
             xoSubTopSeek?.contentDescription =
                 "Batas atas Crossover Subwoofer, mulai 20 hertz, sekarang $subTop hertz, bisa digeser 20 sampai 150 hertz"
+            xoMidLowLabel?.text =
+                "Awal Menengah ($midLow–${trebleLow - 50} Hz): $midLow Hz"
+            xoMidLowSeek?.contentDescription =
+                "Awal Crossover Menengah, sekarang $midLow hertz, bisa digeser 150 sampai 950 hertz. Bass mengisi antara batas atas Subwoofer dan awal Menengah ini."
             xoTrebleLowLabel?.text =
                 "Batas bawah Tinggi ($trebleLow–20000 Hz): $trebleLow Hz"
             xoTrebleLowSeek?.contentDescription =
@@ -332,6 +366,7 @@ class GlobalEqualizerActivity : AppCompatActivity() {
                 xoVolumeSeeks[g].progress = 15
             }
             xoSubTopSeek?.progress = 100
+            xoMidLowSeek?.progress = 15
             xoTrebleLowSeek?.progress = 0
             refreshXoLabels()
         }

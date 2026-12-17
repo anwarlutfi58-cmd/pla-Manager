@@ -368,7 +368,7 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
             }
         }
         layout.addView(master)
-        layout.addView(label("Volume tiap pita berdiri sendiri dan hanya mengangkat pita itu; frekuensinya tidak bergeser. Subwoofer selalu mulai 20 Hz, batas atasnya bawaan 120 Hz dan bisa digeser 20 sampai 150 Hz. Tinggi mulai bawaan 1000 Hz dan batas bawahnya bisa digeser; Menengah menyesuaikan supaya tidak tumpang tindih. Selama aktif, crossover menggantikan grafik multiband. Saklar tiap pita: nyala = pita itu ikut terdengar, mati = pita itu dikeluarkan dari campuran — misalnya hanya Subwoofer menyala berarti yang terdengar hanya suara rendahnya saja. Bila keempat pita mati, hasilnya hening.", 12f))
+        layout.addView(label("Volume tiap pita berdiri sendiri dan hanya mengangkat pita itu; frekuensinya tidak bergeser. Susunan bawaannya Subwoofer 20–120 Hz, Bass 120–300 Hz, Menengah 300–950 Hz, Tinggi 1000–16000 Hz. Batas-batasnya bisa digeser; Menengah menyesuaikan supaya tidak tumpang tindih. Selama aktif, crossover menggantikan grafik multiband. Saklar tiap pita: nyala = pita itu ikut terdengar, mati = pita itu dikeluarkan dari campuran — misalnya hanya Subwoofer menyala berarti yang terdengar hanya suara rendahnya saja. Bila keempat pita mati, hasilnya hening.", 12f))
 
         for (way in 0..3) {
             val name = CrossoverConfig.WAY_NAMES[way]
@@ -412,12 +412,12 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
             when (way) {
                 0 -> cutoffSlider("Batas atas Way 1 Subwoofer (mulai 20 Hz)", "sub_top", 120, 20, 150)
                 1 -> {
-                    cutoffSlider("Batas bawah Way 2 Bass", "bass_low", 60, 60, 150)
-                    cutoffSlider("Batas atas Way 2 Bass", "bass_top", 250, 150, 250)
+                    cutoffSlider("Batas bawah Way 2 Bass", "bass_low", 120, 20, 300)
+                    cutoffSlider("Batas atas Way 2 Bass", "bass_top", 300, 120, 1000)
                 }
                 2 -> {
-                    cutoffSlider("Batas bawah Way 3 Menengah", "mid_low", 300, 300, 1000)
-                    val (lbl, seek) = cutoffSlider("Batas atas Way 3 Menengah", "mid_top", 3000, 1000, 3000)
+                    cutoffSlider("Batas bawah Way 3 Menengah", "mid_low", 300, 150, 950)
+                    val (lbl, seek) = cutoffSlider("Batas atas Way 3 Menengah", "mid_top", 950, 300, 3000)
                     midTopLabel = lbl
                     midTopSeek = seek
                 }
@@ -427,8 +427,8 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
 
         refreshRanges = {
             val cfg = CrossoverConfig.load(prefs)
-            midTopSeek?.max = (minOf(3000, cfg.trebleLow) - 1000).coerceAtLeast(0)
-            midTopSeek?.progress = (cfg.midTop - 1000).coerceAtLeast(0)
+            midTopSeek?.max = (minOf(3000, cfg.trebleLow - 50) - 300).coerceAtLeast(0)
+            midTopSeek?.progress = (cfg.midTop - 300).coerceAtLeast(0)
             midTopLabel?.text =
                 "Batas atas Way 3 Menengah: ${cfg.midTop} Hz (mengikuti batas bawah Tinggi ${cfg.trebleLow} Hz)"
             midTopSeek?.contentDescription =

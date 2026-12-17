@@ -553,6 +553,20 @@ class Prefs(context: Context) {
     }
 
     /**
+     * Awal Menengah crossover global: bawaan 300 Hz (Menengah
+     * 300–950 Hz, arahan Lutfi 2026-12-17), dapat digeser pengguna
+     * 150–950 Hz. Bass mengisi antara batas atas Subwoofer dan awal
+     * Menengah ini; batas atas Menengah mengikuti batas bawah
+     * Tinggi dikurangi 50 Hz (bawaan 950 Hz saat Tinggi 1000 Hz).
+     */
+    fun getEqXoMidLow(): Int =
+        prefs.getInt("eq_xo_mid_low", 300).coerceIn(150, 950)
+
+    fun setEqXoMidLow(hz: Int) {
+        prefs.edit().putInt("eq_xo_mid_low", hz.coerceIn(150, 950)).apply()
+    }
+
+    /**
      * Kembalikan equalizer GLOBAL ke normal (tombol Segarkan,
      * laporan Lutfi 2026-12-16): semua pita 0 dB, Bass Boost 0,
      * Crossover 4-Way semua kelompok menyala volume 0 dB — dalam
@@ -569,6 +583,7 @@ class Prefs(context: Context) {
             editor.putInt("eq_xo_level_$group", 0)
         }
         editor.putInt("eq_xo_sub_top", 120)
+        editor.putInt("eq_xo_mid_low", 300)
         editor.putInt("eq_xo_treble_low", 1000)
         editor.apply()
     }
