@@ -97,7 +97,7 @@ class GlobalEqualizerActivity : AppCompatActivity() {
         // sama, sehingga band tidak pernah kembali normal — laporan
         // Lutfi 2026-12-16. Sekarang Segarkan = kembalikan SEMUA ke
         // normal (32 pita 0 dB, Bass Boost 0, Crossover 4-Way semua
-        // kelompok menyala volume 0 dB), lalu terapkan saat itu juga
+        // kelompok menyala volume 100 persen), lalu terapkan saat itu juga
         // ke sesi audio aktif. Saklar utama tidak diubah keadaannya.
         val refreshButton = Button(this).apply {
             text = "Segarkan"
@@ -199,13 +199,6 @@ class GlobalEqualizerActivity : AppCompatActivity() {
             setPadding(0, 32, 0, 8)
         }
         layout.addView(xoHeader)
-        val xoInfo = TextView(this).apply {
-            text = "Volume tiap kelompok berdiri sendiri dan hanya mengangkat kelompok itu; frekuensinya tidak bergeser. Susunan bawaannya Subwoofer 20–120 Hz, Bass 80–250 Hz, Menengah 300–950 Hz, Tinggi 1000–20000 Hz. Tumpukan 80–120 Hz antara Subwoofer dan Bass memang disengaja: pita di daerah itu menerima volume kedua kelompoknya. Semua batas bisa digeser. Kelompok yang dimatikan diredam sedalam yang alat langsung ini izinkan, 24 desibel — tidak sedalam crossover editor audio yang membuang pita dari campuran. Setelan ini hanya berbunyi bila saklar equalizer di atas menyala."
-            textSize = 12f
-            setTextColor(Color.GRAY)
-            setPadding(0, 0, 0, 8)
-        }
-        layout.addView(xoInfo)
         val xoNames = arrayOf("Subwoofer", "Bass", "Menengah", "Tinggi")
         val xoSwitches = mutableListOf<Switch>()
         val xoVolumeLabels = mutableListOf<TextView>()
@@ -241,12 +234,14 @@ class GlobalEqualizerActivity : AppCompatActivity() {
             xoVolumeLabels.add(volumeLabel)
             layout.addView(volumeLabel)
             val volumeSeek = SeekBar(this).apply {
-                max = 30
-                progress = prefs.getEqXoLevel(g) + 15
+                // Volume persen: 0 mati, 100 normal, 200 dua kali.
+                max = 200
+                progress = prefs.getEqXoVolumePercent(g)
+                keyProgressIncrement = 10
                 setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                     override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
                         if (fromUser) {
-                            prefs.setEqXoLevel(g, progress - 15)
+                            prefs.setEqXoVolumePercent(g, progress)
                             refreshXoLabels()
                             PlaAudioFx.applyAll()
                         }
@@ -396,37 +391,29 @@ class GlobalEqualizerActivity : AppCompatActivity() {
                 val name = xoNames[g]
                 val range = com.pla.manajer.util.GlobalFxEngine
                     .xoGroupRangeLabel(g, subTop, trebleLow, midLow, bassLow, bassTop)
-                val db = prefs.getEqXoLevel(g)
-                xoSwitches[g].text = "$name ($range)"
-                xoSwitches[g].contentDescription =
-                    "Crossover $name, rentang $range, saklar"
-                xoVolumeLabels[g].text = "Volume $name ($range): $db dB"
+                val percent = prefs.getEqXoVolumePercent(g)
+                xoSwitches[g].text = "$name $range"
+                xoSwitches[g].contentDescription = "$name $range, saklar"
+                xoVolumeLabels[g].text = "Volume $name $range: $percent%"
                 xoVolumeSeeks[g].contentDescription =
-                    "Volume Crossover $name, rentang $range, $db desibel"
+                    "Volume $name $range, $percent persen"
             }
-            xoSubTopLabel?.text = "Batas atas Subwoofer (20–$subTop Hz): $subTop Hz"
-            xoSubTopSeek?.contentDescription =
-                "Batas atas Crossover Subwoofer, mulai 20 hertz, sekarang $subTop hertz, bisa digeser 20 sampai 150 hertz"
-            xoBassLowLabel?.text = "Batas bawah Bass ($bassLow–$bassTop Hz): $bassLow Hz"
-            xoBassLowSeek?.contentDescription =
-                "Batas bawah Crossover Bass, sekarang $bassLow hertz, bisa digeser 20 sampai 300 hertz. Daerah tumpukan dengan Subwoofer menerima volume kedua kelompoknya."
-            xoBassTopLabel?.text = "Batas atas Bass ($bassLow–$bassTop Hz): $bassTop Hz"
-            xoBassTopSeek?.contentDescription =
-                "Batas atas Crossover Bass, sekarang $bassTop hertz, bisa digeser 100 sampai 1000 hertz"
-            xoMidLowLabel?.text =
-                "Awal Menengah ($midLow–${trebleLow - 50} Hz): $midLow Hz"
-            xoMidLowSeek?.contentDescription =
-                "Awal Crossover Menengah, sekarang $midLow hertz, bisa digeser 150 sampai 950 hertz"
-            xoTrebleLowLabel?.text =
-                "Batas bawah Tinggi ($trebleLow–20000 Hz): $trebleLow Hz"
-            xoTrebleLowSeek?.contentDescription =
-                "Batas bawah Crossover Tinggi, sekarang $trebleLow hertz, bisa digeser 1000 sampai 8000 hertz"
+            xoSubTopLabel?.text = "Frekuensi Subwoofer 20–$subTop Hz"
+            xoSubTopSeek?.contentDescription = "Frekuensi Subwoofer atas $subTop Hz"
+            xoBassLowLabel?.text = "Frekuensi Bass $bassLow–$bassTop Hz"
+            xoBassLowSeek?.contentDescription = "Frekuensi Bass bawah $bassLow Hz"
+            xoBassTopLabel?.text = "Frekuensi Bass $bassLow–$bassTop Hz"
+            xoBassTopSeek?.contentDescription = "Frekuensi Bass atas $bassTop Hz"
+            xoMidLowLabel?.text = "Frekuensi Menengah $midLow–${trebleLow - 50} Hz"
+            xoMidLowSeek?.contentDescription = "Frekuensi Menengah bawah $midLow Hz"
+            xoTrebleLowLabel?.text = "Frekuensi Tinggi $trebleLow–20000 Hz"
+            xoTrebleLowSeek?.contentDescription = "Frekuensi Tinggi $trebleLow Hz"
         }
         refreshXoLabels()
         resetUiActions.add {
             for (g in xoNames.indices) {
                 xoSwitches[g].isChecked = true
-                xoVolumeSeeks[g].progress = 15
+                xoVolumeSeeks[g].progress = 100
             }
             xoSubTopSeek?.progress = 100
             xoBassLowSeek?.progress = 6

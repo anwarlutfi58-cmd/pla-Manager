@@ -284,7 +284,7 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
     }
 
     /**
-     * Dialog Crossover 4-Way: saklar utama + per way (volume sendiri-sendiri ±15 dB, rentang frekuensi tertulis,
+     * Dialog Crossover 4-Way: saklar utama + per way (volume sendiri-sendiri dalam persen, rentang frekuensi tertulis,
      * saklar pita — NYALA berarti pita itu ikut terdengar, MATI berarti
      * pita itu dikeluarkan dari campuran; titik potong dalam rentang
      * way-nya). Semua pilihan langsung tersimpan di Prefs dan pratinjau
@@ -332,19 +332,19 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
 
         fun cutoffSlider(title: String, key: String, def: Int, minHz: Int, maxHz: Int, stepHz: Int = 1): Pair<android.widget.TextView, android.widget.SeekBar> {
             val current = prefs.getXoCutoff(key, def).coerceIn(minHz, maxHz)
-            val lbl = label("$title: $current Hz")
+            val lbl = label("$title $current Hz")
             layout.addView(lbl)
             val seek = android.widget.SeekBar(this).apply {
                 max = (maxHz - minHz) / stepHz
                 progress = (current - minHz) / stepHz
-                contentDescription = "$title, $current hertz, bisa digeser $minHz sampai $maxHz hertz"
+                contentDescription = "$title $current Hz"
                 setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
                     override fun onProgressChanged(sb: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
                         if (fromUser) {
                             val hz = minHz + progress * stepHz
                             prefs.setXoCutoff(key, hz)
-                            lbl.text = "$title: $hz Hz"
-                            contentDescription = "$title, $hz hertz, bisa digeser $minHz sampai $maxHz hertz"
+                            lbl.text = "$title $hz Hz"
+                            contentDescription = "$title $hz Hz"
                             refreshRanges()
                             previewMgr.invalidatePreview()
                         }
@@ -368,7 +368,6 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
             }
         }
         layout.addView(master)
-        layout.addView(label("Volume tiap pita berdiri sendiri dan hanya mengangkat pita itu; frekuensinya tidak bergeser. Susunan bawaannya Subwoofer 20–120 Hz, Bass 80–250 Hz, Menengah 300–950 Hz, Tinggi 1000–16000 Hz. Tumpukan 80–120 Hz antara Subwoofer dan Bass memang disengaja. Semua batas bisa digeser; Menengah menyesuaikan batas atasnya supaya tidak tumpang tindih dengan Tinggi. Selama aktif, crossover menggantikan grafik multiband. Saklar tiap pita: nyala = pita itu ikut terdengar, mati = pita itu dikeluarkan dari campuran — misalnya hanya Subwoofer menyala berarti yang terdengar hanya suara rendahnya saja. Bila keempat pita mati, hasilnya hening.", 12f))
 
         for (way in 0..3) {
             val name = CrossoverConfig.WAY_NAMES[way]
@@ -379,12 +378,14 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
             volumeLabels.add(volumeLbl)
             layout.addView(volumeLbl)
             val volumeSeek = android.widget.SeekBar(this).apply {
-                max = 30
-                progress = prefs.getXoGain(way) + 15
+                // Volume persen: 0 mati, 100 normal, 200 dua kali.
+                max = 200
+                progress = prefs.getXoVolumePercent(way)
+                keyProgressIncrement = 10
                 setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
                     override fun onProgressChanged(sb: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
                         if (fromUser) {
-                            prefs.setXoGain(way, progress - 15)
+                            prefs.setXoVolumePercent(way, progress)
                             refreshRanges()
                             previewMgr.invalidatePreview()
                         }
@@ -403,25 +404,25 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
                     prefs.setXoMute(way, !checked)
                     previewMgr.invalidatePreview()
                     if ((0..3).all { prefs.getXoMute(it) }) {
-                        Toast.makeText(this@AudioEditorActivity, "Semua pita mati — hasil crossover akan hening. Nyalakan minimal satu pita agar ada bunyi.", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this@AudioEditorActivity, "Semua pita mati", Toast.LENGTH_LONG).show()
                     }
                 }
             }
             waySwitches.add(waySwitch)
             layout.addView(waySwitch)
             when (way) {
-                0 -> cutoffSlider("Batas atas Way 1 Subwoofer (mulai 20 Hz)", "sub_top", 120, 20, 150)
+                0 -> cutoffSlider("Frekuensi Subwoofer atas", "sub_top", 120, 20, 150)
                 1 -> {
-                    cutoffSlider("Batas bawah Way 2 Bass", "bass_low", 80, 20, 300)
-                    cutoffSlider("Batas atas Way 2 Bass", "bass_top", 250, 100, 1000)
+                    cutoffSlider("Frekuensi Bass bawah", "bass_low", 80, 20, 300)
+                    cutoffSlider("Frekuensi Bass atas", "bass_top", 250, 100, 1000)
                 }
                 2 -> {
-                    cutoffSlider("Batas bawah Way 3 Menengah", "mid_low", 300, 150, 950)
-                    val (lbl, seek) = cutoffSlider("Batas atas Way 3 Menengah", "mid_top", 950, 300, 3000)
+                    cutoffSlider("Frekuensi Menengah bawah", "mid_low", 300, 150, 950)
+                    val (lbl, seek) = cutoffSlider("Frekuensi Menengah atas", "mid_top", 950, 300, 3000)
                     midTopLabel = lbl
                     midTopSeek = seek
                 }
-                3 -> cutoffSlider("Batas bawah Way 4 Tinggi", "treble_low", 1000, 1000, 8000, stepHz = 100)
+                3 -> cutoffSlider("Frekuensi Tinggi", "treble_low", 1000, 1000, 8000, stepHz = 100)
             }
         }
 
@@ -429,22 +430,19 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
             val cfg = CrossoverConfig.load(prefs)
             midTopSeek?.max = (minOf(3000, cfg.trebleLow - 50) - 300).coerceAtLeast(0)
             midTopSeek?.progress = (cfg.midTop - 300).coerceAtLeast(0)
-            midTopLabel?.text =
-                "Batas atas Way 3 Menengah: ${cfg.midTop} Hz (mengikuti batas bawah Tinggi ${cfg.trebleLow} Hz)"
-            midTopSeek?.contentDescription =
-                "Batas atas Way 3 Menengah, ${cfg.midTop} hertz, mengikuti batas bawah Tinggi ${cfg.trebleLow} hertz supaya tidak tumpang tindih"
+            midTopLabel?.text = "Frekuensi Menengah atas ${cfg.midTop} Hz"
+            midTopSeek?.contentDescription = "Frekuensi Menengah atas ${cfg.midTop} Hz"
             for (way in 0..3) {
                 val name = CrossoverConfig.WAY_NAMES[way]
                 val range = rangeOf(way)
-                val db = prefs.getXoGain(way)
-                headingLabels[way].text = "$name ($range)"
-                headingLabels[way].contentDescription = "Crossover $name, rentang $range"
-                volumeLabels[way].text = "Volume $name ($range): $db dB"
+                val percent = prefs.getXoVolumePercent(way)
+                headingLabels[way].text = "$name $range"
+                headingLabels[way].contentDescription = "$name $range"
+                volumeLabels[way].text = "Volume $name $range: $percent%"
                 volumeSeeks[way].contentDescription =
-                    "Volume Crossover $name, rentang $range, $db desibel"
-                waySwitches[way].text = "$name ($range)"
-                waySwitches[way].contentDescription =
-                    "Saklar $name, rentang $range. Nyala berarti pita ini ikut terdengar; mati berarti pita ini dikeluarkan dari campuran."
+                    "Volume $name $range, $percent persen"
+                waySwitches[way].text = "$name $range"
+                waySwitches[way].contentDescription = "$name $range, saklar"
             }
         }
         refreshRanges()

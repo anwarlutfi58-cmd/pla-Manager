@@ -153,6 +153,52 @@ object GlobalFxEngine {
     }
 
     /**
+     * Bobot satu kelompok crossover pada satu frekuensi: 1 di
+     * tengah wilayahnya, menipis ke 0 tepat di batas dalamnya, dan
+     * 0 di luar wilayahnya. Dengan bobot ini volume Tinggi hanya
+     * bekerja di wilayah Tinggi dan tidak menyeret pita Menengah
+     * di bawah batasnya; daerah tumpukan Subwoofer/Bass yang
+     * disengaja tetap menerima kedua kelompoknya.
+     */
+    fun xoGroupWeight(
+        freqHz: Int,
+        group: Int,
+        subTopHz: Int,
+        trebleLowHz: Int,
+        midLowHz: Int = 300,
+        bassLowHz: Int = 80,
+        bassTopHz: Int = 250
+    ): Double {
+        val subTop = subTopHz.coerceIn(20, 150)
+        val trebleLow = trebleLowHz.coerceIn(1000, 8000)
+        val midLow = midLowHz.coerceIn(150, 950)
+        val bassLow = bassLowHz.coerceIn(20, 300)
+        val bassTop = bassTopHz.coerceIn(100, 1000)
+        val (low, high) = when (group) {
+            0 -> 20 to subTop
+            1 -> bassLow to bassTop
+            2 -> midLow to (trebleLow - 50)
+            else -> trebleLow to 20000
+        }
+        if (freqHz < low || freqHz > high) return 0.0
+        val taper = kotlin.math.ln(1.35)
+        var weight = 1.0
+        // Tepi luar (20 Hz dan 20000 Hz) tidak ditipiskan.
+        if (group != 0 && low > 20) {
+            weight = minOf(weight, kotlin.math.ln(freqHz.toDouble() / low) / taper)
+        }
+        if (group != 3 && high < 20000) {
+            weight = minOf(weight, kotlin.math.ln(high.toDouble() / freqHz) / taper)
+        }
+        return weight.coerceIn(0.0, 1.0)
+    }
+
+    /** Persen volume menjadi dB amplitudo jujur: 50 -> -6,02 dB, 200 -> +6,02 dB. */
+    fun xoPercentToDb(percent: Int): Double =
+        if (percent <= 0) Double.NEGATIVE_INFINITY
+        else 20.0 * kotlin.math.log10(percent.coerceIn(0, 200) / 100.0)
+
+    /**
      * Gain akhir satu pita: penggeser pita + sumbangan Bass Boost +
      * volume kelompok crossover yang memuat pita itu. Pita daerah
      * tumpukan (bawaan 80–120 Hz) menerima JUMLAH volume Subwoofer
@@ -173,11 +219,23 @@ object GlobalFxEngine {
             p.getEqXoBassLow(),
             p.getEqXoBassTop()
         )
-        val active = groups.filter { p.getEqXoOn(it) }
+        // Kelompok mati = saklar mati ATAU volume 0 persen. Bila
+        // semua kelompok yang memuat pita ini mati, pita diredam
+        // terdalam dan kendali lain (penggeser pita, Bass Boost,
+        // volume kelompok yang mati) tidak menghidupkannya.
+        val active = groups.filter { p.getEqXoOn(it) && p.getEqXoVolumePercent(it) > 0 }
         if (groups.isNotEmpty() && active.isEmpty()) return -24f
-        val bassExtra = (p.bassBoost / 1000f) * 6f * bassWeight(freqHz)
-        val xoVolume = active.sumOf { p.getEqXoLevel(it) }
-        return (p.getEqLevel(freqHz) + bassExtra + xoVolume)
+        // Bass Boost tidak boleh membocorkan bunyi ke kelompok yang
+        // dimatikan di daerah tumpukan.
+        val bassExtra = if (active.size == groups.size)
+            (p.bassBoost / 1000f) * 6f * bassWeight(freqHz) else 0f
+        val xoVolume = active.sumOf { group ->
+            xoGroupWeight(
+                freqHz, group, p.getEqXoSubTop(), p.getEqXoTrebleLow(),
+                p.getEqXoMidLow(), p.getEqXoBassLow(), p.getEqXoBassTop()
+            ) * xoPercentToDb(p.getEqXoVolumePercent(group))
+        }
+        return (p.getEqLevel(freqHz) + bassExtra + xoVolume.toFloat())
             .coerceIn(-24f, 24f)
     }
 
@@ -323,7 +381,8 @@ object GlobalFxEngine {
                 // mati, efek ini ikut dimatikan agar suara rendah tidak
                 // bocor melewati kelompok yang dimatikan pengguna.
                 bass.enabled = enabled && p.bassBoost > 0 &&
-                    (p.getEqXoOn(0) || p.getEqXoOn(1))
+                    p.getEqXoOn(0) && p.getEqXoVolumePercent(0) > 0 &&
+                    p.getEqXoOn(1) && p.getEqXoVolumePercent(1) > 0
                 if (bass.strengthSupported) {
                     try { bass.setStrength(p.bassBoost.toShort()) } catch (_: Throwable) {}
                 }

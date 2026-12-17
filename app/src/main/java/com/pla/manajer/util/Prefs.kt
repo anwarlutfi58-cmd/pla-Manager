@@ -527,6 +527,24 @@ class Prefs(context: Context) {
     }
 
     /**
+     * Volume kelompok crossover global dalam PERSEN (koreksi Bos
+     * 2026-12-17): 100 persen = normal, 50 persen = setengah
+     * amplitudo, 200 persen = dua kali, 0 persen = kelompok mati.
+     * Setelan lama berbentuk dB diubah sekali secara jujur menurut
+     * amplitudonya (0 dB menjadi 100 persen).
+     */
+    fun getEqXoVolumePercent(group: Int): Int {
+        val key = "eq_xo_volume_percent_$group"
+        if (prefs.contains(key)) return prefs.getInt(key, 100).coerceIn(0, 200)
+        val oldDb = getEqXoLevel(group)
+        return kotlin.math.round(100.0 * Math.pow(10.0, oldDb / 20.0)).toInt().coerceIn(0, 200)
+    }
+
+    fun setEqXoVolumePercent(group: Int, percent: Int) {
+        prefs.edit().putInt("eq_xo_volume_percent_$group", percent.coerceIn(0, 200)).apply()
+    }
+
+    /**
      * Batas atas Subwoofer crossover global. Subwoofer selalu mulai
      * 20 Hz; bawaan batas atasnya 120 Hz dan pengguna dapat
      * menggesernya 20–150 Hz (mis. 44 Hz) sesuai arahan Lutfi
@@ -588,7 +606,7 @@ class Prefs(context: Context) {
     /**
      * Kembalikan equalizer GLOBAL ke normal (tombol Segarkan,
      * laporan Lutfi 2026-12-16): semua pita 0 dB, Bass Boost 0,
-     * Crossover 4-Way semua kelompok menyala volume 0 dB — dalam
+     * Crossover 4-Way semua kelompok menyala volume 100 persen — dalam
      * satu suntingan supaya tidak ada keadaan setengah normal.
      * Saklar utama (eqEnabled) TIDAK diubah. Kunci pita memakai
      * frekuensi Hz, sama seperti setEqLevel/getEqLevel.
@@ -600,6 +618,7 @@ class Prefs(context: Context) {
         for (group in 0..3) {
             editor.putBoolean("eq_xo_on_$group", true)
             editor.putInt("eq_xo_level_$group", 0)
+            editor.putInt("eq_xo_volume_percent_$group", 100)
         }
         editor.putInt("eq_xo_sub_top", 120)
         editor.putInt("eq_xo_bass_low", 80)
@@ -617,6 +636,18 @@ class Prefs(context: Context) {
     fun getXoGain(way: Int): Int = prefs.getInt("xo_gain_$way", 0)
     fun setXoGain(way: Int, db: Int) {
         prefs.edit().putInt("xo_gain_$way", db.coerceIn(-15, 15)).apply()
+    }
+
+    /** Volume pita crossover editor dalam persen: 100 normal, 50 setengah, 200 dua kali, 0 mati. */
+    fun getXoVolumePercent(way: Int): Int {
+        val key = "xo_volume_percent_$way"
+        if (prefs.contains(key)) return prefs.getInt(key, 100).coerceIn(0, 200)
+        val oldDb = getXoGain(way).coerceIn(-15, 15)
+        return kotlin.math.round(100.0 * Math.pow(10.0, oldDb / 20.0)).toInt().coerceIn(0, 200)
+    }
+
+    fun setXoVolumePercent(way: Int, percent: Int) {
+        prefs.edit().putInt("xo_volume_percent_$way", percent.coerceIn(0, 200)).apply()
     }
 
     fun getXoMute(way: Int): Boolean = prefs.getBoolean("xo_mute_$way", false)

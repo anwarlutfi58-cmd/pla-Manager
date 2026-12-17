@@ -672,16 +672,30 @@ object AudioFilterBuilder {
         val prefix = if (simpleFilters.isEmpty()) "" else simpleFilters.joinToString(",") + ","
         // Rantai satu way: tepi-tepi Linkwitz-Riley-nya + gain way itu
         // (pita mati tidak pernah sampai ke sini — ia tidak dibangun).
+        // Tepi dalam memakai Linkwitz-Riley orde 8 (dua seksi
+        // Butterworth orde 4, Q 0,541 dan 1,307, diulang): ekornya
+        // jauh lebih curam daripada orde 4 lama, jadi menaikkan
+        // Tinggi tidak lagi bercampur mengangkat Menengah.
+        fun lr8(kind: String, hz: Int): String =
+            "$kind=f=$hz:t=q:w=0.5412,$kind=f=$hz:t=q:w=1.3066," +
+            "$kind=f=$hz:t=q:w=0.5412,$kind=f=$hz:t=q:w=1.3066"
         fun bandChain(way: Int): String {
             val edges = when (way) {
-                0 -> "highpass=f=20,lowpass=f=${cfg.subTop},lowpass=f=${cfg.subTop}"
-                1 -> "highpass=f=${cfg.bassLow},highpass=f=${cfg.bassLow},lowpass=f=${cfg.bassTop},lowpass=f=${cfg.bassTop}"
-                2 -> "highpass=f=${cfg.midLow},highpass=f=${cfg.midLow},lowpass=f=${cfg.midTop},lowpass=f=${cfg.midTop}"
-                else -> "highpass=f=${cfg.trebleLow},highpass=f=${cfg.trebleLow},lowpass=f=16000"
+                0 -> "highpass=f=20,highpass=f=20," + lr8("lowpass", cfg.subTop)
+                1 -> lr8("highpass", cfg.bassLow) + "," + lr8("lowpass", cfg.bassTop)
+                2 -> lr8("highpass", cfg.midLow) + "," + lr8("lowpass", cfg.midTop)
+                else -> lr8("highpass", cfg.trebleLow) + ",lowpass=f=16000,lowpass=f=16000"
             }
-            return if (cfg.gainsDb[way] != 0) "$edges,volume=${cfg.gainsDb[way]}dB" else edges
+            // Volume persen jujur: 100 = apa adanya, 50 = setengah
+            // amplitudo, 200 = dua kali. Pita 0 persen tidak pernah
+            // sampai ke sini (dikeluarkan dari grafik di bawah).
+            val factor = cfg.volumesPercent[way].coerceIn(0, 200) / 100.0
+            return if (factor != 1.0) "$edges,volume=$factor" else edges
         }
-        val enabled = (0..3).filter { !cfg.mutes[it] }
+        // Saklar mati ATAU volume 0 persen = pita mati: cabangnya
+        // tidak dibangun sama sekali, jadi kendali lain pita itu
+        // tidak dapat menghidupkan bunyinya.
+        val enabled = (0..3).filter { !cfg.mutes[it] && cfg.volumesPercent[it] > 0 }
         return when {
             // Semua pita mati → hening (dialog sudah memperingatkan).
             enabled.isEmpty() -> "[0:a]${prefix}volume=0[xo_out]"
