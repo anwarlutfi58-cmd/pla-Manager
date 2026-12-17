@@ -507,35 +507,24 @@ class Prefs(context: Context) {
         return prefs.getInt("eq_band_$bandIndex", 0)
     }
 
-    // ===== Crossover 4-Way equalizer GLOBAL (langsung) — permintaan
-    // Lutfi 2026-12-11. Terpisah penuh dari crossover editor audio
-    // (kunci xo_* di bawah): kelompok 0 Subwoofer, 1 Bass,
-    // 2 Menengah, 3 Tinggi. Bawaan semua menyala volume 0 dB,
-    // jadi pengguna lama tidak mendengar perubahan apa pun.
-    fun getEqXoOn(group: Int): Boolean =
-        prefs.getBoolean("eq_xo_on_$group", true)
+    // ===== Crossover equalizer GLOBAL — terpisah dari crossover
+    // editor audio (kunci xo_* di bawah). Empat pita, tiap pita
+    // tepat dua kendali persen dari nol: Frekuensi dan Volume
+    // (arahan Bos 2026-12-17). Bawaan semuanya 0 persen.
+    fun getEqXoFreqPercent(group: Int): Int =
+        prefs.getInt("eq_xo_freq_percent_$group", 0).coerceIn(0, 100)
 
-    fun setEqXoOn(group: Int, on: Boolean) {
-        prefs.edit().putBoolean("eq_xo_on_$group", on).apply()
-    }
-
-    fun getEqXoLevel(group: Int): Int =
-        prefs.getInt("eq_xo_level_$group", 0).coerceIn(-15, 15)
-
-    fun setEqXoLevel(group: Int, db: Int) {
-        prefs.edit().putInt("eq_xo_level_$group", db.coerceIn(-15, 15)).apply()
+    fun setEqXoFreqPercent(group: Int, percent: Int) {
+        prefs.edit().putInt("eq_xo_freq_percent_$group", percent.coerceIn(0, 100)).apply()
     }
 
     /**
-     * Volume kelompok crossover global dalam PERSEN DARI NOL (cara
-     * analog Bos, 2026-12-17): crossover bukan equalizer — tidak ada
-     * minus, tidak ada plus, tidak ada titik tengah. 0 persen di
-     * ujung kiri = tidak dinaikkan (datar apa adanya), 50 persen =
-     * dinaikkan setengah, 100 persen = dinaikkan penuh, di atas
-     * 100 persen sampai mentok 200 persen = ditingkatkan lagi.
-     * Kunci baru _v2 supaya arti persen lama (100 = normal) tidak
-     * terbaca salah: nilai lama diubah sekali, 100 lama menjadi
-     * 0 baru, 200 lama menjadi 100 baru.
+     * Volume pita crossover global dalam PERSEN DARI NOL (cara
+     * analog Bos): 0 persen di ujung kiri = tidak dinaikkan (datar
+     * apa adanya), 50 persen = dinaikkan setengah, 100 persen =
+     * dinaikkan penuh, sampai mentok 200 persen ditingkatkan lagi.
+     * Kunci _v2; nilai persen lama (100 = normal) diubah sekali
+     * menjadi persen dari nol.
      */
     fun getEqXoVolumePercent(group: Int): Int {
         val key = "eq_xo_volume_percent_v2_$group"
@@ -552,105 +541,39 @@ class Prefs(context: Context) {
     }
 
     /**
-     * Batas atas Subwoofer crossover global. Subwoofer selalu mulai
-     * 20 Hz; bawaan batas atasnya 120 Hz dan pengguna dapat
-     * menggesernya 20–150 Hz (mis. 44 Hz) sesuai arahan Lutfi
-     * 2026-12-17. Nilai yang sudah dipilih pengguna tidak ditimpa.
-     */
-    fun getEqXoSubTop(): Int =
-        prefs.getInt("eq_xo_sub_top", 120).coerceIn(20, 150)
-
-    fun setEqXoSubTop(hz: Int) {
-        prefs.edit().putInt("eq_xo_sub_top", hz.coerceIn(20, 150)).apply()
-    }
-
-    /**
-     * Batas bawah Tinggi crossover global: bawaan 1000 Hz sesuai
-     * keputusan Lutfi 2026-12-17 (mulai 4 kHz terlalu tajam), dapat
-     * digeser pengguna 1000–8000 Hz. Nilai pilihan pengguna yang
-     * sudah tersimpan tidak ditimpa oleh bawaan ini.
-     */
-    fun getEqXoTrebleLow(): Int =
-        prefs.getInt("eq_xo_treble_low", 1000).coerceIn(1000, 8000)
-
-    fun setEqXoTrebleLow(hz: Int) {
-        prefs.edit().putInt("eq_xo_treble_low", hz.coerceIn(1000, 8000)).apply()
-    }
-
-    /**
-     * Awal Menengah crossover global: bawaan 300 Hz (Menengah
-     * 300–950 Hz, arahan Lutfi 2026-12-17), dapat digeser pengguna
-     * 150–950 Hz. Batas atas Menengah mengikuti batas bawah
-     * Tinggi dikurangi 50 Hz (bawaan 950 Hz saat Tinggi 1000 Hz).
-     */
-    fun getEqXoMidLow(): Int =
-        prefs.getInt("eq_xo_mid_low", 300).coerceIn(150, 950)
-
-    fun setEqXoMidLow(hz: Int) {
-        prefs.edit().putInt("eq_xo_mid_low", hz.coerceIn(150, 950)).apply()
-    }
-
-    /**
-     * Batas Bass crossover global: bawaan 80–250 Hz (keputusan
-     * Lutfi 2026-12-17), dapat digeser pengguna. Tumpukan 80–120 Hz
-     * dengan Subwoofer memang disengaja; pita di daerah tumpukan
-     * menerima volume kedua kelompoknya.
-     */
-    fun getEqXoBassLow(): Int =
-        prefs.getInt("eq_xo_bass_low", 80).coerceIn(20, 300)
-
-    fun setEqXoBassLow(hz: Int) {
-        prefs.edit().putInt("eq_xo_bass_low", hz.coerceIn(20, 300)).apply()
-    }
-
-    fun getEqXoBassTop(): Int =
-        prefs.getInt("eq_xo_bass_top", 250).coerceIn(100, 1000)
-
-    fun setEqXoBassTop(hz: Int) {
-        prefs.edit().putInt("eq_xo_bass_top", hz.coerceIn(100, 1000)).apply()
-    }
-
-    /**
-     * Kembalikan equalizer GLOBAL ke normal (tombol Segarkan,
-     * laporan Lutfi 2026-12-16): semua pita 0 dB, Bass Boost 0,
-     * Crossover 4-Way semua kelompok menyala volume 0 persen
-     * (benar-benar nol, cara analog Bos) — dalam
-     * satu suntingan supaya tidak ada keadaan setengah normal.
-     * Saklar utama (eqEnabled) TIDAK diubah. Kunci pita memakai
-     * frekuensi Hz, sama seperti setEqLevel/getEqLevel.
+     * Segarkan equalizer GLOBAL: semuanya kembali nol — 32 pita
+     * 0 dB, Bass Boost 0, dan crossover frekuensi DAN volume
+     * keempat pita 0 persen benar-benar nol (arahan Bos
+     * 2026-12-17). Saklar utama (eqEnabled) tidak diubah.
      */
     fun resetEqualizerToNormal(freqs: IntArray) {
         val editor = prefs.edit()
         editor.putInt("eq_bass_boost", 0)
         for (freq in freqs) editor.putInt("eq_band_$freq", 0)
         for (group in 0..3) {
-            editor.putBoolean("eq_xo_on_$group", true)
-            editor.putInt("eq_xo_level_$group", 0)
+            editor.putInt("eq_xo_freq_percent_$group", 0)
             editor.putInt("eq_xo_volume_percent_v2_$group", 0)
         }
-        editor.putInt("eq_xo_sub_top", 120)
-        editor.putInt("eq_xo_bass_low", 80)
-        editor.putInt("eq_xo_bass_top", 250)
-        editor.putInt("eq_xo_mid_low", 300)
-        editor.putInt("eq_xo_treble_low", 1000)
         editor.apply()
     }
 
-    // ===== Crossover 4-Way (editor audio) — pilihan tersimpan =====
+    // ===== Crossover editor audio — empat pita, tiap pita
+    // Frekuensi dan Volume persen dari nol, sama seperti global.
     var xoEnabled: Boolean
         get() = prefs.getBoolean("xo_enabled", false)
         set(value) = prefs.edit().putBoolean("xo_enabled", value).apply()
 
-    fun getXoGain(way: Int): Int = prefs.getInt("xo_gain_$way", 0)
-    fun setXoGain(way: Int, db: Int) {
-        prefs.edit().putInt("xo_gain_$way", db.coerceIn(-15, 15)).apply()
+    fun getXoFreqPercent(way: Int): Int =
+        prefs.getInt("xo_freq_percent_$way", 0).coerceIn(0, 100)
+
+    fun setXoFreqPercent(way: Int, percent: Int) {
+        prefs.edit().putInt("xo_freq_percent_$way", percent.coerceIn(0, 100)).apply()
     }
 
     /**
-     * Volume pita crossover editor dalam PERSEN DARI NOL (cara
-     * analog Bos): 0 = tidak dinaikkan, 50 = setengah, 100 =
-     * penuh, sampai mentok 200. Kunci _v2; nilai persen lama
-     * (100 = normal) diubah sekali menjadi persen dari nol.
+     * Volume pita crossover editor dalam PERSEN DARI NOL: 0 =
+     * tidak dinaikkan, 50 = setengah, 100 = penuh, mentok 200.
+     * Kunci _v2; nilai persen lama diubah sekali dari nol.
      */
     fun getXoVolumePercent(way: Int): Int {
         val key = "xo_volume_percent_v2_$way"
@@ -666,20 +589,13 @@ class Prefs(context: Context) {
         prefs.edit().putInt("xo_volume_percent_v2_$way", percent.coerceIn(0, 200)).apply()
     }
 
-    /** Reset crossover editor: semua volume kembali 0 persen, benar-benar nol. */
-    fun resetXoVolumesToZero() {
+    /** Segarkan crossover editor: frekuensi DAN volume semua pita 0 persen. */
+    fun resetXoToZero() {
         val editor = prefs.edit()
-        for (way in 0..3) editor.putInt("xo_volume_percent_v2_$way", 0)
+        for (way in 0..3) {
+            editor.putInt("xo_freq_percent_$way", 0)
+            editor.putInt("xo_volume_percent_v2_$way", 0)
+        }
         editor.apply()
-    }
-
-    fun getXoMute(way: Int): Boolean = prefs.getBoolean("xo_mute_$way", false)
-    fun setXoMute(way: Int, muted: Boolean) {
-        prefs.edit().putBoolean("xo_mute_$way", muted).apply()
-    }
-
-    fun getXoCutoff(key: String, def: Int): Int = prefs.getInt("xo_cut_$key", def)
-    fun setXoCutoff(key: String, hz: Int) {
-        prefs.edit().putInt("xo_cut_$key", hz).apply()
     }
 }

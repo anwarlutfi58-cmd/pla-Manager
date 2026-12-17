@@ -284,17 +284,17 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
     }
 
     /**
-     * Dialog Crossover 4-Way: saklar utama + per way (volume sendiri-sendiri dalam persen, rentang frekuensi tertulis,
-     * saklar pita — NYALA berarti pita itu ikut terdengar, MATI berarti
-     * pita itu dikeluarkan dari campuran; titik potong dalam rentang
-     * way-nya). Semua pilihan langsung tersimpan di Prefs dan pratinjau
-     * dinyatakan tidak berlaku agar putaran berikutnya memakai setelan
-     * baru — jalur yang sama dipakai ekspor/simpan, jadi hasil simpan
-     * = yang didengar. (Saklar pita dulu berlabel "Bisu" dengan logika
-     * terbalik — nyala = pita hilang — yang membingungkan; kini
-     * semantiknya lurus mengikuti cara pengguna berpikir. Simpanan
-     * Prefs tetap memakai kunci bisu lama, dibalik di lapisan dialog
-     * ini saja, jadi setelan pengguna lama tidak berubah arti.)
+     * Dialog Crossover 4-Way — arahan Bos 2026-12-17: judul cukup
+     * "Crossover 4-Way" tanpa keterangan panjang. Empat way
+     * terpisah (1W Subwoofer, 2W Bass, 3W Menengah, 4W Tinggi),
+     * tiap way tepat dua penggeser persen dari nol: Frekuensi
+     * memilih titik Hz dari awal wilayahnya naik (Subwoofer mulai
+     * 20 Hz sampai 120 Hz, pengguna yang mengatur), Volume
+     * menaikkan suara wilayah way itu sendiri. Frekuensi
+     * 0 persen atau volume 0 persen tidak menaikkan apa-apa;
+     * Segarkan mengembalikan semuanya 0 persen benar-benar nol.
+     * Semua pilihan langsung tersimpan dan pratinjau dinyatakan
+     * tidak berlaku; jalur yang sama dipakai ekspor/simpan.
      */
     private fun showCrossoverDialog() {
         val prefs = Prefs(this)
@@ -312,65 +312,14 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
                 setPadding(0, 18, 0, 4)
             }
 
-        val headingLabels = mutableListOf<android.widget.TextView>()
+        val freqLabels = mutableListOf<android.widget.TextView>()
+        val freqSeeks = mutableListOf<android.widget.SeekBar>()
         val volumeLabels = mutableListOf<android.widget.TextView>()
         val volumeSeeks = mutableListOf<android.widget.SeekBar>()
-        val waySwitches = mutableListOf<android.widget.Switch>()
-        var refreshRanges: () -> Unit = {}
-        // Menggeser crossover harus terdengar: bila saklar induk
-        // mati, setelan hanya tersimpan dan graf pratinjau tanpa
-        // crossover (laporan Bos 2026-12-17 tidak berubah sama
-        // sekali). Kendali crossover menyalakan induknya sendiri.
+        var refreshLabels: () -> Unit = {}
+        // Menggeser crossover harus terdengar: kendali crossover
+        // menyalakan saklar induknya sendiri bila masih mati.
         var ensureXoAudible: () -> Unit = {}
-        var midTopLabel: android.widget.TextView? = null
-        var midTopSeek: android.widget.SeekBar? = null
-
-        fun rangeOf(way: Int): String {
-            val cfg = CrossoverConfig.load(prefs)
-            return when (way) {
-                0 -> "20–${cfg.subTop} Hz"
-                1 -> "${cfg.bassLow}–${cfg.bassTop} Hz"
-                2 -> "${cfg.midLow}–${cfg.midTop} Hz"
-                else -> "${cfg.trebleLow}–16000 Hz"
-            }
-        }
-
-        // Penggeser frekuensi terbaca PERSEN dan Hz (penjelasan
-        // Bos 2026-12-17): satuan penggeser persen perjalanan,
-        // satu strip TalkBack = 10 persen dan wilayah suaranya
-        // benar-benar berubah. Mis. Subwoofer 10 persen = 30 Hz.
-        fun cutoffSlider(title: String, key: String, def: Int, minHz: Int, maxHz: Int): Pair<android.widget.TextView, android.widget.SeekBar> {
-            fun hzToPercent(hz: Int): Int =
-                ((hz - minHz) * 100.0 / (maxHz - minHz)).toInt().coerceIn(0, 100)
-            fun percentToHz(percent: Int): Int =
-                minHz + kotlin.math.round(percent.coerceIn(0, 100) * (maxHz - minHz) / 100.0).toInt()
-            val current = prefs.getXoCutoff(key, def).coerceIn(minHz, maxHz)
-            val lbl = label("$title ${hzToPercent(current)}%, $current Hz")
-            layout.addView(lbl)
-            val seek = android.widget.SeekBar(this).apply {
-                max = 100
-                progress = hzToPercent(current)
-                keyProgressIncrement = 10
-                contentDescription = "$title ${hzToPercent(current)} persen, $current Hz"
-                setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
-                    override fun onProgressChanged(sb: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
-                        if (fromUser) {
-                            val hz = percentToHz(progress)
-                            prefs.setXoCutoff(key, hz)
-                            lbl.text = "$title $progress%, $hz Hz"
-                            contentDescription = "$title $progress persen, $hz Hz"
-                            refreshRanges()
-                            ensureXoAudible()
-                            previewMgr.invalidatePreview()
-                        }
-                    }
-                    override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
-                    override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {}
-                })
-            }
-            layout.addView(seek)
-            return lbl to seek
-        }
 
         val master = android.widget.Switch(this).apply {
             text = "Aktifkan Crossover 4-Way"
@@ -390,12 +339,13 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
             }
         }
         val resetXo = android.widget.Button(this).apply {
-            text = "Segarkan Crossover 0%"
-            contentDescription = "Segarkan Crossover, semua volume kembali 0 persen"
+            text = "Segarkan"
+            contentDescription = "Segarkan Crossover, semua frekuensi dan volume kembali 0 persen"
             setOnClickListener {
-                prefs.resetXoVolumesToZero()
+                prefs.resetXoToZero()
+                for (seek in freqSeeks) seek.progress = 0
                 for (seek in volumeSeeks) seek.progress = 0
-                refreshRanges()
+                refreshLabels()
                 ensureXoAudible()
                 previewMgr.invalidatePreview()
                 Toast.makeText(this@AudioEditorActivity, "Crossover kembali 0 persen", Toast.LENGTH_SHORT).show()
@@ -405,14 +355,39 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
 
         for (way in 0..3) {
             val name = CrossoverConfig.WAY_NAMES[way]
-            val heading = label(name, 16f)
-            headingLabels.add(heading)
+            val wayTitle = "${way + 1}W $name"
+            val range = com.pla.manajer.util.CrossoverBands.rangeLabel(
+                way, com.pla.manajer.util.CrossoverBands.REGION_HIGH_EDITOR
+            )
+            val heading = label("$wayTitle $range", 16f)
+            heading.contentDescription = "$wayTitle $range"
             layout.addView(heading)
+            val freqLbl = label("")
+            freqLabels.add(freqLbl)
+            layout.addView(freqLbl)
+            val freqSeek = android.widget.SeekBar(this).apply {
+                max = 100
+                progress = prefs.getXoFreqPercent(way)
+                keyProgressIncrement = 10
+                setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(sb: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
+                        if (fromUser) {
+                            prefs.setXoFreqPercent(way, progress)
+                            refreshLabels()
+                            ensureXoAudible()
+                            previewMgr.invalidatePreview()
+                        }
+                    }
+                    override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
+                    override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {}
+                })
+            }
+            freqSeeks.add(freqSeek)
+            layout.addView(freqSeek)
             val volumeLbl = label("")
             volumeLabels.add(volumeLbl)
             layout.addView(volumeLbl)
             val volumeSeek = android.widget.SeekBar(this).apply {
-                // Volume persen dari nol: 0 datar di ujung kiri, 100 penuh, mentok 200.
                 max = 200
                 progress = prefs.getXoVolumePercent(way)
                 keyProgressIncrement = 10
@@ -420,9 +395,9 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
                     override fun onProgressChanged(sb: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
                         if (fromUser) {
                             prefs.setXoVolumePercent(way, progress)
-                            refreshRanges()
+                            refreshLabels()
                             ensureXoAudible()
-                    previewMgr.invalidatePreview()
+                            previewMgr.invalidatePreview()
                         }
                     }
                     override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
@@ -431,57 +406,26 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
             }
             volumeSeeks.add(volumeSeek)
             layout.addView(volumeSeek)
-            val waySwitch = android.widget.Switch(this).apply {
-                // Semantik lurus: saklar NYALA = pita terdengar.
-                // Simpanan lama berbentuk "bisu", jadi dibalik di sini.
-                isChecked = !prefs.getXoMute(way)
-                setOnCheckedChangeListener { _, checked ->
-                    prefs.setXoMute(way, !checked)
-                    ensureXoAudible()
-                    previewMgr.invalidatePreview()
-                    if ((0..3).all { prefs.getXoMute(it) }) {
-                        Toast.makeText(this@AudioEditorActivity, "Semua pita mati", Toast.LENGTH_LONG).show()
-                    }
-                }
-            }
-            waySwitches.add(waySwitch)
-            layout.addView(waySwitch)
-            when (way) {
-                0 -> cutoffSlider("Frekuensi Subwoofer", "sub_top", 120, 20, 120)
-                1 -> {
-                    cutoffSlider("Frekuensi Bass bawah", "bass_low", 80, 20, 300)
-                    cutoffSlider("Frekuensi Bass atas", "bass_top", 250, 100, 1000)
-                }
-                2 -> {
-                    cutoffSlider("Frekuensi Menengah bawah", "mid_low", 300, 150, 950)
-                    val (lbl, seek) = cutoffSlider("Frekuensi Menengah atas", "mid_top", 950, 300, 950)
-                    midTopLabel = lbl
-                    midTopSeek = seek
-                }
-                3 -> cutoffSlider("Frekuensi Tinggi", "treble_low", 1000, 1000, 8000)
-            }
         }
 
-        refreshRanges = {
-            val cfg = CrossoverConfig.load(prefs)
-            val midTopPercent = ((cfg.midTop - 300) * 100.0 / 650).toInt().coerceIn(0, 100)
-            midTopSeek?.progress = midTopPercent
-            midTopLabel?.text = "Frekuensi Menengah atas $midTopPercent%, ${cfg.midTop} Hz"
-            midTopSeek?.contentDescription = "Frekuensi Menengah atas $midTopPercent persen, ${cfg.midTop} Hz"
+        refreshLabels = {
             for (way in 0..3) {
                 val name = CrossoverConfig.WAY_NAMES[way]
-                val range = rangeOf(way)
-                val percent = prefs.getXoVolumePercent(way)
-                headingLabels[way].text = "$name $range"
-                headingLabels[way].contentDescription = "$name $range"
-                volumeLabels[way].text = "Volume $name $range: $percent%"
+                val wayTitle = "${way + 1}W $name"
+                val freqPercent = prefs.getXoFreqPercent(way)
+                val hz = com.pla.manajer.util.CrossoverBands.hzFor(
+                    way, freqPercent, com.pla.manajer.util.CrossoverBands.REGION_HIGH_EDITOR
+                )
+                val volumePercent = prefs.getXoVolumePercent(way)
+                freqLabels[way].text = "Frekuensi $wayTitle $freqPercent%, $hz Hz"
+                freqSeeks[way].contentDescription =
+                    "Frekuensi $wayTitle $freqPercent persen, $hz Hz"
+                volumeLabels[way].text = "Volume $wayTitle $volumePercent%"
                 volumeSeeks[way].contentDescription =
-                    "Volume $name $range, $percent persen"
-                waySwitches[way].text = "$name $range"
-                waySwitches[way].contentDescription = "$name $range, saklar"
+                    "Volume $wayTitle $volumePercent persen"
             }
         }
-        refreshRanges()
+        refreshLabels()
 
         AlertDialog.Builder(this)
             .setTitle("Crossover 4-Way")
