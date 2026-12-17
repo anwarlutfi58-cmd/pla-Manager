@@ -7,8 +7,12 @@ import kotlin.math.roundToInt
  * Empat pita Crossover, satu bentuk kendali yang sama di equalizer
  * global dan editor audio (arahan Bos 2026-12-17):
  *
- * - Wilayah tiap pita tetap: Subwoofer 20–120, Bass 80–250,
- *   Menengah 300–950, Tinggi mulai 1000 Hz.
+ * - Wilayah tiap way tetap: Subwoofer 20–120, Bass 60–250,
+ *   Menengah 300–950, Tinggi mulai 1000 Hz. Titik frekuensi
+ *   bisa diatur pengguna: Subwoofer bisa diatur ke 20, 31, 40,
+ *   60 Hz dan seterusnya sampai 120; Bass titiknya mengikuti
+ *   karakternya, 60 Hz atau di atasnya, bisa diatur naik
+ *   (penjelasan Bos 2026-12-17).
  * - Tiap pita tepat DUA penggeser: Frekuensi dan Volume. Tidak ada
  *   lagi penggeser bawah/atas terpisah yang membingungkan.
  * - Frekuensi 0–100 persen memilih titik Hz dari awal wilayahnya
@@ -31,7 +35,7 @@ object CrossoverBands {
     val NAMES = arrayOf("Subwoofer", "Bass", "Menengah", "Tinggi")
 
     /** Awal wilayah tiap pita (Hz). */
-    val REGION_LOW = intArrayOf(20, 80, 300, 1000)
+    val REGION_LOW = intArrayOf(20, 60, 300, 1000)
 
     /** Akhir wilayah tiap pita di equalizer global (Hz). */
     val REGION_HIGH_GLOBAL = intArrayOf(120, 250, 950, 20000)

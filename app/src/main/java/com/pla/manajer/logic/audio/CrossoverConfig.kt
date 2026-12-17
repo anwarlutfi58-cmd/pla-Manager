@@ -8,7 +8,7 @@ import com.pla.manajer.util.Prefs
  * kendali persen dari nol (arahan Bos 2026-12-17): Frekuensi
  * memilih titik Hz dari awal wilayahnya naik strip demi strip,
  * Volume menaikkan suara wilayah itu sampai titik terpilih.
- * Wilayah tetap: Subwoofer 20–120, Bass 80–250, Menengah
+ * Wilayah tetap: Subwoofer 20–120, Bass 60–250, Menengah
  * 300–950, Tinggi 1000–16000 Hz. Model kenop analog: frekuensi
  * 0 persen berarti titik paling rendah way itu (Subwoofer
  * 20 Hz), volume dinaikkan kentara berubah di titik itu;
