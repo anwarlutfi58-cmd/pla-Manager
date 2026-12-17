@@ -15,8 +15,8 @@ import com.pla.manajer.util.Prefs
  *   50 Hz supaya tidak tumpang tindih membingungkan.
  * - Way 4 Tinggi: batas bawah bawaan 1000 Hz, dapat digeser
  *   1000–8000 Hz, sampai 16 kHz.
- * Setiap way punya VOLUME sendiri-sendiri dalam persen (100 normal,
- * 50 setengah, 200 dua kali, 0 mati) dan saklar pita
+ * Setiap way punya VOLUME sendiri-sendiri dalam persen dari nol
+ * (0 datar, 50 setengah, 100 penuh, mentok 200) dan saklar pita
  * sendiri (di dialog tampil sebagai saklar aktif: nyala = way ikut
  * terdengar; simpanan Prefs-nya berbentuk "bisu" dan dibalik di
  * lapisan dialog). Nilai yang sudah digeser pengguna tidak ditimpa

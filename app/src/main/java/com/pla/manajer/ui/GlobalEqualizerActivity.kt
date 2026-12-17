@@ -24,6 +24,18 @@ class GlobalEqualizerActivity : AppCompatActivity() {
     )
 
     private var statusView: TextView? = null
+    private var eqServiceEnsured = false
+
+    /** Pastikan layanan equalizer global benar-benar berjalan. */
+    private fun ensureEqService() {
+        if (eqServiceEnsured) return
+        try {
+            val intent = Intent(this, GlobalEqualizerService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+            eqServiceEnsured = true
+        } catch (_: Throwable) {
+        }
+    }
 
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
@@ -97,7 +109,7 @@ class GlobalEqualizerActivity : AppCompatActivity() {
         // sama, sehingga band tidak pernah kembali normal — laporan
         // Lutfi 2026-12-16. Sekarang Segarkan = kembalikan SEMUA ke
         // normal (32 pita 0 dB, Bass Boost 0, Crossover 4-Way semua
-        // kelompok menyala volume 100 persen), lalu terapkan saat itu juga
+        // kelompok menyala volume 0 persen benar-benar nol), lalu terapkan
         // ke sesi audio aktif. Saklar utama tidak diubah keadaannya.
         val refreshButton = Button(this).apply {
             text = "Segarkan"
@@ -193,6 +205,28 @@ class GlobalEqualizerActivity : AppCompatActivity() {
         // adalah geseran di atas penggeser pita anggotanya; saklar
         // kelompok mati meredam pita anggotanya sedalam alat izinkan
         // (-24 dB). Terpisah dari crossover editor audio.
+        // Menggeser kendali crossover HARUS terdengar (laporan Bos
+        // 2026-12-17: digeser tidak berubah sama sekali). Sebabnya:
+        // bila saklar induk mati, penggeser hanya menyimpan Prefs
+        // dan applyAll justru melepas semua sesi; bila saklar
+        // menyala tetapi layanan belum jalan (mis. sesudah update),
+        // tidak ada sesi yang ditempeli. Sekarang menyentuh
+        // crossover menyalakan efeknya, memastikan layanan jalan
+        // dan mesin menempel, baru menerapkan setelan.
+        val ensureCrossoverAudible: () -> Unit = {
+            if (!prefs.eqEnabled) {
+                // Memicu pendengar saklar: menyimpan keadaan,
+                // memulai layanan, dan mengumumkan ke pengguna.
+                masterSwitch.isChecked = true
+            } else {
+                ensureEqService()
+            }
+            if (PlaMediaPlayer.audioSessionId > 0) {
+                PlaAudioFx.attach(PlaMediaPlayer.audioSessionId)
+            }
+            PlaAudioFx.applyAll()
+            refreshStatus()
+        }
         val xoHeader = TextView(this).apply {
             text = "─── Crossover 4-Way ───"
             setTextColor(Color.parseColor("#00BFA5"))
@@ -222,7 +256,7 @@ class GlobalEqualizerActivity : AppCompatActivity() {
                 isChecked = prefs.getEqXoOn(g)
                 setOnCheckedChangeListener { _, checked ->
                     prefs.setEqXoOn(g, checked)
-                    PlaAudioFx.applyAll()
+                    ensureCrossoverAudible()
                 }
             }
             xoSwitches.add(xoSwitch)
@@ -234,7 +268,7 @@ class GlobalEqualizerActivity : AppCompatActivity() {
             xoVolumeLabels.add(volumeLabel)
             layout.addView(volumeLabel)
             val volumeSeek = SeekBar(this).apply {
-                // Volume persen: 0 mati, 100 normal, 200 dua kali.
+                // Volume persen dari nol: 0 datar di ujung kiri, 100 penuh, mentok 200.
                 max = 200
                 progress = prefs.getEqXoVolumePercent(g)
                 keyProgressIncrement = 10
@@ -243,7 +277,7 @@ class GlobalEqualizerActivity : AppCompatActivity() {
                         if (fromUser) {
                             prefs.setEqXoVolumePercent(g, progress)
                             refreshXoLabels()
-                            PlaAudioFx.applyAll()
+                            ensureCrossoverAudible()
                         }
                     }
                     override fun onStartTrackingTouch(sb: SeekBar?) {}
@@ -267,7 +301,7 @@ class GlobalEqualizerActivity : AppCompatActivity() {
                             if (fromUser) {
                                 prefs.setEqXoSubTop(20 + progress)
                                 refreshXoLabels()
-                                PlaAudioFx.applyAll()
+                                ensureCrossoverAudible()
                             }
                         }
                         override fun onStartTrackingTouch(sb: SeekBar?) {}
@@ -293,7 +327,7 @@ class GlobalEqualizerActivity : AppCompatActivity() {
                             if (fromUser) {
                                 prefs.setEqXoBassLow(20 + progress * 10)
                                 refreshXoLabels()
-                                PlaAudioFx.applyAll()
+                                ensureCrossoverAudible()
                             }
                         }
                         override fun onStartTrackingTouch(sb: SeekBar?) {}
@@ -317,7 +351,7 @@ class GlobalEqualizerActivity : AppCompatActivity() {
                             if (fromUser) {
                                 prefs.setEqXoBassTop(100 + progress * 10)
                                 refreshXoLabels()
-                                PlaAudioFx.applyAll()
+                                ensureCrossoverAudible()
                             }
                         }
                         override fun onStartTrackingTouch(sb: SeekBar?) {}
@@ -343,7 +377,7 @@ class GlobalEqualizerActivity : AppCompatActivity() {
                             if (fromUser) {
                                 prefs.setEqXoMidLow(150 + progress * 10)
                                 refreshXoLabels()
-                                PlaAudioFx.applyAll()
+                                ensureCrossoverAudible()
                             }
                         }
                         override fun onStartTrackingTouch(sb: SeekBar?) {}
@@ -370,7 +404,7 @@ class GlobalEqualizerActivity : AppCompatActivity() {
                             if (fromUser) {
                                 prefs.setEqXoTrebleLow(1000 + progress * 100)
                                 refreshXoLabels()
-                                PlaAudioFx.applyAll()
+                                ensureCrossoverAudible()
                             }
                         }
                         override fun onStartTrackingTouch(sb: SeekBar?) {}
@@ -413,7 +447,7 @@ class GlobalEqualizerActivity : AppCompatActivity() {
         resetUiActions.add {
             for (g in xoNames.indices) {
                 xoSwitches[g].isChecked = true
-                xoVolumeSeeks[g].progress = 100
+                xoVolumeSeeks[g].progress = 0
             }
             xoSubTopSeek?.progress = 100
             xoBassLowSeek?.progress = 6
@@ -473,6 +507,10 @@ class GlobalEqualizerActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Saklar menyala tetapi layanan mati (sesudah update/HP
+        // mulai ulang) berarti tidak ada sesi ditempeli dan semua
+        // penggeser diam — hidupkan layanannya lagi di sini.
+        if (Prefs(this).eqEnabled) ensureEqService()
         if (PlaMediaPlayer.audioSessionId > 0) {
             PlaAudioFx.attach(PlaMediaPlayer.audioSessionId)
         }

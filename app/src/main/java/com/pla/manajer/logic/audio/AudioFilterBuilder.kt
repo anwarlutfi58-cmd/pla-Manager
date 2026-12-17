@@ -686,16 +686,18 @@ object AudioFilterBuilder {
                 2 -> lr8("highpass", cfg.midLow) + "," + lr8("lowpass", cfg.midTop)
                 else -> lr8("highpass", cfg.trebleLow) + ",lowpass=f=16000,lowpass=f=16000"
             }
-            // Volume persen jujur: 100 = apa adanya, 50 = setengah
-            // amplitudo, 200 = dua kali. Pita 0 persen tidak pernah
-            // sampai ke sini (dikeluarkan dari grafik di bawah).
-            val factor = cfg.volumesPercent[way].coerceIn(0, 200) / 100.0
+            // Volume persen DARI NOL (cara analog Bos): 0 persen =
+            // datar apa adanya (faktor 1), 50 persen = +3 dB,
+            // 100 persen = +6 dB (amplitudo dua kali), mentok
+            // 200 persen = +12 dB. Sama persis dengan pemetaan
+            // crossover equalizer global.
+            val factor = Math.pow(10.0, cfg.volumesPercent[way].coerceIn(0, 200) * 0.06 / 20.0)
             return if (factor != 1.0) "$edges,volume=$factor" else edges
         }
-        // Saklar mati ATAU volume 0 persen = pita mati: cabangnya
-        // tidak dibangun sama sekali, jadi kendali lain pita itu
-        // tidak dapat menghidupkan bunyinya.
-        val enabled = (0..3).filter { !cfg.mutes[it] && cfg.volumesPercent[it] > 0 }
+        // Pita mati hanya oleh saklarnya: cabangnya tidak dibangun
+        // sama sekali. Volume 0 persen bukan mati — itu nol
+        // analog, pita datar dan tetap masuk campuran.
+        val enabled = (0..3).filter { !cfg.mutes[it] }
         return when {
             // Semua pita mati → hening (dialog sudah memperingatkan).
             enabled.isEmpty() -> "[0:a]${prefix}volume=0[xo_out]"

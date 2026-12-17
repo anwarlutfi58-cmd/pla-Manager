@@ -193,10 +193,16 @@ object GlobalFxEngine {
         return weight.coerceIn(0.0, 1.0)
     }
 
-    /** Persen volume menjadi dB amplitudo jujur: 50 -> -6,02 dB, 200 -> +6,02 dB. */
+    /**
+     * Persen volume crossover DARI NOL menjadi dB kenaikan (cara
+     * analog Bos 2026-12-17): crossover tidak ada minus/plus dan
+     * tidak ada titik tengah seperti equalizer. 0 persen = 0 dB
+     * (datar, tidak dinaikkan), 50 persen = +3 dB (dinaikkan
+     * setengah jalan), 100 persen = +6 dB (dinaikkan penuh,
+     * amplitudo dua kali), mentok 200 persen = +12 dB.
+     */
     fun xoPercentToDb(percent: Int): Double =
-        if (percent <= 0) Double.NEGATIVE_INFINITY
-        else 20.0 * kotlin.math.log10(percent.coerceIn(0, 200) / 100.0)
+        percent.coerceIn(0, 200) * 0.06
 
     /**
      * Gain akhir satu pita: penggeser pita + sumbangan Bass Boost +
@@ -219,11 +225,11 @@ object GlobalFxEngine {
             p.getEqXoBassLow(),
             p.getEqXoBassTop()
         )
-        // Kelompok mati = saklar mati ATAU volume 0 persen. Bila
-        // semua kelompok yang memuat pita ini mati, pita diredam
-        // terdalam dan kendali lain (penggeser pita, Bass Boost,
-        // volume kelompok yang mati) tidak menghidupkannya.
-        val active = groups.filter { p.getEqXoOn(it) && p.getEqXoVolumePercent(it) > 0 }
+        // Kelompok mati hanya oleh saklarnya. Volume 0 persen
+        // BUKAN mati: itu nol analog, pita datar apa adanya dan
+        // tetap terdengar. Bila semua kelompok yang memuat pita
+        // ini dimatikan saklarnya, pita diredam terdalam.
+        val active = groups.filter { p.getEqXoOn(it) }
         if (groups.isNotEmpty() && active.isEmpty()) return -24f
         // Bass Boost tidak boleh membocorkan bunyi ke kelompok yang
         // dimatikan di daerah tumpukan.
@@ -381,8 +387,7 @@ object GlobalFxEngine {
                 // mati, efek ini ikut dimatikan agar suara rendah tidak
                 // bocor melewati kelompok yang dimatikan pengguna.
                 bass.enabled = enabled && p.bassBoost > 0 &&
-                    p.getEqXoOn(0) && p.getEqXoVolumePercent(0) > 0 &&
-                    p.getEqXoOn(1) && p.getEqXoVolumePercent(1) > 0
+                    p.getEqXoOn(0) && p.getEqXoOn(1)
                 if (bass.strengthSupported) {
                     try { bass.setStrength(p.bassBoost.toShort()) } catch (_: Throwable) {}
                 }

@@ -317,6 +317,11 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
         val volumeSeeks = mutableListOf<android.widget.SeekBar>()
         val waySwitches = mutableListOf<android.widget.Switch>()
         var refreshRanges: () -> Unit = {}
+        // Menggeser crossover harus terdengar: bila saklar induk
+        // mati, setelan hanya tersimpan dan graf pratinjau tanpa
+        // crossover (laporan Bos 2026-12-17 tidak berubah sama
+        // sekali). Kendali crossover menyalakan induknya sendiri.
+        var ensureXoAudible: () -> Unit = {}
         var midTopLabel: android.widget.TextView? = null
         var midTopSeek: android.widget.SeekBar? = null
 
@@ -346,7 +351,8 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
                             lbl.text = "$title $hz Hz"
                             contentDescription = "$title $hz Hz"
                             refreshRanges()
-                            previewMgr.invalidatePreview()
+                            ensureXoAudible()
+                    previewMgr.invalidatePreview()
                         }
                     }
                     override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
@@ -368,6 +374,25 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
             }
         }
         layout.addView(master)
+        ensureXoAudible = {
+            if (!prefs.xoEnabled) {
+                prefs.xoEnabled = true
+                master.isChecked = true
+            }
+        }
+        val resetXo = android.widget.Button(this).apply {
+            text = "Segarkan Crossover 0%"
+            contentDescription = "Segarkan Crossover, semua volume kembali 0 persen"
+            setOnClickListener {
+                prefs.resetXoVolumesToZero()
+                for (seek in volumeSeeks) seek.progress = 0
+                refreshRanges()
+                ensureXoAudible()
+                previewMgr.invalidatePreview()
+                Toast.makeText(this@AudioEditorActivity, "Crossover kembali 0 persen", Toast.LENGTH_SHORT).show()
+            }
+        }
+        layout.addView(resetXo)
 
         for (way in 0..3) {
             val name = CrossoverConfig.WAY_NAMES[way]
@@ -378,7 +403,7 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
             volumeLabels.add(volumeLbl)
             layout.addView(volumeLbl)
             val volumeSeek = android.widget.SeekBar(this).apply {
-                // Volume persen: 0 mati, 100 normal, 200 dua kali.
+                // Volume persen dari nol: 0 datar di ujung kiri, 100 penuh, mentok 200.
                 max = 200
                 progress = prefs.getXoVolumePercent(way)
                 keyProgressIncrement = 10
@@ -387,7 +412,8 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
                         if (fromUser) {
                             prefs.setXoVolumePercent(way, progress)
                             refreshRanges()
-                            previewMgr.invalidatePreview()
+                            ensureXoAudible()
+                    previewMgr.invalidatePreview()
                         }
                     }
                     override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
@@ -402,6 +428,7 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
                 isChecked = !prefs.getXoMute(way)
                 setOnCheckedChangeListener { _, checked ->
                     prefs.setXoMute(way, !checked)
+                    ensureXoAudible()
                     previewMgr.invalidatePreview()
                     if ((0..3).all { prefs.getXoMute(it) }) {
                         Toast.makeText(this@AudioEditorActivity, "Semua pita mati", Toast.LENGTH_LONG).show()
