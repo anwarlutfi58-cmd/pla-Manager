@@ -155,9 +155,10 @@ class MainActivity : AppCompatActivity() {
         // mengikuti siaran MusicPlaybackService.
         b.miniPlayerHome.setOnClickListener { openFullPlayerFromHome() }
         b.miniHomeText.setOnClickListener { openFullPlayerFromHome() }
-        b.btnMiniHomePrev.setOnClickListener { onHomeMiniSkipClicked(-1) }
+        // Bilah mini cukup judul + Putar/Jeda + Tutup (koreksi Bos
+        // 2026-12-17): Sebelumnya/Berikutnya di sini bikin penuh,
+        // judul diketuk langsung masuk pemutar penuh.
         b.btnMiniHomePlay.setOnClickListener { onHomeMiniPlayClicked() }
-        b.btnMiniHomeNext.setOnClickListener { onHomeMiniSkipClicked(1) }
         b.btnMiniHomeClose.setOnClickListener {
             // Tutup untuk sesi ini saja: sembunyi sampai lagu lain
             // diputar; putar yang sedang berjalan tidak dihentikan.
@@ -380,48 +381,6 @@ class MainActivity : AppCompatActivity() {
                 }
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) startForegroundService(i) else startService(i)
             }
-            b.btnMiniHomePlay.postDelayed({ refreshMiniPlayer() }, 400)
-        }
-    }
-
-    /** Ketuk Sebelumnya/Berikutnya bilah mini (keluhan Lutfi
-     * 2026-12-17: lagu sudah sampai nomor 25, pencet lagu sebelumnya
-     * tidak bisa — bilah mini memang belum punya tombolnya, dan
-     * layanan yang sudah berhenti sendiri kehilangan antreannya).
-     * Pemutar masih hidup: perintah dikirim ke layanan yang sama
-     * (layanan memulihkan antreannya sendiri bila instansinya baru).
-     * Pemutar belum hidup: antrean UTUH dipulihkan dari konteksnya
-     * dan lagu tujuan langsung diputar — kedudukan bergerak satu
-     * dari nomor yang sedang tampil, bukan kembali ke nomor satu. */
-    private fun onHomeMiniSkipClicked(delta: Int) {
-        if (PlaMediaPlayer.currentFile != null) {
-            sendPlayerCommand(
-                if (delta < 0) NotificationHelper.ACTION_PREV
-                else NotificationHelper.ACTION_NEXT
-            )
-            b.btnMiniHomePlay.postDelayed({ refreshMiniPlayer() }, 400)
-            return
-        }
-        val path = prefs.lastPlayedPath
-        if (path.isEmpty() || !File(path).exists()) { refreshMiniPlayer(); return }
-        lifecycleScope.launch {
-            val restored = withContext(Dispatchers.IO) {
-                try { LastQueueStore.restoreQueue(this@MainActivity, path) } catch (_: Exception) { null }
-            }
-            val queue = restored?.first ?: listOf(path)
-            val index = restored?.second ?: 0
-            val target = when {
-                queue.size <= 1 -> 0
-                prefs.playerShuffle -> queue.indices.random()
-                delta < 0 -> if (index > 0) index - 1 else queue.size - 1
-                else -> if (index < queue.size - 1) index + 1 else 0
-            }
-            val i = Intent(this@MainActivity, MusicPlaybackService::class.java).apply {
-                action = MusicPlaybackService.CMD_PLAY_LIST
-                putStringArrayListExtra(MusicPlaybackService.EXTRA_PATHS, ArrayList(queue))
-                putExtra(MusicPlaybackService.EXTRA_START_INDEX, target)
-            }
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) startForegroundService(i) else startService(i)
             b.btnMiniHomePlay.postDelayed({ refreshMiniPlayer() }, 400)
         }
     }

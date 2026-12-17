@@ -348,14 +348,6 @@
                 android:textSize="12sp" />
         </LinearLayout>
 
-        <ImageButton
-            android:id="@+id/btnMiniHomePrev"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:layout_marginStart="6dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="Lagu sebelumnya"
-            android:src="@android:drawable/ic_media_previous" />
 
         <ImageButton
             android:id="@+id/btnMiniHomePlay"
@@ -364,13 +356,6 @@
             android:background="?attr/selectableItemBackgroundBorderless"
             android:src="@drawable/ic_play" />
 
-        <ImageButton
-            android:id="@+id/btnMiniHomeNext"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="Lagu berikutnya"
-            android:src="@android:drawable/ic_media_next" />
 
         <ImageButton
             android:id="@+id/btnMiniHomeClose"
