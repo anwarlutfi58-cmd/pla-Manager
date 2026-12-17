@@ -335,24 +335,33 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
             }
         }
 
-        fun cutoffSlider(title: String, key: String, def: Int, minHz: Int, maxHz: Int, stepHz: Int = 1): Pair<android.widget.TextView, android.widget.SeekBar> {
+        // Penggeser frekuensi terbaca PERSEN dan Hz (penjelasan
+        // Bos 2026-12-17): satuan penggeser persen perjalanan,
+        // satu strip TalkBack = 10 persen dan wilayah suaranya
+        // benar-benar berubah. Mis. Subwoofer 10 persen = 30 Hz.
+        fun cutoffSlider(title: String, key: String, def: Int, minHz: Int, maxHz: Int): Pair<android.widget.TextView, android.widget.SeekBar> {
+            fun hzToPercent(hz: Int): Int =
+                ((hz - minHz) * 100.0 / (maxHz - minHz)).toInt().coerceIn(0, 100)
+            fun percentToHz(percent: Int): Int =
+                minHz + kotlin.math.round(percent.coerceIn(0, 100) * (maxHz - minHz) / 100.0).toInt()
             val current = prefs.getXoCutoff(key, def).coerceIn(minHz, maxHz)
-            val lbl = label("$title $current Hz")
+            val lbl = label("$title ${hzToPercent(current)}%, $current Hz")
             layout.addView(lbl)
             val seek = android.widget.SeekBar(this).apply {
-                max = (maxHz - minHz) / stepHz
-                progress = (current - minHz) / stepHz
-                contentDescription = "$title $current Hz"
+                max = 100
+                progress = hzToPercent(current)
+                keyProgressIncrement = 10
+                contentDescription = "$title ${hzToPercent(current)} persen, $current Hz"
                 setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
                     override fun onProgressChanged(sb: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
                         if (fromUser) {
-                            val hz = minHz + progress * stepHz
+                            val hz = percentToHz(progress)
                             prefs.setXoCutoff(key, hz)
-                            lbl.text = "$title $hz Hz"
-                            contentDescription = "$title $hz Hz"
+                            lbl.text = "$title $progress%, $hz Hz"
+                            contentDescription = "$title $progress persen, $hz Hz"
                             refreshRanges()
                             ensureXoAudible()
-                    previewMgr.invalidatePreview()
+                            previewMgr.invalidatePreview()
                         }
                     }
                     override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
@@ -438,27 +447,27 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
             waySwitches.add(waySwitch)
             layout.addView(waySwitch)
             when (way) {
-                0 -> cutoffSlider("Frekuensi Subwoofer atas", "sub_top", 120, 20, 150)
+                0 -> cutoffSlider("Frekuensi Subwoofer", "sub_top", 120, 20, 120)
                 1 -> {
                     cutoffSlider("Frekuensi Bass bawah", "bass_low", 80, 20, 300)
                     cutoffSlider("Frekuensi Bass atas", "bass_top", 250, 100, 1000)
                 }
                 2 -> {
                     cutoffSlider("Frekuensi Menengah bawah", "mid_low", 300, 150, 950)
-                    val (lbl, seek) = cutoffSlider("Frekuensi Menengah atas", "mid_top", 950, 300, 3000)
+                    val (lbl, seek) = cutoffSlider("Frekuensi Menengah atas", "mid_top", 950, 300, 950)
                     midTopLabel = lbl
                     midTopSeek = seek
                 }
-                3 -> cutoffSlider("Frekuensi Tinggi", "treble_low", 1000, 1000, 8000, stepHz = 100)
+                3 -> cutoffSlider("Frekuensi Tinggi", "treble_low", 1000, 1000, 8000)
             }
         }
 
         refreshRanges = {
             val cfg = CrossoverConfig.load(prefs)
-            midTopSeek?.max = (minOf(3000, cfg.trebleLow - 50) - 300).coerceAtLeast(0)
-            midTopSeek?.progress = (cfg.midTop - 300).coerceAtLeast(0)
-            midTopLabel?.text = "Frekuensi Menengah atas ${cfg.midTop} Hz"
-            midTopSeek?.contentDescription = "Frekuensi Menengah atas ${cfg.midTop} Hz"
+            val midTopPercent = ((cfg.midTop - 300) * 100.0 / 650).toInt().coerceIn(0, 100)
+            midTopSeek?.progress = midTopPercent
+            midTopLabel?.text = "Frekuensi Menengah atas $midTopPercent%, ${cfg.midTop} Hz"
+            midTopSeek?.contentDescription = "Frekuensi Menengah atas $midTopPercent persen, ${cfg.midTop} Hz"
             for (way in 0..3) {
                 val name = CrossoverConfig.WAY_NAMES[way]
                 val range = rangeOf(way)

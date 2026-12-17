@@ -227,6 +227,15 @@ class GlobalEqualizerActivity : AppCompatActivity() {
             PlaAudioFx.applyAll()
             refreshStatus()
         }
+        // Penggeser frekuensi crossover terbaca PERSEN dan Hz
+        // (penjelasan Bos 2026-12-17): dinaikkan satu strip harus
+        // jelas sedang mengatur frekuensi berapa dan suaranya
+        // benar-benar berubah. Satuan penggeser adalah persen
+        // perjalanan; satu strip TalkBack = 10 persen.
+        fun hzToPercent(hz: Int, minHz: Int, maxHz: Int): Int =
+            ((hz - minHz) * 100.0 / (maxHz - minHz)).toInt().coerceIn(0, 100)
+        fun percentToHz(percent: Int, minHz: Int, maxHz: Int): Int =
+            minHz + kotlin.math.round(percent.coerceIn(0, 100) * (maxHz - minHz) / 100.0).toInt()
         val xoHeader = TextView(this).apply {
             text = "─── Crossover 4-Way ───"
             setTextColor(Color.parseColor("#00BFA5"))
@@ -294,12 +303,15 @@ class GlobalEqualizerActivity : AppCompatActivity() {
                 xoSubTopLabel = cutoffLabel
                 layout.addView(cutoffLabel)
                 val cutoffSeek = SeekBar(this).apply {
-                    max = 130
-                    progress = prefs.getEqXoSubTop() - 20
+                    // 0 persen = 20 Hz, 10 persen = 30 Hz, mentok
+                    // 100 persen = 120 Hz.
+                    max = 100
+                    progress = hzToPercent(prefs.getEqXoSubTop(), 20, 120)
+                    keyProgressIncrement = 10
                     setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                         override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
                             if (fromUser) {
-                                prefs.setEqXoSubTop(20 + progress)
+                                prefs.setEqXoSubTop(percentToHz(progress, 20, 120))
                                 refreshXoLabels()
                                 ensureCrossoverAudible()
                             }
@@ -319,13 +331,13 @@ class GlobalEqualizerActivity : AppCompatActivity() {
                 xoBassLowLabel = bassLowLabel
                 layout.addView(bassLowLabel)
                 val bassLowSeek = SeekBar(this).apply {
-                    // Langkah 10 Hz: 20, 30, ..., 300 Hz.
-                    max = 28
-                    progress = (prefs.getEqXoBassLow() - 20) / 10
+                    max = 100
+                    progress = hzToPercent(prefs.getEqXoBassLow(), 20, 300)
+                    keyProgressIncrement = 10
                     setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                         override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
                             if (fromUser) {
-                                prefs.setEqXoBassLow(20 + progress * 10)
+                                prefs.setEqXoBassLow(percentToHz(progress, 20, 300))
                                 refreshXoLabels()
                                 ensureCrossoverAudible()
                             }
@@ -343,13 +355,13 @@ class GlobalEqualizerActivity : AppCompatActivity() {
                 xoBassTopLabel = bassTopLabel
                 layout.addView(bassTopLabel)
                 val bassTopSeek = SeekBar(this).apply {
-                    // Langkah 10 Hz: 100, 110, ..., 1000 Hz.
-                    max = 90
-                    progress = (prefs.getEqXoBassTop() - 100) / 10
+                    max = 100
+                    progress = hzToPercent(prefs.getEqXoBassTop(), 100, 1000)
+                    keyProgressIncrement = 10
                     setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                         override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
                             if (fromUser) {
-                                prefs.setEqXoBassTop(100 + progress * 10)
+                                prefs.setEqXoBassTop(percentToHz(progress, 100, 1000))
                                 refreshXoLabels()
                                 ensureCrossoverAudible()
                             }
@@ -369,13 +381,13 @@ class GlobalEqualizerActivity : AppCompatActivity() {
                 xoMidLowLabel = cutoffLabel
                 layout.addView(cutoffLabel)
                 val cutoffSeek = SeekBar(this).apply {
-                    // Langkah 10 Hz: 150, 160, ..., 950 Hz.
-                    max = 80
-                    progress = (prefs.getEqXoMidLow() - 150) / 10
+                    max = 100
+                    progress = hzToPercent(prefs.getEqXoMidLow(), 150, 950)
+                    keyProgressIncrement = 10
                     setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                         override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
                             if (fromUser) {
-                                prefs.setEqXoMidLow(150 + progress * 10)
+                                prefs.setEqXoMidLow(percentToHz(progress, 150, 950))
                                 refreshXoLabels()
                                 ensureCrossoverAudible()
                             }
@@ -395,14 +407,13 @@ class GlobalEqualizerActivity : AppCompatActivity() {
                 xoTrebleLowLabel = cutoffLabel
                 layout.addView(cutoffLabel)
                 val cutoffSeek = SeekBar(this).apply {
-                    // Langkah 100 Hz supaya mudah digeser tepat dengan
-                    // TalkBack: 1000, 1100, ..., 8000 Hz.
-                    max = 70
-                    progress = (prefs.getEqXoTrebleLow() - 1000) / 100
+                    max = 100
+                    progress = hzToPercent(prefs.getEqXoTrebleLow(), 1000, 8000)
+                    keyProgressIncrement = 10
                     setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                         override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
                             if (fromUser) {
-                                prefs.setEqXoTrebleLow(1000 + progress * 100)
+                                prefs.setEqXoTrebleLow(percentToHz(progress, 1000, 8000))
                                 refreshXoLabels()
                                 ensureCrossoverAudible()
                             }
@@ -432,16 +443,16 @@ class GlobalEqualizerActivity : AppCompatActivity() {
                 xoVolumeSeeks[g].contentDescription =
                     "Volume $name $range, $percent persen"
             }
-            xoSubTopLabel?.text = "Frekuensi Subwoofer 20–$subTop Hz"
-            xoSubTopSeek?.contentDescription = "Frekuensi Subwoofer atas $subTop Hz"
-            xoBassLowLabel?.text = "Frekuensi Bass $bassLow–$bassTop Hz"
-            xoBassLowSeek?.contentDescription = "Frekuensi Bass bawah $bassLow Hz"
-            xoBassTopLabel?.text = "Frekuensi Bass $bassLow–$bassTop Hz"
-            xoBassTopSeek?.contentDescription = "Frekuensi Bass atas $bassTop Hz"
-            xoMidLowLabel?.text = "Frekuensi Menengah $midLow–${trebleLow - 50} Hz"
-            xoMidLowSeek?.contentDescription = "Frekuensi Menengah bawah $midLow Hz"
-            xoTrebleLowLabel?.text = "Frekuensi Tinggi $trebleLow–20000 Hz"
-            xoTrebleLowSeek?.contentDescription = "Frekuensi Tinggi $trebleLow Hz"
+            xoSubTopLabel?.text = "Frekuensi Subwoofer ${hzToPercent(subTop, 20, 120)}%, $subTop Hz"
+            xoSubTopSeek?.contentDescription = "Frekuensi Subwoofer ${hzToPercent(subTop, 20, 120)} persen, $subTop Hz"
+            xoBassLowLabel?.text = "Frekuensi Bass bawah ${hzToPercent(bassLow, 20, 300)}%, $bassLow Hz"
+            xoBassLowSeek?.contentDescription = "Frekuensi Bass bawah ${hzToPercent(bassLow, 20, 300)} persen, $bassLow Hz"
+            xoBassTopLabel?.text = "Frekuensi Bass atas ${hzToPercent(bassTop, 100, 1000)}%, $bassTop Hz"
+            xoBassTopSeek?.contentDescription = "Frekuensi Bass atas ${hzToPercent(bassTop, 100, 1000)} persen, $bassTop Hz"
+            xoMidLowLabel?.text = "Frekuensi Menengah bawah ${hzToPercent(midLow, 150, 950)}%, $midLow Hz"
+            xoMidLowSeek?.contentDescription = "Frekuensi Menengah bawah ${hzToPercent(midLow, 150, 950)} persen, $midLow Hz"
+            xoTrebleLowLabel?.text = "Frekuensi Tinggi ${hzToPercent(trebleLow, 1000, 8000)}%, $trebleLow Hz"
+            xoTrebleLowSeek?.contentDescription = "Frekuensi Tinggi ${hzToPercent(trebleLow, 1000, 8000)} persen, $trebleLow Hz"
         }
         refreshXoLabels()
         resetUiActions.add {
@@ -450,9 +461,9 @@ class GlobalEqualizerActivity : AppCompatActivity() {
                 xoVolumeSeeks[g].progress = 0
             }
             xoSubTopSeek?.progress = 100
-            xoBassLowSeek?.progress = 6
-            xoBassTopSeek?.progress = 15
-            xoMidLowSeek?.progress = 15
+            xoBassLowSeek?.progress = 21
+            xoBassTopSeek?.progress = 17
+            xoMidLowSeek?.progress = 19
             xoTrebleLowSeek?.progress = 0
             refreshXoLabels()
         }
