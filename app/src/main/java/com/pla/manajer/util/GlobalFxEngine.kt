@@ -100,46 +100,53 @@ object GlobalFxEngine {
     }
 
     /**
-     * Kelompok Crossover 4-Way satu frekuensi. Subwoofer selalu
-     * mulai 20 Hz dan batas atasnya dipilih pengguna (bawaan
-     * 120 Hz, dapat digeser 20–150 Hz, arahan Lutfi 2026-12-17).
-     * Susunan bawaan utuh (arahan Lutfi 2026-12-17): Subwoofer
-     * 20–120, Bass 120–300, Menengah 300–950, Tinggi 1000–20000 Hz.
-     * Bass mengisi antara batas atas Subwoofer dan awal Menengah;
-     * batas bawah Tinggi dapat digeser dan batas atas Menengah
-     * mengikutinya (Tinggi dikurangi 50 Hz) sehingga kelompok tidak
-     * tumpang tindih. Pita ISO masuk kelompok menurut frekuensi
-     * tengahnya.
+     * Kelompok Crossover 4-Way yang memuat satu frekuensi. Susunan
+     * bawaan utuh (keputusan Lutfi 2026-12-17): Subwoofer 20–120,
+     * Bass 80–250, Menengah 300–950, Tinggi 1000–20000 Hz. Semua
+     * batas dapat digeser pengguna. Tumpukan 80–120 Hz antara
+     * Subwoofer dan Bass memang disengaja, jadi satu pita ISO dapat
+     * masuk dua kelompok sekaligus menurut frekuensi tengahnya.
      */
-    fun xoGroupIndex(freqHz: Int, subTopHz: Int, trebleLowHz: Int, midLowHz: Int = 300): Int = when {
-        freqHz <= subTopHz.coerceIn(20, 150) -> 0
-        freqHz >= trebleLowHz.coerceIn(1000, 8000) -> 3
-        freqHz < midLowHz.coerceIn(150, 950) -> 1
-        else -> 2
+    fun xoGroupsFor(
+        freqHz: Int,
+        subTopHz: Int,
+        trebleLowHz: Int,
+        midLowHz: Int = 300,
+        bassLowHz: Int = 80,
+        bassTopHz: Int = 250
+    ): List<Int> {
+        val groups = mutableListOf<Int>()
+        if (freqHz <= subTopHz.coerceIn(20, 150)) groups.add(0)
+        if (freqHz in bassLowHz.coerceIn(20, 300)..bassTopHz.coerceIn(100, 1000)) groups.add(1)
+        if (freqHz in midLowHz.coerceIn(150, 950)..(trebleLowHz.coerceIn(1000, 8000) - 50)) groups.add(2)
+        if (freqHz >= trebleLowHz.coerceIn(1000, 8000)) groups.add(3)
+        return groups
     }
-
-    fun xoGroupIndex(freqHz: Int): Int = xoGroupIndex(
-        freqHz,
-        prefs?.getEqXoSubTop() ?: 120,
-        prefs?.getEqXoTrebleLow() ?: 1000,
-        prefs?.getEqXoMidLow() ?: 300
-    )
 
     /**
      * Tulisan rentang satu kelompok yang jujur mengikuti batas
-     * pilihan pengguna dan pita ISO yang benar-benar masuk kelompok
-     * itu: Subwoofer 20–batas atas pilihan (mis. 20–44 Hz), Bass
-     * batas atas Subwoofer–awal Menengah, Menengah awal Menengah–
-     * (batas bawah Tinggi dikurangi 50 Hz, bawaan 300–950 Hz),
-     * Tinggi batas bawah pilihan–20000 Hz.
+     * pilihan pengguna: Subwoofer 20–batas atas pilihan (mis.
+     * 20–44 Hz), Bass batas bawah–batas atas pilihannya (bawaan
+     * 80–250 Hz), Menengah awal pilihan–(batas bawah Tinggi
+     * dikurangi 50 Hz, bawaan 300–950 Hz), Tinggi batas bawah
+     * pilihan–20000 Hz.
      */
-    fun xoGroupRangeLabel(group: Int, subTopHz: Int, trebleLowHz: Int, midLowHz: Int = 300): String {
+    fun xoGroupRangeLabel(
+        group: Int,
+        subTopHz: Int,
+        trebleLowHz: Int,
+        midLowHz: Int = 300,
+        bassLowHz: Int = 80,
+        bassTopHz: Int = 250
+    ): String {
         val subTop = subTopHz.coerceIn(20, 150)
         val trebleLow = trebleLowHz.coerceIn(1000, 8000)
         val midLow = midLowHz.coerceIn(150, 950)
+        val bassLow = bassLowHz.coerceIn(20, 300)
+        val bassTop = bassTopHz.coerceIn(100, 1000)
         return when (group) {
             0 -> "20–$subTop Hz"
-            1 -> "$subTop–$midLow Hz"
+            1 -> "$bassLow–$bassTop Hz"
             2 -> "$midLow–${trebleLow - 50} Hz"
             else -> "$trebleLow–20000 Hz"
         }
@@ -147,22 +154,30 @@ object GlobalFxEngine {
 
     /**
      * Gain akhir satu pita: penggeser pita + sumbangan Bass Boost +
-     * volume kelompok crossover-nya sendiri sebagai geseran (offset), dijepit
-     * ke rentang alat -24..+24 dB. Kelompok yang saklarnya mati:
-     * pita anggotanya ditarik ke peredaman terdalam alat (-24 dB),
-     * apa pun penggeser/Bass Boost-nya. BATAS JUJUR: ini peredaman
-     * -24 dB, BUKAN pembuangan pita dari campuran seperti crossover
-     * editor audio (yang terukur menekan 41–66 dB); alat langsung
-     * tidak bisa lebih dalam dari -24 dB. Pada cadangan Equalizer
-     * perangkat, gain ini dijepit lagi ke rentang perangkat
-     * (umumnya -15 dB), jadi peredamannya lebih dangkal di sana.
+     * volume kelompok crossover yang memuat pita itu. Pita daerah
+     * tumpukan (bawaan 80–120 Hz) menerima JUMLAH volume Subwoofer
+     * dan Bass yang menyala; bila satu kelompok mati, kelompok lain
+     * yang menyala tetap bekerja sendiri. Bila semua kelompok yang
+     * memuat pita itu mati, pita ditarik ke peredaman terdalam alat
+     * (-24 dB). Hasil dijepit ke rentang alat -24..+24 dB. BATAS
+     * JUJUR: peredaman -24 dB ini bukan pembuangan pita dari
+     * campuran seperti crossover editor audio (terukur 41–66 dB).
      */
     private fun gainForDb(freqHz: Int): Float {
         val p = prefs ?: return 0f
-        val group = xoGroupIndex(freqHz)
-        if (!p.getEqXoOn(group)) return -24f
+        val groups = xoGroupsFor(
+            freqHz,
+            p.getEqXoSubTop(),
+            p.getEqXoTrebleLow(),
+            p.getEqXoMidLow(),
+            p.getEqXoBassLow(),
+            p.getEqXoBassTop()
+        )
+        val active = groups.filter { p.getEqXoOn(it) }
+        if (groups.isNotEmpty() && active.isEmpty()) return -24f
         val bassExtra = (p.bassBoost / 1000f) * 6f * bassWeight(freqHz)
-        return (p.getEqLevel(freqHz) + bassExtra + p.getEqXoLevel(group))
+        val xoVolume = active.sumOf { p.getEqXoLevel(it) }
+        return (p.getEqLevel(freqHz) + bassExtra + xoVolume)
             .coerceIn(-24f, 24f)
     }
 

@@ -368,7 +368,7 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
             }
         }
         layout.addView(master)
-        layout.addView(label("Volume tiap pita berdiri sendiri dan hanya mengangkat pita itu; frekuensinya tidak bergeser. Susunan bawaannya Subwoofer 20–120 Hz, Bass 120–300 Hz, Menengah 300–950 Hz, Tinggi 1000–16000 Hz. Batas-batasnya bisa digeser; Menengah menyesuaikan supaya tidak tumpang tindih. Selama aktif, crossover menggantikan grafik multiband. Saklar tiap pita: nyala = pita itu ikut terdengar, mati = pita itu dikeluarkan dari campuran — misalnya hanya Subwoofer menyala berarti yang terdengar hanya suara rendahnya saja. Bila keempat pita mati, hasilnya hening.", 12f))
+        layout.addView(label("Volume tiap pita berdiri sendiri dan hanya mengangkat pita itu; frekuensinya tidak bergeser. Susunan bawaannya Subwoofer 20–120 Hz, Bass 80–250 Hz, Menengah 300–950 Hz, Tinggi 1000–16000 Hz. Tumpukan 80–120 Hz antara Subwoofer dan Bass memang disengaja. Semua batas bisa digeser; Menengah menyesuaikan batas atasnya supaya tidak tumpang tindih dengan Tinggi. Selama aktif, crossover menggantikan grafik multiband. Saklar tiap pita: nyala = pita itu ikut terdengar, mati = pita itu dikeluarkan dari campuran — misalnya hanya Subwoofer menyala berarti yang terdengar hanya suara rendahnya saja. Bila keempat pita mati, hasilnya hening.", 12f))
 
         for (way in 0..3) {
             val name = CrossoverConfig.WAY_NAMES[way]
@@ -412,8 +412,8 @@ class AudioEditorActivity : AppCompatActivity(), Spatial3dTabFragment.OnSpatialS
             when (way) {
                 0 -> cutoffSlider("Batas atas Way 1 Subwoofer (mulai 20 Hz)", "sub_top", 120, 20, 150)
                 1 -> {
-                    cutoffSlider("Batas bawah Way 2 Bass", "bass_low", 120, 20, 300)
-                    cutoffSlider("Batas atas Way 2 Bass", "bass_top", 300, 120, 1000)
+                    cutoffSlider("Batas bawah Way 2 Bass", "bass_low", 80, 20, 300)
+                    cutoffSlider("Batas atas Way 2 Bass", "bass_top", 250, 100, 1000)
                 }
                 2 -> {
                     cutoffSlider("Batas bawah Way 3 Menengah", "mid_low", 300, 150, 950)

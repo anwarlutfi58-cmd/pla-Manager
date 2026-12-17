@@ -8,8 +8,8 @@ import com.pla.manajer.util.Prefs
  * Pembagian pita mengikuti arahan Lutfi, terakhir 2026-12-17:
  * - Way 1 Subwoofer: selalu mulai 20 Hz; batas atas bawaan 120 Hz
  *   dan dapat digeser pengguna 20–150 Hz (mis. 44 Hz).
- * - Way 2 Bass: bawaan 120–300 Hz, mengisi antara batas atas
- *   Subwoofer dan awal Menengah; batasnya dapat digeser.
+ * - Way 2 Bass: bawaan 80–250 Hz, batasnya dapat digeser;
+ *   tumpukan 80–120 Hz dengan Subwoofer memang disengaja.
  * - Way 3 Menengah: bawaan 300–950 Hz; awalnya dapat digeser dan
  *   batas atas efektif mengikuti batas bawah Tinggi dikurangi
  *   50 Hz supaya tidak tumpang tindih membingungkan.
@@ -42,8 +42,8 @@ data class CrossoverConfig(
                 gainsDb = (0..3).map { prefs.getXoGain(it) },
                 mutes = (0..3).map { prefs.getXoMute(it) },
                 subTop = prefs.getXoCutoff("sub_top", 120).coerceIn(20, 150),
-                bassLow = prefs.getXoCutoff("bass_low", 120).coerceIn(20, 300),
-                bassTop = prefs.getXoCutoff("bass_top", 300).coerceIn(120, 1000),
+                bassLow = prefs.getXoCutoff("bass_low", 80).coerceIn(20, 300),
+                bassTop = prefs.getXoCutoff("bass_top", 250).coerceIn(120, 1000),
                 midLow = midLow,
                 // Batas atas Menengah efektif mengikuti batas bawah
                 // Tinggi pilihan pengguna. Nilai tersimpan tidak

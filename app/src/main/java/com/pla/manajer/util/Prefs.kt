@@ -555,8 +555,7 @@ class Prefs(context: Context) {
     /**
      * Awal Menengah crossover global: bawaan 300 Hz (Menengah
      * 300–950 Hz, arahan Lutfi 2026-12-17), dapat digeser pengguna
-     * 150–950 Hz. Bass mengisi antara batas atas Subwoofer dan awal
-     * Menengah ini; batas atas Menengah mengikuti batas bawah
+     * 150–950 Hz. Batas atas Menengah mengikuti batas bawah
      * Tinggi dikurangi 50 Hz (bawaan 950 Hz saat Tinggi 1000 Hz).
      */
     fun getEqXoMidLow(): Int =
@@ -564,6 +563,26 @@ class Prefs(context: Context) {
 
     fun setEqXoMidLow(hz: Int) {
         prefs.edit().putInt("eq_xo_mid_low", hz.coerceIn(150, 950)).apply()
+    }
+
+    /**
+     * Batas Bass crossover global: bawaan 80–250 Hz (keputusan
+     * Lutfi 2026-12-17), dapat digeser pengguna. Tumpukan 80–120 Hz
+     * dengan Subwoofer memang disengaja; pita di daerah tumpukan
+     * menerima volume kedua kelompoknya.
+     */
+    fun getEqXoBassLow(): Int =
+        prefs.getInt("eq_xo_bass_low", 80).coerceIn(20, 300)
+
+    fun setEqXoBassLow(hz: Int) {
+        prefs.edit().putInt("eq_xo_bass_low", hz.coerceIn(20, 300)).apply()
+    }
+
+    fun getEqXoBassTop(): Int =
+        prefs.getInt("eq_xo_bass_top", 250).coerceIn(100, 1000)
+
+    fun setEqXoBassTop(hz: Int) {
+        prefs.edit().putInt("eq_xo_bass_top", hz.coerceIn(100, 1000)).apply()
     }
 
     /**
@@ -583,6 +602,8 @@ class Prefs(context: Context) {
             editor.putInt("eq_xo_level_$group", 0)
         }
         editor.putInt("eq_xo_sub_top", 120)
+        editor.putInt("eq_xo_bass_low", 80)
+        editor.putInt("eq_xo_bass_top", 250)
         editor.putInt("eq_xo_mid_low", 300)
         editor.putInt("eq_xo_treble_low", 1000)
         editor.apply()
