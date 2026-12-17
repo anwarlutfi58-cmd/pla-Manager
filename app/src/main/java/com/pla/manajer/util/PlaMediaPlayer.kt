@@ -17,6 +17,11 @@ object PlaMediaPlayer {
 
     val audioSessionId: Int get() = mediaPlayer?.audioSessionId ?: 0
 
+    /** Pemutar masih terpasang (belum dilepas stop()) — jeda masih
+     * bisa dilanjutkan dari titik yang sama. Bila false tetapi
+     * [currentFile] ada, lagu harus dimuat ulang dari antrean. */
+    val isLoaded: Boolean get() = mediaPlayer != null
+
     var onSongChanged: (() -> Unit)? = null
 
     fun init(context: Context) {

@@ -149,22 +149,66 @@ class MusicPlaybackService : Service() {
                     notifyStateChanged(PlaMediaPlayer.isPlaying)
                 }
             }
-            CMD_RESUME -> resumeFromPause()
-            NotificationHelper.ACTION_PLAY_PAUSE -> togglePlayPause()
-            NotificationHelper.ACTION_NEXT -> next()
-            NotificationHelper.ACTION_PREV -> prev()
+            CMD_RESUME,
+            NotificationHelper.ACTION_PLAY_PAUSE,
+            NotificationHelper.ACTION_NEXT,
+            NotificationHelper.ACTION_PREV -> dispatchTransport(intent?.action)
             NotificationHelper.ACTION_CLOSE -> stopAndRelease()
         }
         return START_NOT_STICKY
     }
 
+    /**
+     * Perintah transport (Putar/Jeda, Sebelumnya, Berikutnya, Lanjut)
+     * dengan PENYEMBUHAN ANTREAN (keluhan Lutfi 2026-12-17: lagu
+     * sudah sampai nomor 25, pencet Sebelumnya tidak bisa).
+     *
+     * Antrean layanan hanya hidup di memori instansi ini. Layanan
+     * berhenti sendiri 8 detik sesudah jeda (autoHide) dan proses
+     * bisa dibunuh sistem kapan pun — perintah berikutnya melahirkan
+     * instansi BARU dengan playlist kosong, dan prev()/next() lama
+     * langsung menyerah tanpa memindahkan lagu. Sekarang antrean
+     * kosong dipulihkan dulu dari konteks LastQueueStore (antrean
+     * utuh + kedudukan lagu sekarang) di benang latar, baru
+     * perintahnya dijalankan — dari bilah mini Beranda, notifikasi,
+     * maupun pemutar penuh, sesudah jeda berapa lama pun.
+     */
+    private fun dispatchTransport(action: String?) {
+        if (playlist.isNotEmpty()) { handleTransport(action); return }
+        Thread {
+            val restored = try {
+                val path = PlaMediaPlayer.currentFile?.absolutePath
+                    ?: Prefs(this).lastPlayedPath
+                if (path.isEmpty()) null else LastQueueStore.restoreQueue(this, path)
+            } catch (_: Exception) { null }
+            handler.post {
+                // Antrean bisa saja sudah terisi perintah lain selagi
+                // pemulihan berjalan — yang lebih baru menang.
+                if (playlist.isEmpty() && restored != null) {
+                    playlist = restored.first
+                    currentIndex = restored.second
+                }
+                handleTransport(action)
+            }
+        }.start()
+    }
+
+    private fun handleTransport(action: String?) {
+        when (action) {
+            CMD_RESUME -> resumeFromPause()
+            NotificationHelper.ACTION_PLAY_PAUSE -> togglePlayPause()
+            NotificationHelper.ACTION_NEXT -> next()
+            NotificationHelper.ACTION_PREV -> prev()
+        }
+    }
+
     private fun setupMediaSession() {
         mediaSession = MediaSession(this, "PlaMusicService").apply {
             setCallback(object : MediaSession.Callback() {
-                override fun onPlay() { resumeFromPause() }
+                override fun onPlay() { dispatchTransport(CMD_RESUME) }
                 override fun onPause() { pauseWithAutoHide() }
-                override fun onSkipToNext() { next() }
-                override fun onSkipToPrevious() { prev() }
+                override fun onSkipToNext() { dispatchTransport(NotificationHelper.ACTION_NEXT) }
+                override fun onSkipToPrevious() { dispatchTransport(NotificationHelper.ACTION_PREV) }
                 override fun onSeekTo(pos: Long) {
                     // Geseran dari bilah kemajuan di kontrol media sistem.
                     PlaMediaPlayer.seekTo(pos.toInt())
@@ -231,6 +275,18 @@ class MusicPlaybackService : Service() {
     private fun resumeFromPause() {
         if (PlaMediaPlayer.isPlaying) return
         handler.removeCallbacks(autoHideRunnable)
+        if (!PlaMediaPlayer.isLoaded && playlist.isNotEmpty()) {
+            // Pemutar sudah dilepas (ditutup pengguna / proses lahir
+            // ulang) tetapi antreannya ada (baru dipulihkan): muat
+            // lagu kedudukan sekarang dari antrean itu dan lanjutkan
+            // dari posisi tersimpan — nomornya tetap, antreannya
+            // utuh. Cara lama memutar satu berkas tanpa antrean dan
+            // tanpa penangan selesai-lagu, jadi lagu berikutnya tidak
+            // pernah ada.
+            pendingStartPosition = try { Prefs(this).lastPlayedPosition } catch (_: Exception) { 0 }
+            playCurrent()
+            return
+        }
         PlaMediaPlayer.resume()
         updateSessionState(true)
         showMediaNotification(true)

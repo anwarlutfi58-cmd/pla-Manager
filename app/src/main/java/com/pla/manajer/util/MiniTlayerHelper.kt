@@ -24,22 +24,29 @@ class MiniPlayerHelper(
 ) {
     /** Setup listener sekali saat onCreate */
     fun setup(getAudioList: () -> List<String>) {
-        // Ketuk judul → buka pemutar penuh
+        // Ketuk judul → buka pemutar penuh pada lagu dan nomor sesi
+        // yang sama persis. Antreannya dipulihkan dari konteks sesi
+        // (LastQueueStore), BUKAN daftar halaman ini: daftar halaman
+        // urutannya beda basis nomor dengan antrean sesi, dan dulu
+        // pemutar penuh merotasinya ulang sehingga lagu yang sudah
+        // nomor 25 kembali terbaca nomor satu (keluhan Lutfi
+        // 2026-12-17). Pemutarnya satu — bilah mini, pemutar penuh,
+        // dan notifikasi memegang antrean yang sama.
         tvTitle.setOnClickListener {
             val file = PlaMediaPlayer.currentFile ?: return@setOnClickListener
-            val list = getAudioList()
-            activity.startActivity(Intent(activity, AudioPlayerActivity::class.java).apply {
-                // Pemutarnya satu: daftar halaman ini hanya dikirim bila
-                // memang memuat lagu yang sedang terpasang. Bila pengguna
-                // sudah berpindah folder, daftar halaman ini BUKAN antrean
-                // sesi — kosongkan supaya pemutar penuh memulihkan antrean
-                // utuh sesi itu dari konteks/foldernya, bukan memegang
-                // antrean lain yang terpisah.
-                if (file.absolutePath in list) {
-                    putStringArrayListExtra("file_paths", ArrayList(list))
+            val path = file.absolutePath
+            Thread {
+                val restored = try { LastQueueStore.restoreQueue(activity, path) } catch (_: Exception) { null }
+                val queue = restored?.first ?: listOf(path)
+                val index = restored?.second ?: 0
+                activity.runOnUiThread {
+                    activity.startActivity(Intent(activity, AudioPlayerActivity::class.java).apply {
+                        putStringArrayListExtra("file_paths", ArrayList(queue))
+                        putExtra("start_path", path)
+                        putExtra("start_index", index)
+                    })
                 }
-                putExtra("start_path", file.absolutePath)
-            })
+            }.start()
         }
 
         // Tombol putar/jeda

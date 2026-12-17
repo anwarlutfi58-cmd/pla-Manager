@@ -140,6 +140,17 @@ class AudioPlayerActivity : AppCompatActivity() {
         val startIndex = intent.getIntExtra("start_index", -1)
         if (startIndex in filePaths.indices) {
             currentIndex = startIndex
+        } else if (startPath != null &&
+            PlaMediaPlayer.currentFile?.absolutePath == startPath &&
+            startPath in filePaths
+        ) {
+            // Lagu yang dibuka adalah lagu sesi yang sedang terpasang
+            // (membuka pemutar penuh dari bilah mini): kedudukannya
+            // dipertahankan, TANPA rotasi. Rotasi di jalur ini yang
+            // membuat nomor kembali ke satu padahal lagu sudah sampai
+            // nomor 25 (keluhan Lutfi 2026-12-17), dan antrean rotasi
+            // itu menimpa konteks tersimpan menjadi indeks 0.
+            currentIndex = filePaths.indexOf(startPath)
         } else {
             if (startPath != null && filePaths.isNotEmpty()) { val i = filePaths.indexOf(startPath); if (i > 0) filePaths = filePaths.drop(i) + filePaths.take(i) }
             currentIndex = 0
@@ -180,7 +191,13 @@ class AudioPlayerActivity : AppCompatActivity() {
                 val pos = PlaMediaPlayer.getCurrentPosition()
                 if (dur > 0) { b.seekBar.max = dur; b.seekBar.progress = pos; b.tvCurrent.text = formatTime(pos); b.tvTotal.text = formatTime(dur) }
             }
-            b.tvCounter.text = "${currentIndex + 1} dari ${filePaths.size}"
+            // Nomor awal dari kedudukan sesi sebenarnya: bila layar
+            // dibuka tanpa daftar (ketuk notifikasi), angka konteks
+            // tersimpan yang dipakai — bukan "1 dari 0" sesaat yang
+            // terbaca TalkBack sebagai kembali ke nomor satu.
+            b.tvCounter.text = if (filePaths.size > 1) "${currentIndex + 1} dari ${filePaths.size}"
+                else if (fxPrefs.lastQueueTotal > 0) "${fxPrefs.lastQueueIndex + 1} dari ${fxPrefs.lastQueueTotal}"
+                else "${currentIndex + 1} dari ${filePaths.size}"
             ensurePlayerFx()
             // Pemutarnya SATU (prinsip Lutfi 2026-12-11): bilah mini
             // yang diluaskan, pemutar penuh, dan notifikasi adalah
